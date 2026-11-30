@@ -7,6 +7,9 @@
 // - POST   /zones/{zone}/custom_hostnames      {hostname, ssl: {method, type}}
 // - GET    /zones/{zone}/custom_hostnames/{id} (id is a 36-char UUID)
 // - DELETE /zones/{zone}/custom_hostnames/{id} -> {id}
+// - PATCH  /zones/{zone}/custom_hostnames/{id} {ssl} with the same method and
+//   type as the POST "resets the backoff timer and triggers a new validation
+//   attempt immediately"; the docs allow repeating it until it validates.
 // - GET    /zones/{zone}/custom_hostnames?page&per_page (per_page max 1000),
 //   result_info.total_pages for paging.
 // - Envelope {success, errors: [{code, message}], messages, result}.
@@ -16,6 +19,8 @@
 // deleting an unknown id, so 404 on delete is treated as already gone.
 
 const API = "https://api.cloudflare.com/client/v4";
+// Refreshes must resend exactly what the hostname was created with.
+const SSL = { method: "http", type: "dv" } as const;
 const PER_PAGE = 1000;
 const MAX_PAGES = 100;
 const TIMEOUT_MS = 15_000;
@@ -46,6 +51,7 @@ export type ListedHostname = { id: string; host: string; createdAt: Date };
 export type Cloudflare = {
   createHostname(host: string): Promise<{ id: string }>;
   getHostname(id: string): Promise<HostnameStatus>;
+  refreshHostname(id: string): Promise<HostnameStatus>;
   deleteHostname(id: string): Promise<void>;
   listHostnames(): Promise<ListedHostname[]>;
 };
@@ -85,6 +91,15 @@ function describe(errors: Envelope["errors"]): {
     )
     .join("; ");
   return { codes, text };
+}
+
+function statusOf(body: Envelope | null): HostnameStatus {
+  const result = (body?.result ?? {}) as RawHostname;
+  return {
+    status: typeof result.status === "string" ? result.status : "unknown",
+    sslStatus:
+      typeof result.ssl?.status === "string" ? result.ssl.status : null,
+  };
 }
 
 function checkId(id: string): string {
@@ -146,7 +161,7 @@ export function createCloudflare(config: CloudflareConfig): Cloudflare {
     async createHostname(host) {
       const body = await request(base, {
         method: "POST",
-        body: { hostname: host, ssl: { method: "http", type: "dv" } },
+        body: { hostname: host, ssl: SSL },
       });
       const result = body?.result as RawHostname | undefined;
       if (typeof result?.id !== "string") {
@@ -157,12 +172,15 @@ export function createCloudflare(config: CloudflareConfig): Cloudflare {
 
     async getHostname(id) {
       const body = await request(`${base}/${checkId(id)}`, { method: "GET" });
-      const result = (body?.result ?? {}) as RawHostname;
-      return {
-        status: typeof result.status === "string" ? result.status : "unknown",
-        sslStatus:
-          typeof result.ssl?.status === "string" ? result.ssl.status : null,
-      };
+      return statusOf(body);
+    },
+
+    async refreshHostname(id) {
+      const body = await request(`${base}/${checkId(id)}`, {
+        method: "PATCH",
+        body: { ssl: SSL },
+      });
+      return statusOf(body);
     },
 
     async deleteHostname(id) {

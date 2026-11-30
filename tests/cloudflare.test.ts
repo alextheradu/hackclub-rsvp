@@ -153,6 +153,49 @@ describe("deleteHostname", () => {
   });
 });
 
+describe("refreshHostname", () => {
+  it("PATCHes the same ssl settings to trigger validation now", async () => {
+    const { cf, fetchFn } = setup(
+      ok({ id: ID, status: "pending", ssl: { status: "pending_validation" } }),
+    );
+    expect(await cf.refreshHostname(ID)).toEqual({
+      status: "pending",
+      sslStatus: "pending_validation",
+    });
+    const { url, init } = call(fetchFn);
+    expect(url).toBe(`${BASE}/${ID}`);
+    expect(init.method).toBe("PATCH");
+    expect(header(init, "Authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(JSON.parse(String(init.body))).toEqual({
+      ssl: { method: "http", type: "dv" },
+    });
+  });
+
+  it("throws when the hostname no longer exists", async () => {
+    const { cf } = setup(failed(404, 1436, "Custom hostname not found."));
+    await expect(cf.refreshHostname(ID)).rejects.toMatchObject({
+      status: 404,
+      retryable: false,
+    });
+  });
+
+  it("refuses a malformed id without calling Cloudflare", async () => {
+    const { cf, fetchFn } = setup();
+    await expect(cf.refreshHostname("../x")).rejects.toBeInstanceOf(
+      CloudflareError,
+    );
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("never puts the token in its errors", async () => {
+    const { cf } = setup(failed(403, 10000, "Authentication error"));
+    const error = await cf.refreshHostname(ID).catch((e) => e);
+    expect(error).toBeInstanceOf(CloudflareError);
+    expect(String(error)).not.toContain(TOKEN);
+    expect(JSON.stringify(error)).not.toContain(TOKEN);
+  });
+});
+
 describe("listHostnames", () => {
   it("walks every page and returns id, host and creation time", async () => {
     const OTHER = "7c5dae5552338874e5053f2534d2767a".replace(
