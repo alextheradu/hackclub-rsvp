@@ -129,8 +129,7 @@ export function EventListView({
       <div className={styles.empty}>
         <p className={styles.emptyTitle}>No events yet</p>
         <p>
-          Create an event, share its link, and RSVPs show up here as they come
-          in.
+          Create one and share its link.
         </p>
         <Link
           className={`${buttons.btn} ${buttons.primary}`}

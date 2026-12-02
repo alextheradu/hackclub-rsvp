@@ -53,7 +53,7 @@ export function EditEventForm({ slug, kind, initial }: Props) {
         kind={kind}
         values={initial}
         error={error}
-        capacityHint="Raising it moves people off the waitlist."
+        capacityHint="Raising it promotes the waitlist."
       />
 
       <div className={form.field}>
@@ -74,7 +74,6 @@ export function EditEventForm({ slug, kind, initial }: Props) {
           <ErrorText name="slackChannel" error={error} />
         ) : (
           <p className={form.hint}>
-            Everyone going gets added, including people who already RSVP&apos;d.
             Add the RSVP bot to the channel first.
           </p>
         )}

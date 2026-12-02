@@ -49,8 +49,7 @@ async function Settings({ params }: Pick<Props, "params">) {
             Details
           </h2>
           <p className={styles.sectionText}>
-            Changes show on the public page right away. Attendees aren&apos;t
-            emailed, except anyone moved off the waitlist.
+            Live on save. No emails sent.
           </p>
         </div>
         {event.cancelled ? (
@@ -73,9 +72,7 @@ async function Settings({ params }: Pick<Props, "params">) {
               Slack channel
             </h2>
             <p className={styles.sectionText}>
-              Adds everyone going to the channel, and retries anyone whose
-              invite failed (for example before the bot was in the channel).
-              People who already got in, or left, aren&apos;t touched.
+              Invites everyone going and retries failed invites.
             </p>
           </div>
           <ReinviteChannelButton slug={event.slug} />
@@ -89,8 +86,8 @@ async function Settings({ params }: Pick<Props, "params">) {
           </h2>
           <p className={styles.sectionText}>
             {event.cancelled
-              ? "This event is cancelled. RSVPs are closed."
-              : "Closes RSVPs and emails everyone who is going or waitlisted. The page stays up and says it's cancelled."}
+              ? "Cancelled. RSVPs are closed."
+              : "Closes RSVPs and emails everyone. Can't be undone."}
           </p>
         </div>
         {!event.cancelled && (

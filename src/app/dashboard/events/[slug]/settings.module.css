@@ -1,13 +1,13 @@
 .settings {
   display: flex;
   flex-direction: column;
-  gap: 48px;
+  gap: 32px;
 }
 
 .section {
   display: grid;
-  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
-  gap: 16px 40px;
+  grid-template-columns: minmax(0, 160px) minmax(0, 1fr);
+  gap: 12px 32px;
 }
 
 .saveRow {
@@ -36,7 +36,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 16px 32px;
-  padding: 22px 24px;
+  padding: 16px 20px;
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
 }
@@ -62,7 +62,7 @@
 }
 
 .skeletonInput {
-  height: 48px;
+  height: 40px;
   border-radius: var(--radius);
 }
 

@@ -50,7 +50,7 @@ export function EventFields({
   error,
   afterTitle,
   onTitleChange,
-  capacityHint = "When it's full, new RSVPs join the waitlist.",
+  capacityHint = "Extra RSVPs join the waitlist.",
 }: Props) {
   const zones = useTimeZones();
 
@@ -131,9 +131,6 @@ export function EventFields({
               <option key={zone} value={zone} />
             ))}
           </datalist>
-          <p className={styles.hint}>
-            Start and end times are in this timezone.
-          </p>
         </div>
         <div className={styles.field}>
           <label className={styles.label} htmlFor="capacity">

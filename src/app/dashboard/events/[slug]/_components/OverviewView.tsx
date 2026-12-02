@@ -34,8 +34,7 @@ export function OverviewView({ event, counts, recent, timeline, now }: Props) {
     <div className={styles.overview}>
       {event.cancelled ? (
         <p className={styles.notice} role="status">
-          This event is cancelled. RSVPs are closed and everyone who was going
-          or waitlisted was emailed.
+          Cancelled. RSVPs closed, everyone emailed.
         </p>
       ) : (
         <section

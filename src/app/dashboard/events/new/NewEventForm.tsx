@@ -176,8 +176,7 @@ export function NewEventForm({
             Kind
           </h2>
           <p className={styles.sectionText}>
-            Decides what the event page asks for. You can&apos;t change it
-            later.
+            Can&apos;t be changed later.
           </p>
         </div>
         <div className={styles.field}>
@@ -222,7 +221,7 @@ export function NewEventForm({
             Details
           </h2>
           <p className={styles.sectionText}>
-            Shown on the public page. You can edit these later.
+            Editable later.
           </p>
         </div>
         <EventFields
@@ -240,7 +239,7 @@ export function NewEventForm({
             Organization
           </h2>
           <p className={styles.sectionText}>
-            Events belong to an organization, so you can add organizers later.
+            Who runs it.
           </p>
         </div>
         <div className={styles.fields}>
