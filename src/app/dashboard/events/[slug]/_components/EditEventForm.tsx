@@ -73,11 +73,23 @@ export function EditEventForm({ slug, kind, initial }: Props) {
         {error?.field === "slackChannel" ? (
           <ErrorText name="slackChannel" error={error} />
         ) : (
-          <p className={form.hint}>
-            Add the RSVP bot to the channel first.
-          </p>
+          <p className={form.hint}>Add the RSVP bot to the channel first.</p>
         )}
       </div>
+
+      <label className={form.check}>
+        <input
+          type="checkbox"
+          name="requiresVerification"
+          defaultChecked={initial.requiresVerification === "on"}
+        />
+        <span>
+          Verified only
+          <span className={form.checkHint}>
+            Only Hack Club verified people can RSVP.
+          </span>
+        </span>
+      </label>
 
       {state.error && !state.field && (
         <p className={form.error} role="alert">

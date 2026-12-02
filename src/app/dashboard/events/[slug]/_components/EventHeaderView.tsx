@@ -51,6 +51,7 @@ export function EventHeaderView({ user, event, rsvpCount, now }: Props) {
           items={[
             { href: base, label: "Overview", exact: true },
             { href: `${base}/roster`, label: "Roster", count: rsvpCount },
+            { href: `${base}/design`, label: "Design" },
             { href: `${base}/settings`, label: "Settings" },
           ]}
         />

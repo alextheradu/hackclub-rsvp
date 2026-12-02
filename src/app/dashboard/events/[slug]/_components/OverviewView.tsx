@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { capacityTone } from "@/lib/event-list";
 import type { PublicEvent } from "@/lib/events";
-import { formatEventWhen, timeAgo } from "@/lib/format";
+import { eventCountdown, formatEventWhen, timeAgo } from "@/lib/format";
 import type { RosterEntry } from "@/lib/roster";
 import type { TimelinePoint } from "@/lib/rsvp-timeline";
 import type { RsvpSummary } from "@/lib/rsvps";
 import { eventUrl } from "@/lib/slug";
+import buttons from "@/components/buttons.module.css";
 import { Chip } from "@/components/Chip";
 import { ShareLink } from "../ShareLink";
 import { RsvpChart } from "./RsvpChart";
@@ -28,7 +29,11 @@ export function OverviewView({ event, counts, recent, timeline, now }: Props) {
   const total = going + counts.waitlistedCount;
   const left =
     event.capacity === null ? null : Math.max(event.capacity - going, 0);
-  const rosterHref = `/dashboard/events/${event.slug}/roster`;
+  const base = `/dashboard/events/${event.slug}`;
+  const rosterHref = `${base}/roster`;
+  const lastWeek = timeline.slice(-7).reduce((sum, p) => sum + p.added, 0);
+  const fill =
+    event.capacity === null ? null : Math.round((going / event.capacity) * 100);
 
   return (
     <div className={styles.overview}>
@@ -37,28 +42,43 @@ export function OverviewView({ event, counts, recent, timeline, now }: Props) {
           Cancelled. RSVPs closed, everyone emailed.
         </p>
       ) : (
-        <section
-          className={styles.shareSection}
-          aria-labelledby="share-heading"
-        >
-          <h2 id="share-heading" className={styles.label}>
+        <section aria-labelledby="share-heading">
+          <h2 id="share-heading" className="sr-only">
             Public page
           </h2>
           <ShareLink url={eventUrl(event)} />
+          <div className={styles.shortcuts}>
+            <Link
+              className={`${buttons.btn} ${buttons.ghost}`}
+              href={`${base}/design`}
+            >
+              Design page
+            </Link>
+            <Link
+              className={`${buttons.btn} ${buttons.ghost}`}
+              href={`${base}/settings`}
+            >
+              Edit details
+            </Link>
+            <a
+              className={`${buttons.btn} ${buttons.ghost}`}
+              href={`${base}/roster.csv`}
+            >
+              Export CSV
+            </a>
+          </div>
         </section>
       )}
 
-      <div className={styles.grid}>
-        <section className={styles.panel} aria-labelledby="rsvps-heading">
-          <h2 id="rsvps-heading" className={styles.label}>
-            RSVPs
-          </h2>
-          <p className={styles.going}>
-            <span className={styles.goingNum}>{going}</span>
-            <span className={styles.goingText}>
-              going{event.capacity !== null && <> of {event.capacity}</>}
-            </span>
-          </p>
+      <dl className={styles.stats}>
+        <div>
+          <dt>Going</dt>
+          <dd>
+            {going}
+            {event.capacity !== null && (
+              <span className={styles.statRest}> / {event.capacity}</span>
+            )}
+          </dd>
           {event.capacity !== null && (
             <span
               className={styles.bar}
@@ -76,24 +96,45 @@ export function OverviewView({ event, counts, recent, timeline, now }: Props) {
               />
             </span>
           )}
-          {!event.cancelled && (
-            <p className={styles.goingSub}>
-              {left === null
-                ? "No limit"
-                : left === 0
-                  ? "Full"
-                  : `${plural(left, "spot", "spots")} left`}
-              {counts.waitlistedCount > 0 && (
-                <>
-                  <span className={styles.dot} aria-hidden="true" />
-                  <span className={styles.waitlist}>
-                    {counts.waitlistedCount} on the waitlist
-                  </span>
-                </>
-              )}
-            </p>
-          )}
+        </div>
+        <div>
+          <dt>Spots left</dt>
+          <dd>
+            {left === null ? (
+              <span className={styles.unset}>No limit</span>
+            ) : (
+              left
+            )}
+            {fill !== null && (
+              <span className={styles.statRest}> · {fill}% full</span>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Waitlist</dt>
+          <dd data-tone={counts.waitlistedCount > 0 ? "yellow" : undefined}>
+            {counts.waitlistedCount}
+          </dd>
+        </div>
+        <div>
+          <dt>Last 7 days</dt>
+          <dd>+{lastWeek}</dd>
+        </div>
+        <div>
+          <dt>Status</dt>
+          <dd className={styles.statText}>
+            {event.cancelled
+              ? "Cancelled"
+              : eventCountdown(event.startsAt, event.endsAt, now)}
+          </dd>
+        </div>
+      </dl>
 
+      <div className={styles.grid}>
+        <section className={styles.panel} aria-labelledby="rsvps-heading">
+          <h2 id="rsvps-heading" className="sr-only">
+            Activity
+          </h2>
           <RsvpChart points={timeline} capacity={event.capacity} />
 
           <div className={styles.recent}>
@@ -219,6 +260,7 @@ export function OverviewSkeleton() {
       aria-busy="true"
       aria-label="Loading overview"
     >
+      <span className={`${styles.skeleton} ${styles.skeletonShare}`} />
       <span className={`${styles.skeleton} ${styles.skeletonShare}`} />
       <div className={styles.grid}>
         <span className={`${styles.skeleton} ${styles.skeletonPanel}`} />

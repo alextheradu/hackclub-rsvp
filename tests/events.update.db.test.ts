@@ -1,7 +1,14 @@
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
-import { cancelEvent, updateEvent, type EventChanges } from "@/lib/events";
+import {
+  cancelEvent,
+  getEventBySlug,
+  updateEvent,
+  updateEventTheme,
+  type EventChanges,
+} from "@/lib/events";
+import { DEFAULT_THEME } from "@/lib/theme";
 import { createRsvp } from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
@@ -288,7 +295,11 @@ describe("updateEvent Slack channel", () => {
   it("does not invite again on later saves with the same channel", async () => {
     const { organizer, eventId } = await setup();
     await createRsvp(eventId, await linkedUser("ada"));
-    await updateEvent(organizer, eventId, changes({ slackChannelId: "C0EVENT01" }));
+    await updateEvent(
+      organizer,
+      eventId,
+      changes({ slackChannelId: "C0EVENT01" }),
+    );
     const again = await updateEvent(
       organizer,
       eventId,
@@ -301,7 +312,11 @@ describe("updateEvent Slack channel", () => {
   it("invites everyone to a new channel when it changes", async () => {
     const { organizer, eventId } = await setup();
     await createRsvp(eventId, await linkedUser("ada"));
-    await updateEvent(organizer, eventId, changes({ slackChannelId: "C0EVENT01" }));
+    await updateEvent(
+      organizer,
+      eventId,
+      changes({ slackChannelId: "C0EVENT01" }),
+    );
     const moved = await updateEvent(
       organizer,
       eventId,
@@ -321,5 +336,64 @@ describe("updateEvent Slack channel", () => {
     expect(result).toMatchObject({ ok: true, invited: 0 });
     expect((await eventRow(eventId)).slack_channel_id).toBeNull();
     expect(await channelInvites()).toEqual([]);
+  });
+});
+
+describe("updateEvent verification", () => {
+  it("leaves requires_verification alone unless it is passed", async () => {
+    const { organizer, eventId } = await setup();
+    await updateEvent(
+      organizer,
+      eventId,
+      changes({ requiresVerification: true }),
+    );
+    expect((await eventRow(eventId)).requires_verification).toBe(true);
+
+    await updateEvent(organizer, eventId, changes());
+    expect((await eventRow(eventId)).requires_verification).toBe(true);
+
+    await updateEvent(
+      organizer,
+      eventId,
+      changes({ requiresVerification: false }),
+    );
+    expect((await eventRow(eventId)).requires_verification).toBe(false);
+  });
+});
+
+describe("updateEventTheme", () => {
+  const theme = {
+    ...DEFAULT_THEME,
+    accent: "#338eda",
+    mode: "light" as const,
+    font: "serif" as const,
+    buttonLabel: "Count me in",
+    showCount: false,
+  };
+
+  it("starts on the default theme", async () => {
+    await setup();
+    expect((await getEventBySlug("my-event"))?.theme).toEqual(DEFAULT_THEME);
+  });
+
+  it("saves the theme for an org member", async () => {
+    const { organizer, eventId } = await setup();
+    expect(await updateEventTheme(organizer, eventId, theme)).toBe("ok");
+    expect((await getEventBySlug("my-event"))?.theme).toEqual(theme);
+  });
+
+  it("rejects someone outside the org and changes nothing", async () => {
+    const { outsider, eventId } = await setup();
+    expect(await updateEventTheme(outsider, eventId, theme)).toBe("not_member");
+    expect((await eventRow(eventId)).theme).toEqual({});
+  });
+
+  it("falls back to defaults for junk already in the row", async () => {
+    const { eventId } = await setup();
+    await getPool().query(
+      `UPDATE events SET theme = '{"accent":"</style>","mode":"neon"}' WHERE id = $1`,
+      [eventId],
+    );
+    expect((await getEventBySlug("my-event"))?.theme).toEqual(DEFAULT_THEME);
   });
 });

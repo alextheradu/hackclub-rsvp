@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PublicEvent } from "@/lib/events";
 import { eventFormValues, parseEventChanges } from "@/lib/event-form";
+import { DEFAULT_THEME } from "@/lib/theme";
 
 const event: PublicEvent = {
   id: 1,
@@ -18,6 +19,8 @@ const event: PublicEvent = {
   cancelled: false,
   orgName: "Hack Club",
   slackChannelId: "C0EVENTS1",
+  requiresVerification: false,
+  theme: DEFAULT_THEME,
 };
 
 const valid = {
@@ -55,6 +58,7 @@ describe("eventFormValues", () => {
       locationDisplay: "Brooklyn, NY",
       description: "Game jam",
       slackChannel: "C0EVENTS1",
+      requiresVerification: "",
     });
   });
 
@@ -85,6 +89,7 @@ describe("eventFormValues", () => {
         onlineUrl: null,
         locationDisplay: "Brooklyn, NY",
         slackChannelId: "C0EVENTS1",
+        requiresVerification: false,
       },
     });
   });

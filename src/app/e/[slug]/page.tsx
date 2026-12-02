@@ -4,12 +4,15 @@ import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { rootDomain } from "@/lib/domain";
 import { getEventBySlug } from "@/lib/events";
-import { formatEventWhen } from "@/lib/format";
+import { eventCountdown, formatEventWhen } from "@/lib/format";
 import { rsvpButtonState } from "@/lib/rsvp-state";
 import { getRsvpSummary } from "@/lib/rsvps";
 import { eventUrl, validateSlug } from "@/lib/slug";
+import { themeCss } from "@/lib/theme";
+import { fontFamily } from "@/lib/theme-fonts";
 import styles from "./page.module.css";
 import { RsvpAction } from "./RsvpAction";
+import { ShareButton } from "./ShareButton";
 
 export const instant = false;
 
@@ -51,6 +54,7 @@ async function RsvpSection({
 }) {
   const user = await getCurrentUser();
   const summary = await getRsvpSummary(event.id, user?.id ?? null);
+  const now = new Date();
   const state = rsvpButtonState({
     cancelled: event.cancelled,
     startsAt: event.startsAt,
@@ -59,7 +63,7 @@ async function RsvpSection({
     confirmedCount: summary.confirmedCount,
     myStatus: summary.myStatus,
     signedIn: user !== null,
-    now: new Date(),
+    now,
   });
   return (
     <RsvpAction
@@ -68,7 +72,24 @@ async function RsvpSection({
       capacity={event.capacity}
       confirmedCount={summary.confirmedCount}
       waitlistedCount={summary.waitlistedCount}
+      buttonLabel={event.theme.buttonLabel}
+      showCount={event.theme.showCount}
+      countdown={
+        event.theme.showCountdown
+          ? eventCountdown(event.startsAt, event.endsAt, now)
+          : null
+      }
+      verifiedOnly={event.requiresVerification}
     />
+  );
+}
+
+function ExternalLink({ href }: { href: string }) {
+  return (
+    <a href={href} rel="noopener noreferrer nofollow" target="_blank">
+      {new URL(href).host.replace(/^www\./, "")}
+      <span aria-hidden="true"> ↗</span>
+    </a>
   );
 }
 
@@ -77,73 +98,107 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
   const event = await loadEvent(slug);
   if (!event) notFound();
 
-  const isIrl = event.kind === "irl";
-  const [date, time] = formatEventWhen(
+  const { theme } = event;
+  const url = eventUrl(event, rootDomain());
+  const [date, ...rest] = formatEventWhen(
     event.startsAt,
     event.endsAt,
     event.timezone,
   ).split(" · ");
+  const time = rest.join(" · ");
+  const where = event.locationDisplay || event.onlineUrl;
 
   return (
-    <main className={styles.page}>
-      <article className={styles.event}>
-        <p className={styles.eyebrow}>
-          {event.orgName} · {isIrl ? "In person" : "Online program"}
-        </p>
-
-        <h1 className={styles.title}>{event.title}</h1>
-
-        {event.cancelled && (
-          <p className={styles.cancelled} role="status">
-            This event was cancelled.
+    <div
+      className={styles.shell}
+      data-layout={theme.layout}
+      data-backdrop={theme.backdrop}
+      data-solo={event.cancelled || undefined}
+      style={{ fontFamily: fontFamily(theme.font) }}
+    >
+      <style>{themeCss(theme)}</style>
+      <main className={styles.page}>
+        <header className={styles.head}>
+          <p className={styles.eyebrow}>
+            <span className={styles.mark} aria-hidden="true" />
+            {event.orgName}
+            <span className={styles.kind}>
+              {event.kind === "irl" ? "In person" : "Online program"}
+            </span>
           </p>
-        )}
-
-        <div className={styles.when}>
-          <p className={styles.date}>{date}</p>
-          {time && <p className={styles.time}>{time}</p>}
-          <a
-            className={styles.calendar}
-            href={`${eventUrl(event, rootDomain())}/calendar.ics`}
-          >
-            Add to calendar
-          </a>
-        </div>
-
-        {(event.locationDisplay || event.onlineUrl || event.website) && (
-          <div className={styles.details}>
-            {event.locationDisplay && <p>{event.locationDisplay}</p>}
-            {event.onlineUrl && (
-              <a
-                href={event.onlineUrl}
-                rel="noopener noreferrer nofollow"
-                target="_blank"
-              >
-                {new URL(event.onlineUrl).host}
-              </a>
-            )}
-            {event.website && (
-              <a
-                href={event.website}
-                rel="noopener noreferrer nofollow"
-                target="_blank"
-              >
-                {new URL(event.website).host}
-              </a>
-            )}
-          </div>
-        )}
-
-        {event.description && (
-          <p className={styles.description}>{event.description}</p>
-        )}
+          <h1 className={styles.title}>{event.title}</h1>
+          {event.cancelled && (
+            <p className={styles.cancelled} role="status">
+              This event was cancelled.
+            </p>
+          )}
+        </header>
 
         {!event.cancelled && (
-          <Suspense fallback={<div className={styles.action} />}>
-            <RsvpSection event={event} slug={slug} />
-          </Suspense>
+          <aside className={styles.panel} aria-label="RSVP">
+            <Suspense fallback={<div className={styles.panelFallback} />}>
+              <RsvpSection event={event} slug={slug} />
+            </Suspense>
+            <div className={styles.panelFoot}>
+              <a className={styles.link} href={`${url}/calendar.ics`}>
+                Add to calendar
+              </a>
+              <ShareButton url={url} title={event.title} />
+            </div>
+          </aside>
         )}
-      </article>
-    </main>
+
+        <dl className={styles.facts}>
+          <div>
+            <dt>When</dt>
+            <dd>
+              <span className={styles.factMain}>{date}</span>
+              {time && <span className={styles.factSub}>{time}</span>}
+            </dd>
+          </div>
+          {where && (
+            <div>
+              <dt>Where</dt>
+              <dd>
+                {event.locationDisplay && (
+                  <span className={styles.factMain}>
+                    {event.locationDisplay}
+                  </span>
+                )}
+                {event.onlineUrl && (
+                  <span
+                    className={
+                      event.locationDisplay ? styles.factSub : styles.factMain
+                    }
+                  >
+                    <ExternalLink href={event.onlineUrl} />
+                  </span>
+                )}
+              </dd>
+            </div>
+          )}
+          {event.website && (
+            <div>
+              <dt>Website</dt>
+              <dd>
+                <span className={styles.factMain}>
+                  <ExternalLink href={event.website} />
+                </span>
+              </dd>
+            </div>
+          )}
+        </dl>
+
+        {event.description && (
+          <section className={styles.about} aria-labelledby="about-heading">
+            <h2 id="about-heading" className={styles.aboutHeading}>
+              About
+            </h2>
+            <p className={styles.description}>{event.description}</p>
+          </section>
+        )}
+      </main>
+      <footer className={styles.footer}>{rootDomain()}</footer>
+    </div>
   );
 }

@@ -34,6 +34,7 @@ export function eventFormValues(event: PublicEvent): EventFormValues {
     locationDisplay: event.locationDisplay ?? "",
     description: event.description ?? "",
     slackChannel: event.slackChannelId ?? "",
+    requiresVerification: event.requiresVerification ? "on" : "",
   };
 }
 
@@ -110,6 +111,7 @@ export function parseEventChanges(
       onlineUrl: kind === "irl" ? onlineUrl.url : null,
       locationDisplay: kind === "irl" ? get("locationDisplay") || null : null,
       slackChannelId: channel.channelId,
+      requiresVerification: get("requiresVerification") === "on",
     },
   };
 }

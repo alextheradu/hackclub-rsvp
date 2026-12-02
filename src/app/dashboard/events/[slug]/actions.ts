@@ -11,11 +11,13 @@ import {
   cancelEvent,
   getEventBySlug,
   updateEvent,
+  updateEventTheme,
   type UpdateEventResult,
 } from "@/lib/events";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { CHANNEL_CHECK_MESSAGES, checkSlackChannel } from "@/lib/slack-channel";
 import { validateSlug } from "@/lib/slug";
+import { parseThemeForm } from "@/lib/theme";
 
 export type CancelEventState = { error: string | null };
 
@@ -105,7 +107,8 @@ export async function updateEventAction(
   const channelId = parsed.changes.slackChannelId;
   if (channelId && channelId !== event.slackChannelId) {
     const check = await checkSlackChannel(channelId);
-    if (check !== "ok") return fail(CHANNEL_CHECK_MESSAGES[check], "slackChannel");
+    if (check !== "ok")
+      return fail(CHANNEL_CHECK_MESSAGES[check], "slackChannel");
   }
 
   const result = await updateEvent(user.id, event.id, parsed.changes);
@@ -157,4 +160,46 @@ export async function reinviteChannelAction(
         ? "Everyone going is already invited."
         : `Inviting ${count} ${count === 1 ? "person" : "people"}. It can take a few minutes.`,
   };
+}
+
+export type UpdateThemeState = {
+  error: string | null;
+  field?: string;
+  saved: string | null;
+};
+
+export async function updateThemeAction(
+  slug: string,
+  _prev: UpdateThemeState,
+  formData: FormData,
+): Promise<UpdateThemeState> {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/design`);
+  const fail = (error: string, field?: string): UpdateThemeState => ({
+    error,
+    field,
+    saved: null,
+  });
+  if (!(await hit(`update-theme:user:${user.id}`, 30, 60)).allowed) {
+    return fail(RATE_LIMIT_MESSAGE);
+  }
+
+  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  if (!event) return fail("Event not found.");
+
+  const values = Object.fromEntries(
+    [...formData.entries()].filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
+  );
+  const parsed = parseThemeForm(values);
+  if (!parsed.ok) return fail(parsed.error, parsed.field);
+
+  const result = await updateEventTheme(user.id, event.id, parsed.theme);
+  if (result === "not_member")
+    return fail("You can't edit an event you don't organize.");
+
+  revalidatePath(`/dashboard/events/${slug}`, "layout");
+  revalidatePath(`/e/${slug}`);
+  return { error: null, saved: "Saved." };
 }

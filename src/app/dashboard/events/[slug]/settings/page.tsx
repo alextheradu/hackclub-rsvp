@@ -48,9 +48,7 @@ async function Settings({ params }: Pick<Props, "params">) {
           <h2 id="details-heading" className={styles.sectionTitle}>
             Details
           </h2>
-          <p className={styles.sectionText}>
-            Live on save. No emails sent.
-          </p>
+          <p className={styles.sectionText}>Live on save. No emails sent.</p>
         </div>
         {event.cancelled ? (
           <p className={styles.notice}>

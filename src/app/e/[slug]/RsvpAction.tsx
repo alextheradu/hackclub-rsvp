@@ -13,13 +13,23 @@ type Props = {
   capacity: number | null;
   confirmedCount: number;
   waitlistedCount: number;
+  buttonLabel: string | null;
+  showCount: boolean;
+  countdown: string | null;
+  verifiedOnly: boolean;
+};
+
+const STATUS: Partial<Record<RsvpButtonState, string>> = {
+  confirmed: "You're going",
+  waitlisted: "You're on the waitlist",
+  closed: "RSVPs are closed",
 };
 
 const NOTES: Partial<Record<RsvpButtonState, string>> = {
-  confirmed: "You're going.",
-  waitlisted: "You're on the waitlist. We'll put you in if a spot opens.",
-  full: "This event is full. Join the waitlist and you'll get put in if a spot opens.",
-  closed: "RSVPs are closed.",
+  confirmed: "Check your email for the details.",
+  waitlisted: "You get the spot automatically if one opens.",
+  full: "Full. Join the waitlist and you get in if a spot opens.",
+  signed_out: "Sign in with Hack Club, one tap.",
 };
 
 function SubmitButton({
@@ -36,8 +46,9 @@ function SubmitButton({
   return (
     <button
       type="submit"
-      className={`${buttons.btn} ${buttons[variant]}`}
+      className={`${buttons.btn} ${buttons[variant]} ${variant === "primary" ? styles.cta : styles.secondary}`}
       disabled={status.pending}
+      aria-busy={status.pending}
     >
       {status.pending ? pending : idle}
     </button>
@@ -50,6 +61,10 @@ export function RsvpAction({
   capacity,
   confirmedCount,
   waitlistedCount,
+  buttonLabel,
+  showCount,
+  countdown,
+  verifiedOnly,
 }: Props) {
   const [form, formAction] = useActionState(rsvpAction.bind(null, slug), {
     message: null,
@@ -59,27 +74,63 @@ export function RsvpAction({
 
   const spotsLeft =
     capacity === null ? null : Math.max(capacity - confirmedCount, 0);
+  const canRsvp =
+    state === "open" || state === "signed_out" || state === "full";
+  const mine = state === "confirmed" || state === "waitlisted";
 
   return (
-    <div className={styles.action}>
-      <p className={styles.spots}>
-        {capacity === null
-          ? `${confirmedCount} going`
-          : `${spotsLeft} of ${capacity} spots left`}
-        {waitlistedCount > 0 && ` · ${waitlistedCount} waitlisted`}
-      </p>
+    <div className={styles.panelBody}>
+      {countdown && <p className={styles.countdown}>{countdown}</p>}
 
-      {state === "open" || state === "signed_out" || state === "full" ? (
+      {STATUS[state] && (
+        <p className={styles.status} data-state={state} role="status">
+          {STATUS[state]}
+        </p>
+      )}
+
+      {showCount && (
+        <div className={styles.count}>
+          <p className={styles.countLine}>
+            <span className={styles.countNum}>{confirmedCount}</span> going
+            {capacity !== null && (
+              <span className={styles.countRest}>
+                {spotsLeft === 0 ? "Full" : `${spotsLeft} left`}
+              </span>
+            )}
+          </p>
+          {capacity !== null && (
+            <span
+              className={styles.meter}
+              role="meter"
+              aria-label="Spots taken"
+              aria-valuemin={0}
+              aria-valuemax={capacity}
+              aria-valuenow={confirmedCount}
+            >
+              <span
+                style={{
+                  transform: `scaleX(${Math.min(confirmedCount / capacity, 1)})`,
+                }}
+              />
+            </span>
+          )}
+          {waitlistedCount > 0 && (
+            <p className={styles.note}>{waitlistedCount} on the waitlist</p>
+          )}
+        </div>
+      )}
+
+      {canRsvp && (
         <form action={formAction}>
           <SubmitButton
-            idle={state === "full" ? "Join waitlist" : "RSVP"}
+            idle={state === "full" ? "Join waitlist" : (buttonLabel ?? "RSVP")}
             pending="One sec…"
             variant="primary"
           />
         </form>
-      ) : null}
+      )}
 
-      {state === "confirmed" || state === "waitlisted" ? (
+      {mine && (
         <form action={cancelAction.bind(null, slug)}>
           <SubmitButton
             idle={state === "confirmed" ? "Cancel RSVP" : "Leave waitlist"}
@@ -87,15 +138,18 @@ export function RsvpAction({
             variant="ghost"
           />
         </form>
-      ) : null}
+      )}
 
       {form.message && (
-        <p className={styles.soon} role="alert">
+        <p className={styles.formError} role="alert">
           {form.message}
         </p>
       )}
 
-      {NOTES[state] && <p className={styles.soon}>{NOTES[state]}</p>}
+      {NOTES[state] && <p className={styles.note}>{NOTES[state]}</p>}
+      {verifiedOnly && canRsvp && (
+        <p className={styles.note}>Verified Hack Club members only.</p>
+      )}
     </div>
   );
 }

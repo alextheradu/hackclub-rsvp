@@ -56,3 +56,17 @@ export function timeAgo(date: Date, now: Date, timeZone = "UTC"): string {
   const { month, day } = dateTile(date, timeZone);
   return `${month} ${day}`;
 }
+
+export function eventCountdown(
+  start: Date,
+  end: Date | null,
+  now: Date,
+): string {
+  const ms = start.getTime() - now.getTime();
+  if (ms <= 0) return now <= (end ?? start) ? "Happening now" : "Ended";
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 60) return `Starts in ${Math.max(minutes, 1)} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `Starts in ${hours} ${hours === 1 ? "hour" : "hours"}`;
+  return `Starts in ${Math.floor(hours / 24)} days`;
+}

@@ -3,6 +3,7 @@ import { queueChannelInvites } from "@/lib/channel-invites";
 import { q, sql, withTx } from "@/lib/db";
 import { promoteWaitlist } from "@/lib/rsvps";
 import { validateSlug } from "@/lib/slug";
+import { parseTheme, type EventTheme } from "@/lib/theme";
 
 export type NewOrg = {
   name: string;
@@ -33,12 +34,7 @@ export type CreateEventResult =
   | {
       ok: false;
       reason:
-        | "title"
-        | "dates"
-        | "format"
-        | "reserved"
-        | "taken"
-        | "not_member";
+        "title" | "dates" | "format" | "reserved" | "taken" | "not_member";
     };
 
 export type OrgSummary = {
@@ -63,6 +59,8 @@ export type PublicEvent = {
   cancelled: boolean;
   orgName: string;
   slackChannelId: string | null;
+  requiresVerification: boolean;
+  theme: EventTheme;
 };
 
 export type EventSummary = {
@@ -227,11 +225,13 @@ export async function getEventBySlug(
     cancelled: boolean;
     org_name: string;
     slack_channel_id: string | null;
+    requires_verification: boolean;
+    theme: unknown;
   }>(sql`
     SELECT e.id, e.slug, e.title, e.kind, e.description, e.starts_at, e.ends_at,
            e.timezone, e.location_display, e.online_url, e.website, e.capacity,
            e.cancelled_at IS NOT NULL AS cancelled, o.name AS org_name,
-           e.slack_channel_id
+           e.slack_channel_id, e.requires_verification, e.theme
     FROM events e
     JOIN orgs o ON o.id = e.org_id
     WHERE e.slug = ${slug}`);
@@ -252,6 +252,8 @@ export async function getEventBySlug(
     cancelled: row.cancelled,
     orgName: row.org_name,
     slackChannelId: row.slack_channel_id,
+    requiresVerification: row.requires_verification,
+    theme: parseTheme(row.theme),
   };
 }
 
@@ -308,6 +310,8 @@ export type EventChanges = {
   onlineUrl: string | null;
   locationDisplay: string | null;
   slackChannelId: string | null;
+  // Left unchanged when omitted.
+  requiresVerification?: boolean;
 };
 
 export type UpdateEventResult =
@@ -361,7 +365,8 @@ export async function updateEvent(
         website = ${changes.website},
         online_url = ${changes.onlineUrl},
         location_display = ${changes.locationDisplay},
-        slack_channel_id = ${changes.slackChannelId}
+        slack_channel_id = ${changes.slackChannelId},
+        requires_verification = COALESCE(${changes.requiresVerification ?? null}::boolean, requires_verification)
       WHERE id = ${eventId}`);
 
     // Promotions queue their own invites (to the new channel, since the row
@@ -376,4 +381,16 @@ export async function updateEvent(
         : 0;
     return { ok: true as const, promoted: promoted.length, invited };
   });
+}
+
+export async function updateEventTheme(
+  userId: number,
+  eventId: number,
+  theme: EventTheme,
+): Promise<"ok" | "not_member"> {
+  const rows = await q().exec(sql`
+    UPDATE events e SET theme = ${JSON.stringify(theme)}::jsonb
+    FROM org_members m
+    WHERE m.org_id = e.org_id AND m.user_id = ${userId} AND e.id = ${eventId}`);
+  return rows > 0 ? "ok" : "not_member";
 }

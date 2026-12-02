@@ -11,6 +11,7 @@ import {
   listOrgsForUser,
   type NewEvent,
 } from "@/lib/events";
+import { DEFAULT_THEME } from "@/lib/theme";
 import { upsertUser } from "@/lib/users";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
@@ -417,6 +418,8 @@ describe("getEventBySlug", () => {
       cancelled: false,
       orgName: "Club",
       slackChannelId: null,
+      requiresVerification: false,
+      theme: DEFAULT_THEME,
     });
   });
 

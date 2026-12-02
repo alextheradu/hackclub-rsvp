@@ -227,6 +227,32 @@
     0 0 0 4px var(--faint);
 }
 
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: fit-content;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.check input {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  flex-shrink: 0;
+  accent-color: var(--foreground);
+  cursor: pointer;
+}
+
+.checkHint {
+  display: block;
+  color: var(--faint);
+  font-size: 13px;
+  font-weight: 400;
+}
+
 .error {
   padding: 10px 14px;
   border: 1px solid color-mix(in oklch, var(--danger) 60%, transparent);
