@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { eventFormValues } from "@/lib/event-form";
 import { CancelEventButton } from "../CancelEventButton";
+import { ReinviteChannelButton } from "../ReinviteChannelButton";
 import { EditEventForm } from "../_components/EditEventForm";
 import { getEventCounts, getManagedEvent } from "../data";
 import dash from "../../../page.module.css";
@@ -64,6 +65,22 @@ async function Settings({ params }: Pick<Props, "params">) {
           />
         )}
       </section>
+
+      {event.slackChannelId && !event.cancelled && (
+        <section className={styles.section} aria-labelledby="slack-heading">
+          <div>
+            <h2 id="slack-heading" className={styles.sectionTitle}>
+              Slack channel
+            </h2>
+            <p className={styles.sectionText}>
+              Adds everyone going to the channel, and retries anyone whose
+              invite failed (for example before the bot was in the channel).
+              People who already got in, or left, aren&apos;t touched.
+            </p>
+          </div>
+          <ReinviteChannelButton slug={event.slug} />
+        </section>
+      )}
 
       <section className={styles.dangerZone} aria-labelledby="cancel-heading">
         <div>

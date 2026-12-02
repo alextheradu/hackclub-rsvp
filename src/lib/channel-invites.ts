@@ -35,3 +35,26 @@ export async function queueChannelInvites(
     ORDER BY r.id
     ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`);
 }
+
+// "Invite everyone" button: retries this event's dead invites for its current
+// channel (e.g. ones that died with missing_scope or not_in_channel before the
+// bot was set up) and queues any that are missing. Already-sent invites are
+// left alone so people who left the channel aren't pulled back in.
+export async function reinviteEvent(
+  db: Queryable,
+  eventId: number,
+): Promise<number> {
+  const retried = await q(db).exec(sql`
+    UPDATE outbox o
+    SET status = 'pending', attempts = 0, last_error = NULL, run_after = now()
+    FROM rsvps r
+    JOIN events e ON e.id = r.event_id
+    WHERE o.kind = 'channel_invite'
+      AND o.status = 'failed'
+      AND o.dedupe_key = 'channel_invite:' || r.id || ':' || e.slack_channel_id
+      AND e.id = ${eventId}
+      AND e.cancelled_at IS NULL
+      AND r.status = 'confirmed'`);
+  const queued = await queueChannelInvites(db, { eventId });
+  return retried + queued;
+}

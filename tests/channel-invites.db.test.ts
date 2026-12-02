@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { queueChannelInvites } from "@/lib/channel-invites";
+import { queueChannelInvites, reinviteEvent } from "@/lib/channel-invites";
 import { closePool, getPool } from "@/lib/db";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
@@ -169,3 +169,80 @@ describe("queueChannelInvites", () => {
     expect(await queueChannelInvites(getPool(), { all: true })).toBe(1);
   });
 });
+
+describe("reinviteEvent", () => {
+  async function statusOf(key: string) {
+    const { rows } = await getPool().query(
+      "SELECT status, attempts, last_error FROM outbox WHERE dedupe_key = $1",
+      [key],
+    );
+    return rows[0];
+  }
+
+  it("retries invites that died before the bot had the scope", async () => {
+    const eventId = await makeEvent("e1");
+    const a = await makeRsvp(eventId, await makeUser("ada", "U0ADA0001"));
+    await queueChannelInvites(getPool(), { eventId });
+    const key = `channel_invite:${a}:C0EVENT01`;
+    await getPool().query(
+      "UPDATE outbox SET status = 'failed', attempts = 1, last_error = 'slack: missing_scope' WHERE dedupe_key = $1",
+      [key],
+    );
+
+    expect(await reinviteEvent(getPool(), eventId)).toBe(1);
+    expect(await statusOf(key)).toEqual({
+      status: "pending",
+      attempts: 0,
+      last_error: null,
+    });
+  });
+
+  it("queues people who were never invited", async () => {
+    const eventId = await makeEvent("e1");
+    await makeRsvp(eventId, await makeUser("ada", "U0ADA0001"));
+    expect(await reinviteEvent(getPool(), eventId)).toBe(1);
+    expect(await invites()).toHaveLength(1);
+  });
+
+  it("leaves sent invites alone", async () => {
+    const eventId = await makeEvent("e1");
+    const a = await makeRsvp(eventId, await makeUser("ada", "U0ADA0001"));
+    await queueChannelInvites(getPool(), { eventId });
+    await getPool().query(
+      "UPDATE outbox SET status = 'sent' WHERE dedupe_key = $1",
+      [`channel_invite:${a}:C0EVENT01`],
+    );
+    expect(await reinviteEvent(getPool(), eventId)).toBe(0);
+  });
+
+  it("does not retry dead invites for an old channel, other events, or cancelled RSVPs", async () => {
+    const ada = await makeUser("ada", "U0ADA0001");
+    const grace = await makeUser("grace", "U0GRACE01");
+    const e1 = await makeEvent("e1");
+    const e2 = await makeEvent("e2");
+    const a = await makeRsvp(e1, ada);
+    const g = await makeRsvp(e1, grace);
+    const other = await makeRsvp(e2, ada);
+    await queueChannelInvites(getPool(), { all: true });
+    await getPool().query(
+      "UPDATE outbox SET status = 'failed' WHERE kind = 'channel_invite'",
+    );
+    await getPool().query(
+      "UPDATE rsvps SET status = 'cancelled' WHERE id = $1",
+      [g],
+    );
+    await getPool().query(
+      "UPDATE events SET slack_channel_id = 'C0NEWCHAN' WHERE id = $1",
+      [e1],
+    );
+
+    // Only Ada's invite to the new channel is queued; the old-channel job,
+    // Grace's cancelled RSVP and the other event stay dead.
+    expect(await reinviteEvent(getPool(), e1)).toBe(1);
+    expect((await statusOf(`channel_invite:${a}:C0EVENT01`)).status).toBe("failed");
+    expect((await statusOf(`channel_invite:${g}:C0EVENT01`)).status).toBe("failed");
+    expect((await statusOf(`channel_invite:${other}:C0EVENT01`)).status).toBe("failed");
+    expect((await statusOf(`channel_invite:${a}:C0NEWCHAN`)).status).toBe("pending");
+  });
+});
+

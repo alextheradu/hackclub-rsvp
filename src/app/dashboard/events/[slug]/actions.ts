@@ -3,8 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { reinviteEvent } from "@/lib/channel-invites";
+import { getPool } from "@/lib/db";
 import { parseEventChanges } from "@/lib/event-form";
 import {
+  canManageEvent,
   cancelEvent,
   getEventBySlug,
   updateEvent,
@@ -122,4 +125,36 @@ export async function updateEventAction(
   if (result.invited > 0)
     notes.push(`Inviting ${people(result.invited)} to the Slack channel.`);
   return { error: null, saved: notes.join(" ") };
+}
+
+export type ReinviteState = { error: string | null; done: string | null };
+
+export async function reinviteChannelAction(
+  slug: string,
+  _prev: ReinviteState,
+): Promise<ReinviteState> {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
+  const fail = (error: string): ReinviteState => ({ error, done: null });
+  if (!(await hit(`reinvite-channel:user:${user.id}`, 5, 60)).allowed) {
+    return fail(RATE_LIMIT_MESSAGE);
+  }
+
+  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  if (!event || !(await canManageEvent(user.id, event.id)))
+    return fail("Event not found.");
+  if (event.cancelled) return fail("This event is cancelled.");
+  if (!event.slackChannelId) return fail("Set a Slack channel first.");
+
+  const check = await checkSlackChannel(event.slackChannelId);
+  if (check !== "ok") return fail(CHANNEL_CHECK_MESSAGES[check]);
+
+  const count = await reinviteEvent(getPool(), event.id);
+  return {
+    error: null,
+    done:
+      count === 0
+        ? "Everyone going is already invited."
+        : `Inviting ${count} ${count === 1 ? "person" : "people"}. It can take a few minutes.`,
+  };
 }
