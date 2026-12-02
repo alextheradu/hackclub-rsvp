@@ -59,6 +59,7 @@ function changes(overrides: Partial<EventChanges> = {}): EventChanges {
     website: "https://example.com",
     onlineUrl: null,
     locationDisplay: null,
+    slackChannelId: null,
     ...overrides,
   };
 }
@@ -108,6 +109,7 @@ describe("updateEvent", () => {
     ).toEqual({
       ok: true,
       promoted: 0,
+      invited: 0,
     });
 
     const row = await eventRow(eventId);
@@ -192,6 +194,7 @@ describe("updateEvent", () => {
     ).toEqual({
       ok: true,
       promoted: 0,
+      invited: 0,
     });
     expect((await eventRow(eventId)).capacity).toBe(2);
   });
@@ -205,6 +208,7 @@ describe("updateEvent", () => {
     ).toEqual({
       ok: true,
       promoted: 2,
+      invited: 0,
     });
 
     expect(await statusOf(eventId, first)).toBe("confirmed");
@@ -223,6 +227,7 @@ describe("updateEvent", () => {
     ).toEqual({
       ok: true,
       promoted: 2,
+      invited: 0,
     });
     for (const user of users)
       expect(await statusOf(eventId, user)).toBe("confirmed");
@@ -238,8 +243,83 @@ describe("updateEvent", () => {
     ).toEqual({
       ok: true,
       promoted: 0,
+      invited: 0,
     });
     expect(await statusOf(eventId, waiting)).toBe("waitlisted");
     expect(await promotionEmails()).toBe(0);
+  });
+});
+
+describe("updateEvent Slack channel", () => {
+  async function linkedUser(handle: string): Promise<number> {
+    const id = await makeUser(handle);
+    await getPool().query("UPDATE users SET slack_id = $1 WHERE id = $2", [
+      `U0${handle.toUpperCase().padEnd(7, "X")}`,
+      id,
+    ]);
+    return id;
+  }
+
+  async function channelInvites(): Promise<string[]> {
+    const { rows } = await getPool().query(
+      "SELECT dedupe_key FROM outbox WHERE kind = 'channel_invite' ORDER BY id",
+    );
+    return rows.map((r) => r.dedupe_key);
+  }
+
+  it("saves the channel and invites people who RSVP'd before it was set", async () => {
+    const { organizer, eventId } = await setup();
+    const ada = await linkedUser("ada");
+    const grace = await linkedUser("grace");
+    await createRsvp(eventId, ada);
+    await createRsvp(eventId, grace);
+    expect(await channelInvites()).toEqual([]);
+
+    const result = await updateEvent(
+      organizer,
+      eventId,
+      changes({ slackChannelId: "C0EVENT01" }),
+    );
+    expect(result).toEqual({ ok: true, promoted: 0, invited: 2 });
+    expect((await eventRow(eventId)).slack_channel_id).toBe("C0EVENT01");
+    expect(await channelInvites()).toHaveLength(2);
+  });
+
+  it("does not invite again on later saves with the same channel", async () => {
+    const { organizer, eventId } = await setup();
+    await createRsvp(eventId, await linkedUser("ada"));
+    await updateEvent(organizer, eventId, changes({ slackChannelId: "C0EVENT01" }));
+    const again = await updateEvent(
+      organizer,
+      eventId,
+      changes({ slackChannelId: "C0EVENT01" }),
+    );
+    expect(again).toMatchObject({ ok: true, invited: 0 });
+    expect(await channelInvites()).toHaveLength(1);
+  });
+
+  it("invites everyone to a new channel when it changes", async () => {
+    const { organizer, eventId } = await setup();
+    await createRsvp(eventId, await linkedUser("ada"));
+    await updateEvent(organizer, eventId, changes({ slackChannelId: "C0EVENT01" }));
+    const moved = await updateEvent(
+      organizer,
+      eventId,
+      changes({ slackChannelId: "C0EVENT02" }),
+    );
+    expect(moved).toMatchObject({ ok: true, invited: 1 });
+  });
+
+  it("clears the channel without queueing anything", async () => {
+    const { organizer, eventId } = await setup();
+    await createRsvp(eventId, await linkedUser("ada"));
+    const result = await updateEvent(
+      organizer,
+      eventId,
+      changes({ slackChannelId: null }),
+    );
+    expect(result).toMatchObject({ ok: true, invited: 0 });
+    expect((await eventRow(eventId)).slack_channel_id).toBeNull();
+    expect(await channelInvites()).toEqual([]);
   });
 });

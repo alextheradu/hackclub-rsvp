@@ -416,6 +416,7 @@ describe("getEventBySlug", () => {
       capacity: 40,
       cancelled: false,
       orgName: "Club",
+      slackChannelId: null,
     });
   });
 

@@ -49,6 +49,17 @@ export async function register() {
       error instanceof Error ? error.message : "unknown error",
     );
   }
+  try {
+    const { queueChannelInvites } = await import("@/lib/channel-invites");
+    const { getPool } = await import("@/lib/db");
+    const queued = await queueChannelInvites(getPool(), { all: true });
+    if (queued) console.log(`slack: queued ${queued} event channel invites`);
+  } catch (error) {
+    console.error(
+      "slack: event channel invite backfill failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+  }
   startOutboxWorker({
     email: smtpConfigured()
       ? emailSender(createSmtpTransport(), process.env.MAIL_FROM!)

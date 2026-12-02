@@ -5,7 +5,9 @@ import buttons from "@/components/buttons.module.css";
 import type { EventFormValues } from "@/lib/event-form";
 import type { EventKind } from "@/lib/slug";
 import {
+  ErrorText,
   EventFields,
+  invalidProps,
   useFocusError,
   type FieldError,
 } from "../../_components/EventFields";
@@ -53,6 +55,30 @@ export function EditEventForm({ slug, kind, initial }: Props) {
         error={error}
         capacityHint="Raising it moves people off the waitlist."
       />
+
+      <div className={form.field}>
+        <label className={form.label} htmlFor="slackChannel">
+          Slack channel <span className={form.optional}>optional</span>
+        </label>
+        <input
+          id="slackChannel"
+          name="slackChannel"
+          className={form.input}
+          defaultValue={initial.slackChannel}
+          placeholder="https://hackclub.slack.com/archives/C0123ABCD"
+          autoComplete="off"
+          spellCheck={false}
+          {...invalidProps("slackChannel", error)}
+        />
+        {error?.field === "slackChannel" ? (
+          <ErrorText name="slackChannel" error={error} />
+        ) : (
+          <p className={form.hint}>
+            Everyone going gets added, including people who already RSVP&apos;d.
+            Add the RSVP bot to the channel first.
+          </p>
+        )}
+      </div>
 
       {state.error && !state.field && (
         <p className={form.error} role="alert">

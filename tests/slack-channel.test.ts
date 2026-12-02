@@ -1,0 +1,99 @@
+import { describe, expect, it, vi } from "vitest";
+import { SlackError } from "@/lib/slack";
+import { checkSlackChannel, parseSlackChannel } from "@/lib/slack-channel";
+
+describe("parseSlackChannel", () => {
+  it.each([
+    ["C0123ABCD", "C0123ABCD"],
+    ["  C0123ABCD ", "C0123ABCD"],
+    ["G0PRIVATE1", "G0PRIVATE1"],
+    ["https://hackclub.slack.com/archives/C0123ABCD", "C0123ABCD"],
+    ["https://hackclub.slack.com/archives/C0123ABCD/p1700000000000", "C0123ABCD"],
+    ["https://app.slack.com/client/T0266FRGM/C0123ABCD", "C0123ABCD"],
+    ["https://app.slack.com/client/T0266FRGM/C0123ABCD/thread/x", "C0123ABCD"],
+  ])("reads %s as %s", (input, id) => {
+    expect(parseSlackChannel(input)).toEqual({ ok: true, channelId: id });
+  });
+
+  it("treats empty input as no channel", () => {
+    expect(parseSlackChannel("   ")).toEqual({ ok: true, channelId: null });
+  });
+
+  it.each([
+    "#general",
+    "general",
+    "GAMEDEVSX",
+    "c0123abcd",
+    "U0123ABCD",
+    "D0123ABCD",
+    "C01",
+    "http://hackclub.slack.com/archives/C0123ABCD",
+    "https://evil.example.com/archives/C0123ABCD",
+    "https://slack.com.evil.example/archives/C0123ABCD",
+    "https://hackclub.slack.com/team/U0123ABCD",
+    "https://app.slack.com/client/T0266FRGM",
+  ])("rejects %s", (input) => {
+    expect(parseSlackChannel(input)).toEqual({ ok: false });
+  });
+});
+
+describe("checkSlackChannel", () => {
+  const api = (result: unknown) =>
+    vi.fn(async () => {
+      if (result instanceof Error) throw result;
+      return result;
+    });
+
+  it("passes when the bot is in the channel", async () => {
+    const fake = api({ ok: true, channel: { is_member: true } });
+    expect(await checkSlackChannel("C0123ABCD", fake)).toBe("ok");
+    expect(fake).toHaveBeenCalledWith("conversations.info", {
+      channel: "C0123ABCD",
+    });
+  });
+
+  it("asks for the bot to be added when it isn't a member", async () => {
+    expect(
+      await checkSlackChannel(
+        "C0123ABCD",
+        api({ ok: true, channel: { is_member: false } }),
+      ),
+    ).toBe("not_member");
+  });
+
+  it("rejects archived channels", async () => {
+    expect(
+      await checkSlackChannel(
+        "C0123ABCD",
+        api({ ok: true, channel: { is_member: true, is_archived: true } }),
+      ),
+    ).toBe("archived");
+  });
+
+  it("reports unknown channels", async () => {
+    expect(
+      await checkSlackChannel(
+        "C0123ABCD",
+        api(new SlackError("channel_not_found", false)),
+      ),
+    ).toBe("not_found");
+  });
+
+  it.each(["no_token", "missing_scope"])(
+    "lets the save through when it can't check (%s)",
+    async (code) => {
+      expect(
+        await checkSlackChannel("C0123ABCD", api(new SlackError(code, false))),
+      ).toBe("ok");
+    },
+  );
+
+  it("asks to retry when Slack is unreachable", async () => {
+    expect(
+      await checkSlackChannel(
+        "C0123ABCD",
+        api(new SlackError("network", true)),
+      ),
+    ).toBe("unavailable");
+  });
+});

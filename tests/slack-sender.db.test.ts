@@ -193,6 +193,28 @@ describe("slackSender channel invites", () => {
     expect(slack.deps.checkEligibility).not.toHaveBeenCalled();
   });
 
+  it("invites to the channel the job was queued for", async () => {
+    const { ada, eventId } = await setup();
+    const rsvpId = await rsvp(eventId, ada);
+    const slack = fakeSlack();
+    await slackSender(slack.deps)({
+      ...job("channel_invite", rsvpId),
+      payload: { rsvpId, channelId: "C0EVENT" },
+    });
+    expect(slack.invites).toEqual([{ channelId: "C0EVENT", slackId: "U0ADA" }]);
+  });
+
+  it("skips a job queued for a channel the organizer has since changed", async () => {
+    const { ada, eventId } = await setup();
+    const rsvpId = await rsvp(eventId, ada);
+    const slack = fakeSlack();
+    await slackSender(slack.deps)({
+      ...job("channel_invite", rsvpId),
+      payload: { rsvpId, channelId: "C0OLDCHAN" },
+    });
+    expect(slack.deps.inviteToChannel).not.toHaveBeenCalled();
+  });
+
   it("does nothing when the event has no Slack channel", async () => {
     const { ada, eventId } = await setup({ channel: null });
     const rsvpId = await rsvp(eventId, ada);

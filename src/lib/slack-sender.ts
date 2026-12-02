@@ -52,8 +52,18 @@ async function loadRsvp(rsvpId: unknown): Promise<SlackRow | undefined> {
     WHERE r.id = ${rsvpId}`);
 }
 
-async function sendInvite(row: SlackRow, deps: SlackDeps): Promise<void> {
+async function sendInvite(
+  row: SlackRow,
+  payload: Record<string, unknown>,
+  deps: SlackDeps,
+): Promise<void> {
   if (!row.slack_id || !row.slack_channel_id) return;
+  // Jobs carry the channel they were queued for. If the organizer has since
+  // changed it, a newer job covers the new channel, so this one is stale.
+  // Older jobs have no channelId and use the event's current channel.
+  const queuedFor = payload.channelId;
+  if (typeof queuedFor === "string" && queuedFor !== row.slack_channel_id)
+    return;
   if (row.cancelled_at || row.status !== "confirmed") return;
   if (row.requires_verification) {
     const result = await deps.checkEligibility(row.slack_id);
@@ -107,7 +117,8 @@ export function slackSender(deps: SlackDeps = REAL): Sender {
     }
     const row = await loadRsvp(job.payload.rsvpId);
     if (!row) return;
-    if (job.kind === "channel_invite") return sendInvite(row, deps);
+    if (job.kind === "channel_invite")
+      return sendInvite(row, job.payload, deps);
     return sendDm(job.kind, row, deps);
   };
 }

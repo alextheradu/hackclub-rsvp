@@ -1,3 +1,4 @@
+import { queueChannelInvites } from "@/lib/channel-invites";
 import { q, sql, withTx, type Queryable } from "@/lib/db";
 import { enqueue } from "@/lib/outbox";
 import { decideStatus, promotionCount } from "@/lib/waitlist";
@@ -37,12 +38,7 @@ async function enqueueNotices(
     dedupeKey: `slack:${kind}:${rsvpId}`,
   });
   if (kind !== "rsvp_waitlisted") {
-    await enqueue(client, {
-      channel: "slack",
-      kind: "channel_invite",
-      payload,
-      dedupeKey: `channel_invite:${rsvpId}`,
-    });
+    await queueChannelInvites(client, { rsvpId });
   }
 }
 

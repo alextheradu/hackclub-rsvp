@@ -11,6 +11,7 @@ import {
   type UpdateEventResult,
 } from "@/lib/events";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
+import { CHANNEL_CHECK_MESSAGES, checkSlackChannel } from "@/lib/slack-channel";
 import { validateSlug } from "@/lib/slug";
 
 export type CancelEventState = { error: string | null };
@@ -98,6 +99,12 @@ export async function updateEventAction(
   const parsed = parseEventChanges(values, event.kind);
   if (!parsed.ok) return fail(parsed.error, parsed.field);
 
+  const channelId = parsed.changes.slackChannelId;
+  if (channelId && channelId !== event.slackChannelId) {
+    const check = await checkSlackChannel(channelId);
+    if (check !== "ok") return fail(CHANNEL_CHECK_MESSAGES[check], "slackChannel");
+  }
+
   const result = await updateEvent(user.id, event.id, parsed.changes);
   if (!result.ok)
     return fail(updateError(result), UPDATE_ERROR_FIELD[result.reason]);
@@ -106,10 +113,13 @@ export async function updateEventAction(
   revalidatePath("/dashboard");
   revalidatePath(`/e/${slug}`);
 
-  const moved = result.promoted;
-  const saved =
-    moved === 0
-      ? "Saved."
-      : `Saved. ${moved} ${moved === 1 ? "person" : "people"} moved off the waitlist and got an email.`;
-  return { error: null, saved };
+  const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+  const notes = ["Saved."];
+  if (result.promoted > 0)
+    notes.push(
+      `${people(result.promoted)} moved off the waitlist and got an email.`,
+    );
+  if (result.invited > 0)
+    notes.push(`Inviting ${people(result.invited)} to the Slack channel.`);
+  return { error: null, saved: notes.join(" ") };
 }

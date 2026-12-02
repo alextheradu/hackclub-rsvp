@@ -17,6 +17,7 @@ const event: PublicEvent = {
   capacity: 120,
   cancelled: false,
   orgName: "Hack Club",
+  slackChannelId: "C0EVENTS1",
 };
 
 const valid = {
@@ -53,6 +54,7 @@ describe("eventFormValues", () => {
       onlineUrl: "",
       locationDisplay: "Brooklyn, NY",
       description: "Game jam",
+      slackChannel: "C0EVENTS1",
     });
   });
 
@@ -82,6 +84,7 @@ describe("eventFormValues", () => {
         website: null,
         onlineUrl: null,
         locationDisplay: "Brooklyn, NY",
+        slackChannelId: "C0EVENTS1",
       },
     });
   });
@@ -164,5 +167,21 @@ describe("parseEventChanges", () => {
     expect(field({ ...valid, capacity: "0" })).toBe("capacity");
     expect(field({ ...valid, website: "ftp://x" })).toBe("website");
     expect(field({ ...valid, onlineUrl: "ftp://x" })).toBe("onlineUrl");
+    expect(field({ ...valid, slackChannel: "general" })).toBe("slackChannel");
+  });
+
+  it("stores the Slack channel as an ID, or null when empty", () => {
+    const link = parseEventChanges(
+      {
+        ...valid,
+        slackChannel: "https://hackclub.slack.com/archives/C0123ABCD",
+      },
+      "irl",
+    );
+    expect(link.ok && link.changes.slackChannelId).toBe("C0123ABCD");
+    const empty = parseEventChanges({ ...valid, slackChannel: " " }, "irl");
+    expect(empty.ok && empty.changes.slackChannelId).toBeNull();
+    const missing = parseEventChanges(valid, "irl");
+    expect(missing.ok && missing.changes.slackChannelId).toBeNull();
   });
 });

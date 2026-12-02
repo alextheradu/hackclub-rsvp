@@ -1,5 +1,6 @@
 import { parseLocalDateTime, toLocalDateTime } from "@/lib/datetime";
 import type { EventChanges, PublicEvent } from "@/lib/events";
+import { parseSlackChannel } from "@/lib/slack-channel";
 import type { EventKind } from "@/lib/slug";
 import { parseOptionalHttpUrl } from "@/lib/url";
 
@@ -12,7 +13,8 @@ export type EventField =
   | "timezone"
   | "capacity"
   | "website"
-  | "onlineUrl";
+  | "onlineUrl"
+  | "slackChannel";
 
 export type ParsedEventChanges =
   | { ok: true; changes: EventChanges }
@@ -31,6 +33,7 @@ export function eventFormValues(event: PublicEvent): EventFormValues {
     onlineUrl: event.onlineUrl ?? "",
     locationDisplay: event.locationDisplay ?? "",
     description: event.description ?? "",
+    slackChannel: event.slackChannelId ?? "",
   };
 }
 
@@ -87,6 +90,13 @@ export function parseEventChanges(
   if (!onlineUrl.ok)
     return fail("onlineUrl", "Links must start with http:// or https://");
 
+  const channel = parseSlackChannel(get("slackChannel"));
+  if (!channel.ok)
+    return fail(
+      "slackChannel",
+      "Paste a Slack channel link or a channel ID like C0123ABCD.",
+    );
+
   return {
     ok: true,
     changes: {
@@ -99,6 +109,7 @@ export function parseEventChanges(
       website: kind === "ysws" ? website.url : null,
       onlineUrl: kind === "irl" ? onlineUrl.url : null,
       locationDisplay: kind === "irl" ? get("locationDisplay") || null : null,
+      slackChannelId: channel.channelId,
     },
   };
 }

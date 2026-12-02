@@ -1,4 +1,5 @@
 import type { EventKind } from "@/lib/slug";
+import { queueChannelInvites } from "@/lib/channel-invites";
 import { q, sql, withTx } from "@/lib/db";
 import { promoteWaitlist } from "@/lib/rsvps";
 import { validateSlug } from "@/lib/slug";
@@ -61,6 +62,7 @@ export type PublicEvent = {
   capacity: number | null;
   cancelled: boolean;
   orgName: string;
+  slackChannelId: string | null;
 };
 
 export type EventSummary = {
@@ -224,10 +226,12 @@ export async function getEventBySlug(
     capacity: number | null;
     cancelled: boolean;
     org_name: string;
+    slack_channel_id: string | null;
   }>(sql`
     SELECT e.id, e.slug, e.title, e.kind, e.description, e.starts_at, e.ends_at,
            e.timezone, e.location_display, e.online_url, e.website, e.capacity,
-           e.cancelled_at IS NOT NULL AS cancelled, o.name AS org_name
+           e.cancelled_at IS NOT NULL AS cancelled, o.name AS org_name,
+           e.slack_channel_id
     FROM events e
     JOIN orgs o ON o.id = e.org_id
     WHERE e.slug = ${slug}`);
@@ -247,6 +251,7 @@ export async function getEventBySlug(
     capacity: row.capacity,
     cancelled: row.cancelled,
     orgName: row.org_name,
+    slackChannelId: row.slack_channel_id,
   };
 }
 
@@ -302,10 +307,11 @@ export type EventChanges = {
   website: string | null;
   onlineUrl: string | null;
   locationDisplay: string | null;
+  slackChannelId: string | null;
 };
 
 export type UpdateEventResult =
-  | { ok: true; promoted: number }
+  | { ok: true; promoted: number; invited: number }
   | { ok: false; reason: "title" | "dates" | "not_member" | "cancelled" }
   | { ok: false; reason: "capacity"; confirmedCount: number };
 
@@ -354,10 +360,20 @@ export async function updateEvent(
         capacity = ${changes.capacity},
         website = ${changes.website},
         online_url = ${changes.onlineUrl},
-        location_display = ${changes.locationDisplay}
+        location_display = ${changes.locationDisplay},
+        slack_channel_id = ${changes.slackChannelId}
       WHERE id = ${eventId}`);
 
+    // Promotions queue their own invites (to the new channel, since the row
+    // is already updated), so backfill after promoting to avoid counting them.
     const promoted = await promoteWaitlist(client, eventId, changes.capacity);
-    return { ok: true as const, promoted: promoted.length };
+    // Idempotent, so run it on every save: it backfills the whole roster when
+    // a channel is first set or changed, and picks up anyone who has linked
+    // Slack since.
+    const invited =
+      changes.slackChannelId !== null
+        ? await queueChannelInvites(client, { eventId })
+        : 0;
+    return { ok: true as const, promoted: promoted.length, invited };
   });
 }

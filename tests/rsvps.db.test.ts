@@ -38,19 +38,21 @@ async function makeEvent(
     capacity?: number | null;
     cancelled?: boolean;
     requiresVerification?: boolean;
+    channel?: string | null;
   } = {},
 ) {
   const org = await getPool().query(
     "INSERT INTO orgs (name, slug) VALUES ('Club', 'club') RETURNING id",
   );
   const event = await getPool().query(
-    `INSERT INTO events (org_id, slug, title, starts_at, kind, capacity, cancelled_at, requires_verification)
-     VALUES ($1, 'my-event', 'My Event', now() + interval '7 days', 'ysws', $2, $3, $4) RETURNING id`,
+    `INSERT INTO events (org_id, slug, title, starts_at, kind, capacity, cancelled_at, requires_verification, slack_channel_id)
+     VALUES ($1, 'my-event', 'My Event', now() + interval '7 days', 'ysws', $2, $3, $4, $5) RETURNING id`,
     [
       org.rows[0].id,
       opts.capacity ?? null,
       opts.cancelled ? new Date() : null,
       opts.requiresVerification ?? false,
+      opts.channel ?? null,
     ],
   );
   return { eventId: Number(event.rows[0].id), orgId: Number(org.rows[0].id) };
@@ -277,6 +279,13 @@ describe("cancelRsvp", () => {
   });
 });
 
+async function linkSlack(userIds: number[]): Promise<void> {
+  await getPool().query(
+    "UPDATE users SET slack_id = 'U' || lpad(id::text, 8, '0') WHERE id = ANY($1::bigint[])",
+    [userIds],
+  );
+}
+
 async function outbox(
   channel = "email",
 ): Promise<{ kind: string; rsvpId: number }[]> {
@@ -327,8 +336,9 @@ describe("rsvp notifications", () => {
   });
 
   it("queues a Slack DM and channel invite when confirmed, DM only when waitlisted", async () => {
-    const { eventId } = await makeEvent({ capacity: 1 });
+    const { eventId } = await makeEvent({ capacity: 1, channel: "C0EVENT01" });
     const [a, b] = await makeUsers(2);
+    await linkSlack([a, b]);
     const first = await createRsvp(eventId, a);
     const second = await createRsvp(eventId, b);
     const firstId = "id" in first && first.id;
@@ -346,9 +356,27 @@ describe("rsvp notifications", () => {
     ]);
   });
 
+  it("queues no channel invite when the event has no channel or the user has no Slack", async () => {
+    const { eventId } = await makeEvent({ channel: null });
+    const [a, b] = await makeUsers(2);
+    await linkSlack([a]);
+    await createRsvp(eventId, a);
+
+    await getPool().query(
+      "UPDATE events SET slack_channel_id = 'C0EVENT01' WHERE id = $1",
+      [eventId],
+    );
+    await createRsvp(eventId, b);
+    expect((await outbox("slack")).map((r) => r.kind)).toEqual([
+      "rsvp_confirmed",
+      "rsvp_confirmed",
+    ]);
+  });
+
   it("does not queue Slack notices again when the same user RSVPs twice", async () => {
-    const { eventId } = await makeEvent();
+    const { eventId } = await makeEvent({ channel: "C0EVENT01" });
     const [a] = await makeUsers(1);
+    await linkSlack([a]);
     await createRsvp(eventId, a);
     await createRsvp(eventId, a);
     expect(await outbox("slack")).toHaveLength(2);
