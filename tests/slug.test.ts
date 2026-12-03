@@ -17,6 +17,7 @@ const RESERVED = [
   "logout",
   "dashboard",
   "oauth",
+  "docs",
 ];
 
 describe("validateSlug", () => {

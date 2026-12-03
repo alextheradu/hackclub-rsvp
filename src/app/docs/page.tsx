@@ -1,0 +1,420 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import styles from "./page.module.css";
+
+export const metadata: Metadata = {
+  title: "API docs · hackclub.rsvp",
+  description:
+    "Use hackclub.rsvp as the RSVP backend for your own site: read an event, list attendees, create and cancel RSVPs.",
+};
+
+const BASE = "https://hackclub.rsvp/api/v1";
+
+const SECTIONS = [
+  ["start", "Quick start"],
+  ["keys", "API keys"],
+  ["read-event", "Read an event"],
+  ["list", "List attendees"],
+  ["create", "Create an RSVP"],
+  ["cancel", "Cancel an RSVP"],
+  ["errors", "Errors"],
+  ["limits", "Rate limits"],
+] as const;
+
+type Method = "GET" | "POST" | "DELETE";
+
+const ENDPOINTS: [Method, string, string, string][] = [
+  ["GET", "/events/{slug}", "None", "Event details and availability"],
+  ["GET", "/events/{slug}/rsvps", "API key", "List attendees, paginated"],
+  ["POST", "/events/{slug}/rsvps", "API key", "RSVP a signed-in attendee"],
+  ["GET", "/events/{slug}/rsvps/{id}", "API key", "Read one RSVP"],
+  ["DELETE", "/events/{slug}/rsvps/{id}", "API key", "Cancel an RSVP"],
+];
+
+const ERRORS: [number, string, string][] = [
+  [
+    400,
+    "invalid_request",
+    "A parameter or the body is wrong. The message says which.",
+  ],
+  [401, "unauthorized", "The API key is missing, wrong or revoked."],
+  [401, "invalid_attendee_token", "Hack Club Auth rejected hca_access_token."],
+  [403, "forbidden", "The API key belongs to a different event."],
+  [
+    403,
+    "not_eligible",
+    "The event needs Hack Club verification and the attendee lacks it.",
+  ],
+  [403, "own_event", "Organizers can't RSVP to their own event."],
+  [404, "not_found", "No such event, or the event has no RSVP with that id."],
+  [409, "event_cancelled", "The event was cancelled."],
+  [409, "rsvps_closed", "The event is over."],
+  [
+    422,
+    "attendee_email_missing",
+    "A first-time attendee's token lacks the email scope.",
+  ],
+  [429, "rate_limited", "Too many requests. Wait for Retry-After seconds."],
+  [
+    502,
+    "auth_unavailable",
+    "Hack Club Auth couldn't be reached. Nothing was created, so retry.",
+  ],
+];
+
+function MethodTag({ method }: { method: Method }) {
+  return (
+    <span className={`${styles.method} ${styles[method.toLowerCase()]}`}>
+      {method}
+    </span>
+  );
+}
+
+function Code({ label, children }: { label: string; children: string }) {
+  return (
+    <figure className={styles.code}>
+      <figcaption className={styles.codeLabel}>{label}</figcaption>
+      {/* Focusable so keyboard users can scroll long lines. */}
+      <pre tabIndex={0}>
+        <code>{children}</code>
+      </pre>
+    </figure>
+  );
+}
+
+function Section({
+  id,
+  title,
+  children,
+}: {
+  id: (typeof SECTIONS)[number][0];
+  title: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} className={styles.section} aria-labelledby={`${id}-h`}>
+      <h2 id={`${id}-h`} className={styles.h2}>
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Endpoint({ method, path }: { method: Method; path: string }) {
+  return (
+    <p className={styles.endpoint}>
+      <MethodTag method={method} />
+      <code>{path}</code>
+    </p>
+  );
+}
+
+export default function ApiDocs() {
+  return (
+    <div className={styles.page}>
+      <header className={styles.top}>
+        <div className={styles.topInner}>
+          <Link href="/" className={styles.brand}>
+            hackclub<span>.rsvp</span>
+          </Link>
+          <a href="/dashboard" className={styles.topLink}>
+            Dashboard
+          </a>
+        </div>
+      </header>
+
+      <main className={styles.main}>
+        <p className={styles.eyebrow}>API v1</p>
+        <h1 className={styles.title}>Bring your own signup page.</h1>
+        <p className={styles.lede}>
+          Your YSWS already has a site. Keep it, and let hackclub.rsvp handle
+          capacity, the waitlist and confirmations behind it. Everything you
+          create through the API shows up in the same dashboard as a hosted
+          event.
+        </p>
+
+        <nav className={styles.toc} aria-label="On this page">
+          {SECTIONS.map(([id, label]) => (
+            <a key={id} href={`#${id}`}>
+              {label}
+            </a>
+          ))}
+        </nav>
+
+        <Section id="start" title="Quick start">
+          <ol className={styles.steps}>
+            <li>
+              Create your event in the <a href="/dashboard">dashboard</a>.
+            </li>
+            <li>
+              Open the event&apos;s <strong>Settings</strong> and create an API
+              key. Copy it then; it is shown once.
+            </li>
+            <li>
+              Call the API from your server with the key as a bearer token.
+            </li>
+          </ol>
+          <Code label="Base URL">{BASE}</Code>
+          <p>
+            Requests and responses are JSON. Times are ISO 8601 in UTC. Events
+            are named by their slug and RSVPs by a numeric <code>id</code>; both
+            are stable. The API lives on <code>hackclub.rsvp</code> only, not on
+            event subdomains or custom domains.
+          </p>
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th scope="col">Endpoint</th>
+                  <th scope="col">Auth</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ENDPOINTS.map(([method, path, auth, what]) => (
+                  <tr key={method + path}>
+                    <td className={styles.nowrap}>
+                      <MethodTag method={method} /> <code>{path}</code>
+                    </td>
+                    <td className={styles.nowrap}>{auth}</td>
+                    <td>{what}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+
+        <Section id="keys" title="API keys">
+          <p>
+            A key works for one event. Create and revoke keys in that
+            event&apos;s Settings; an event can have up to 10. Keys are stored
+            as hashes, so a lost key can&apos;t be recovered. Revoke it and
+            create another.
+          </p>
+          <Code label="Header">{`Authorization: Bearer rsvp_...`}</Code>
+          <p className={styles.warning}>
+            <strong>Keep keys on your server.</strong> A key in browser code is
+            a key anyone can copy. The keyed endpoints send no CORS headers, so
+            browsers on other sites can&apos;t call them anyway.
+          </p>
+        </Section>
+
+        <Section id="read-event" title="Read an event">
+          <Endpoint method="GET" path="/events/{slug}" />
+          <p>
+            Public, no key needed, and callable straight from a browser on any
+            site. Use it to show spots left on your own page.
+          </p>
+          <Code label="Request">{`curl ${BASE}/events/my-ysws`}</Code>
+          <Code label="Response · 200">{`{
+  "event": {
+    "slug": "my-ysws",
+    "title": "My YSWS",
+    "kind": "ysws",
+    "description": null,
+    "starts_at": "2026-12-06T02:00:00.000Z",
+    "ends_at": null,
+    "timezone": "America/New_York",
+    "location": null,
+    "online_url": null,
+    "website": "https://my-ysws.example",
+    "url": "https://hackclub.rsvp/my-ysws",
+    "organizer": "My Club",
+    "requires_verification": false,
+    "capacity": 50,
+    "availability": {
+      "status": "open",
+      "confirmed_count": 12,
+      "waitlisted_count": 0,
+      "spots_left": 38
+    }
+  }
+}`}</Code>
+          <dl className={styles.fields}>
+            <dt>
+              <code>kind</code>
+            </dt>
+            <dd>
+              <code>ysws</code> or <code>irl</code>.
+            </dd>
+            <dt>
+              <code>availability.status</code>
+            </dt>
+            <dd>
+              <code>open</code>, <code>full</code> (new RSVPs join the
+              waitlist), <code>closed</code> (the event is over) or{" "}
+              <code>cancelled</code>.
+            </dd>
+            <dt>
+              <code>capacity</code>, <code>spots_left</code>
+            </dt>
+            <dd>
+              <code>null</code> when the event has no limit.
+            </dd>
+          </dl>
+          <p>
+            Availability is a snapshot. Whether someone actually gets a seat is
+            decided when you create their RSVP.
+          </p>
+        </Section>
+
+        <Section id="list" title="List attendees">
+          <Endpoint method="GET" path="/events/{slug}/rsvps" />
+          <Code label="Request">{`curl -H "Authorization: Bearer $RSVP_KEY" \\
+  "${BASE}/events/my-ysws/rsvps?status=confirmed&limit=100"`}</Code>
+          <Code label="Response · 200">{`{
+  "rsvps": [
+    {
+      "id": 41,
+      "status": "confirmed",
+      "created_at": "2026-12-01T18:22:10.000Z",
+      "status_changed_at": "2026-12-01T18:22:10.000Z",
+      "attendee": {
+        "name": "Ada",
+        "email": "ada@example.com",
+        "slack_id": "U0123ABC"
+      }
+    }
+  ],
+  "next_cursor": "41"
+}`}</Code>
+          <dl className={styles.fields}>
+            <dt>
+              <code>status</code>
+            </dt>
+            <dd>
+              Optional. <code>confirmed</code>, <code>waitlisted</code> or{" "}
+              <code>cancelled</code>. Leave it out for all three.
+            </dd>
+            <dt>
+              <code>limit</code>
+            </dt>
+            <dd>Optional. 1 to 100, default 50.</dd>
+            <dt>
+              <code>cursor</code>
+            </dt>
+            <dd>
+              Optional. The <code>next_cursor</code> from the previous page.
+            </dd>
+          </dl>
+          <p>
+            RSVPs come oldest first. Keep requesting with <code>cursor</code>{" "}
+            until <code>next_cursor</code> is <code>null</code>. An
+            attendee&apos;s <code>name</code> and <code>slack_id</code> can be{" "}
+            <code>null</code>.
+          </p>
+        </Section>
+
+        <Section id="create" title="Create an RSVP">
+          <Endpoint method="POST" path="/events/{slug}/rsvps" />
+          <p>
+            The attendee has to prove who they are, and an email address you
+            send us proves nothing. So they sign in with{" "}
+            <a href="https://auth.hackclub.com">Hack Club Auth</a> on your site,
+            through your own Hack Club Auth app, and your server passes along
+            the access token it got back. We ask Hack Club Auth who owns the
+            token and RSVP that person. The token is not stored.
+          </p>
+          <p>
+            Request the <code>openid email</code> scopes at least. Add{" "}
+            <code>name</code>, <code>slack_id</code> and{" "}
+            <code>verification_status</code> so confirmations and eligibility
+            checks work for people who have never used hackclub.rsvp.
+          </p>
+          <Code label="Request">{`curl -X POST \\
+  -H "Authorization: Bearer $RSVP_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"hca_access_token": "ATTENDEE_ACCESS_TOKEN"}' \\
+  ${BASE}/events/my-ysws/rsvps`}</Code>
+          <Code label="Response · 200">{`{
+  "rsvp": {
+    "id": 42,
+    "status": "waitlisted",
+    "created_at": "2026-12-02T09:00:00.000Z",
+    "status_changed_at": "2026-12-02T09:00:00.000Z",
+    "attendee": {
+      "name": "Ada",
+      "email": "ada@example.com",
+      "slack_id": null
+    }
+  }
+}`}</Code>
+          <p>
+            <code>status</code> is <code>confirmed</code> or{" "}
+            <code>waitlisted</code>. The attendee gets the same confirmation
+            email and Slack message as on a hosted page, and the event&apos;s
+            verification requirement still applies.
+          </p>
+          <p>
+            Safe to retry: if the person already has an RSVP for the event, you
+            get that RSVP back and nothing changes.
+          </p>
+        </Section>
+
+        <Section id="cancel" title="Cancel an RSVP">
+          <Endpoint method="DELETE" path="/events/{slug}/rsvps/{id}" />
+          <Code label="Request">{`curl -X DELETE -H "Authorization: Bearer $RSVP_KEY" \\
+  ${BASE}/events/my-ysws/rsvps/42`}</Code>
+          <p>
+            Returns the RSVP with{" "}
+            <code>&quot;status&quot;: &quot;cancelled&quot;</code>. If that
+            frees a seat, the next person on the waitlist is confirmed and told.
+            Cancelling twice returns the same RSVP unchanged, so this is safe to
+            retry too.
+          </p>
+          <p>
+            To read one RSVP without changing it, send <code>GET</code> to the
+            same path.
+          </p>
+        </Section>
+
+        <Section id="errors" title="Errors">
+          <p>
+            Errors come with a matching HTTP status and this body. Branch on{" "}
+            <code>code</code>; <code>message</code> is written for people and
+            may change.
+          </p>
+          <Code label="Response · 404">{`{
+  "error": {
+    "code": "not_found",
+    "message": "No event has that slug."
+  }
+}`}</Code>
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th scope="col">Status</th>
+                  <th scope="col">Code</th>
+                  <th scope="col">Meaning</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ERRORS.map(([status, code, meaning]) => (
+                  <tr key={code}>
+                    <td className={styles.mono}>{status}</td>
+                    <td className={styles.nowrap}>
+                      <code>{code}</code>
+                    </td>
+                    <td>{meaning}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+
+        <Section id="limits" title="Rate limits">
+          <p>
+            300 requests a minute per IP address, and 300 a minute per API key.
+            Past either you get <code>429</code> with a <code>Retry-After</code>{" "}
+            header saying how many seconds to wait.
+          </p>
+        </Section>
+      </main>
+    </div>
+  );
+}

@@ -122,6 +122,17 @@
   flex: 1;
 }
 
+.sectionText a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.sectionText a:hover {
+  text-decoration-color: var(--accent);
+}
+
 .skeletonFields {
   display: flex;
   flex-direction: column;

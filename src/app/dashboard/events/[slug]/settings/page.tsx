@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { listApiKeys } from "@/lib/api-keys";
 import { eventFormValues } from "@/lib/event-form";
@@ -88,7 +89,8 @@ async function Settings({ params }: Pick<Props, "params">) {
             API keys
           </h2>
           <p className={styles.sectionText}>
-            For your own site&apos;s server. Never put a key in browser code.
+            For your own site&apos;s server. Never put a key in browser code.{" "}
+            <Link href="/docs">Read the API docs</Link>.
           </p>
         </div>
         <ApiKeys

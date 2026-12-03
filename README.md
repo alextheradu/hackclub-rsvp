@@ -14,7 +14,7 @@ this platform is intended as a replacement for some other rsvp platforms that Ha
 - confirmation + reminder emails (with a calendar `.ics` file)
 - an organizer roster with filtering and csv export
 - cancelling events (everyone who rsvp'd gets an email)
-- a public api with per-event api keys
+- a public api with per-event api keys, documented at `/docs`
 
 ### coming soon
 
@@ -104,7 +104,7 @@ npm run test
 
 ## api
 
-there's a small api at `/api/v1` for ysws sites that want their own signup page: read an event, list attendees, create and cancel rsvps. make an api key in an event's settings, and call it from your server with `Authorization: Bearer <key>`.
+there's a small api at `/api/v1` for ysws sites that want their own signup page: read an event, list attendees, create and cancel rsvps. make an api key in an event's settings, and read the docs at [hackclub.rsvp/docs](https://hackclub.rsvp/docs) 👍
 
 ## deployment
 
