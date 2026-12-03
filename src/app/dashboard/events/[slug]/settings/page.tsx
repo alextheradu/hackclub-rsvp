@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { listApiKeys } from "@/lib/api-keys";
 import { eventFormValues } from "@/lib/event-form";
+import { ApiKeys } from "../ApiKeys";
 import { CancelEventButton } from "../CancelEventButton";
 import { ReinviteChannelButton } from "../ReinviteChannelButton";
 import { EditEventForm } from "../_components/EditEventForm";
@@ -38,8 +40,11 @@ function SettingsSkeleton() {
 
 async function Settings({ params }: Pick<Props, "params">) {
   const { slug } = await params;
-  const { event } = await getManagedEvent(slug);
-  const counts = await getEventCounts(event.id);
+  const { user, event } = await getManagedEvent(slug);
+  const [counts, apiKeys] = await Promise.all([
+    getEventCounts(event.id),
+    listApiKeys(user.id, event.id),
+  ]);
 
   return (
     <div className={styles.settings}>
@@ -76,6 +81,28 @@ async function Settings({ params }: Pick<Props, "params">) {
           <ReinviteChannelButton slug={event.slug} />
         </section>
       )}
+
+      <section className={styles.section} aria-labelledby="api-heading">
+        <div>
+          <h2 id="api-heading" className={styles.sectionTitle}>
+            API keys
+          </h2>
+          <p className={styles.sectionText}>
+            For your own site&apos;s server. Never put a key in browser code.
+          </p>
+        </div>
+        <ApiKeys
+          slug={event.slug}
+          keys={(apiKeys ?? []).map((key) => ({
+            id: key.id,
+            name: key.name,
+            prefix: key.prefix,
+            lastUsed: key.lastUsedAt
+              ? key.lastUsedAt.toISOString().slice(0, 10)
+              : null,
+          }))}
+        />
+      </section>
 
       <section className={styles.dangerZone} aria-labelledby="cancel-heading">
         <div>

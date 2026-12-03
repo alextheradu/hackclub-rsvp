@@ -176,3 +176,84 @@ export async function getRsvpSummary(
     myStatus,
   };
 }
+
+export type RsvpStatus = "confirmed" | "waitlisted" | "cancelled";
+
+export type RsvpRecord = {
+  id: number;
+  status: RsvpStatus;
+  createdAt: Date;
+  statusChangedAt: Date;
+  name: string | null;
+  email: string;
+  slackId: string | null;
+};
+
+type RsvpRecordRow = {
+  id: string;
+  status: RsvpStatus;
+  created_at: Date;
+  status_changed_at: Date;
+  name: string | null;
+  email: string;
+  slack_id: string | null;
+};
+
+function toRecord(row: RsvpRecordRow): RsvpRecord {
+  return {
+    id: Number(row.id),
+    status: row.status,
+    createdAt: row.created_at,
+    statusChangedAt: row.status_changed_at,
+    name: row.name,
+    email: row.email,
+    slackId: row.slack_id,
+  };
+}
+
+export async function getRsvpRecord(
+  eventId: number,
+  rsvpId: number,
+): Promise<RsvpRecord | null> {
+  const row = await q().maybe<RsvpRecordRow>(sql`
+    SELECT r.id, r.status, r.created_at, r.status_changed_at, u.name, u.email, u.slack_id
+    FROM rsvps r
+    JOIN users u ON u.id = r.user_id
+    WHERE r.id = ${rsvpId} AND r.event_id = ${eventId}`);
+  return row ? toRecord(row) : null;
+}
+
+// Oldest first by id, so a page boundary never skips or repeats a row.
+export async function listRsvpsPage(
+  eventId: number,
+  opts: { status?: RsvpStatus; afterId?: number; limit: number },
+): Promise<{ rsvps: RsvpRecord[]; nextAfterId: number | null }> {
+  const status = opts.status ?? null;
+  const rows = await q().many<RsvpRecordRow>(sql`
+    SELECT r.id, r.status, r.created_at, r.status_changed_at, u.name, u.email, u.slack_id
+    FROM rsvps r
+    JOIN users u ON u.id = r.user_id
+    WHERE r.event_id = ${eventId}
+      AND r.id > ${opts.afterId ?? 0}
+      AND (${status}::text IS NULL OR r.status = ${status})
+    ORDER BY r.id
+    LIMIT ${opts.limit + 1}`);
+  const page = rows.slice(0, opts.limit).map(toRecord);
+  return {
+    rsvps: page,
+    nextAfterId: rows.length > opts.limit ? page[page.length - 1].id : null,
+  };
+}
+
+// For organizers. Returns false when the event has no such RSVP; cancelling
+// an already cancelled RSVP succeeds and changes nothing.
+export async function cancelRsvpById(
+  eventId: number,
+  rsvpId: number,
+): Promise<boolean> {
+  const row = await q().maybe<{ user_id: string }>(sql`
+    SELECT user_id FROM rsvps WHERE id = ${rsvpId} AND event_id = ${eventId}`);
+  if (!row) return false;
+  await cancelRsvp(eventId, Number(row.user_id));
+  return true;
+}

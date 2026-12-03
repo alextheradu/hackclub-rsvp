@@ -1,0 +1,60 @@
+import { q, sql } from "@/lib/db";
+
+const USERINFO_URL = "https://auth.hackclub.com/oauth/userinfo";
+
+export type AttendeeResult =
+  | { ok: true; userId: number }
+  | { ok: false; reason: "invalid_token" | "no_email" };
+
+// Proves who the attendee is by asking Hack Club Auth who owns the access
+// token. A caller-supplied user id or email would prove nothing.
+// Throws when Hack Club Auth is unreachable, so the caller can report an outage.
+export async function attendeeFromHcaToken(
+  accessToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AttendeeResult> {
+  const res = await fetchImpl(USERINFO_URL, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (res.status === 401 || res.status === 403) {
+    return { ok: false, reason: "invalid_token" };
+  }
+  if (!res.ok) throw new Error(`HCA userinfo failed with status ${res.status}`);
+
+  const profile = (await res.json()) as Record<string, unknown>;
+  const text = (key: string) =>
+    typeof profile[key] === "string" && profile[key] ? profile[key] : null;
+  const flag = (key: string) =>
+    typeof profile[key] === "boolean" ? profile[key] : null;
+
+  const sub = text("sub");
+  if (!sub) return { ok: false, reason: "invalid_token" };
+
+  // The integration's Hack Club Auth app may have fewer scopes than ours, so
+  // an existing user keeps what a real login stored; only missing or
+  // eligibility fields are refreshed.
+  const email = text("email");
+  const existing = await q().maybe<{ id: string }>(sql`
+    UPDATE users SET
+      verification_status = COALESCE(${text("verification_status")}, verification_status),
+      ysws_eligible = COALESCE(${flag("ysws_eligible")}::boolean, ysws_eligible),
+      slack_id = COALESCE(slack_id, ${text("slack_id")}),
+      name = COALESCE(name, ${text("name")}),
+      updated_at = now()
+    WHERE hca_id = ${sub}
+    RETURNING id`);
+  if (existing) return { ok: true, userId: Number(existing.id) };
+
+  if (!email) return { ok: false, reason: "no_email" };
+  const created = await q().one<{ id: string }>(sql`
+    INSERT INTO users
+      (hca_id, email, email_verified, name, given_name, family_name, nickname,
+       slack_id, verification_status, ysws_eligible)
+    VALUES (${sub}, ${email}, ${flag("email_verified")}, ${text("name")},
+            ${text("given_name")}, ${text("family_name")}, ${text("nickname")},
+            ${text("slack_id")}, ${text("verification_status")}, ${flag("ysws_eligible")})
+    ON CONFLICT (hca_id) DO UPDATE SET updated_at = now()
+    RETURNING id`);
+  return { ok: true, userId: Number(created.id) };
+}

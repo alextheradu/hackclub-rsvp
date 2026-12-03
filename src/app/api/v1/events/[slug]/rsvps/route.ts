@@ -1,0 +1,142 @@
+import {
+  apiError,
+  authorizeEvent,
+  json,
+  parseId,
+  serializeRsvp,
+} from "@/lib/api/http";
+import { attendeeFromHcaToken } from "@/lib/attendee";
+import { ROSTER_STATUSES, type RosterStatus } from "@/lib/roster-filter";
+import {
+  createRsvp,
+  getRsvpRecord,
+  listRsvpsPage,
+  RSVP_ERROR_MESSAGES,
+} from "@/lib/rsvps";
+
+const DEFAULT_LIMIT = 50;
+const MAX_LIMIT = 100;
+
+type Ctx = RouteContext<"/api/v1/events/[slug]/rsvps">;
+
+export async function GET(request: Request, ctx: Ctx) {
+  const { slug } = await ctx.params;
+  const access = await authorizeEvent(request, slug);
+  if (!access.ok) return access.response;
+
+  const params = new URL(request.url).searchParams;
+
+  const status = params.get("status");
+  if (status !== null && !ROSTER_STATUSES.includes(status as RosterStatus)) {
+    return apiError(
+      400,
+      "invalid_request",
+      `status must be one of: ${ROSTER_STATUSES.join(", ")}.`,
+    );
+  }
+
+  let limit = DEFAULT_LIMIT;
+  if (params.has("limit")) {
+    const parsed = parseId(params.get("limit"));
+    if (parsed === null || parsed > MAX_LIMIT) {
+      return apiError(
+        400,
+        "invalid_request",
+        `limit must be a whole number from 1 to ${MAX_LIMIT}.`,
+      );
+    }
+    limit = parsed;
+  }
+
+  let afterId: number | undefined;
+  if (params.has("cursor")) {
+    const parsed = parseId(params.get("cursor"));
+    if (parsed === null) {
+      return apiError(
+        400,
+        "invalid_request",
+        "cursor must be a next_cursor value from an earlier page.",
+      );
+    }
+    afterId = parsed;
+  }
+
+  const page = await listRsvpsPage(access.event.id, {
+    status: (status as RosterStatus | null) ?? undefined,
+    afterId,
+    limit,
+  });
+  return json({
+    rsvps: page.rsvps.map(serializeRsvp),
+    next_cursor: page.nextAfterId === null ? null : String(page.nextAfterId),
+  });
+}
+
+const CREATE_ERRORS = {
+  closed: [409, "rsvps_closed"],
+  cancelled: [409, "event_cancelled"],
+  own_event: [403, "own_event"],
+  not_eligible: [403, "not_eligible"],
+} as const;
+
+export async function POST(request: Request, ctx: Ctx) {
+  const { slug } = await ctx.params;
+  const access = await authorizeEvent(request, slug);
+  if (!access.ok) return access.response;
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return apiError(400, "invalid_request", "The body must be JSON.");
+  }
+  const token =
+    typeof body === "object" && body !== null && "hca_access_token" in body
+      ? body.hca_access_token
+      : undefined;
+  if (typeof token !== "string" || !token || token.length > 4096) {
+    return apiError(
+      400,
+      "invalid_request",
+      "hca_access_token is required: the attendee's Hack Club Auth access token.",
+    );
+  }
+
+  let attendee;
+  try {
+    attendee = await attendeeFromHcaToken(token);
+  } catch (error) {
+    console.error(
+      "api attendee lookup failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+    return apiError(
+      502,
+      "auth_unavailable",
+      "Hack Club Auth could not be reached. Retry shortly.",
+      { "Retry-After": "10" },
+    );
+  }
+  if (!attendee.ok) {
+    return attendee.reason === "no_email"
+      ? apiError(
+          422,
+          "attendee_email_missing",
+          "The access token needs the email scope for someone who has never used hackclub.rsvp.",
+        )
+      : apiError(
+          401,
+          "invalid_attendee_token",
+          "Hack Club Auth rejected hca_access_token.",
+        );
+  }
+
+  const result = await createRsvp(access.event.id, attendee.userId);
+  if ("error" in result) {
+    const [status, code] = CREATE_ERRORS[result.error];
+    return apiError(status, code, RSVP_ERROR_MESSAGES[result.error]);
+  }
+  const rsvp = await getRsvpRecord(access.event.id, result.id);
+  if (!rsvp) throw new Error("rsvp vanished after create");
+  return json({ rsvp: serializeRsvp(rsvp) });
+}
