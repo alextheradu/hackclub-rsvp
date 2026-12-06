@@ -1,6 +1,5 @@
 export type SlugResult =
-  | { ok: true }
-  | { ok: false; reason: "format" | "reserved" };
+  { ok: true } | { ok: false; reason: "format" | "reserved" };
 
 export type EventKind = "ysws" | "irl";
 
@@ -38,10 +37,14 @@ export function validateSlug(slug: string): SlugResult {
 
 const ROOT_DOMAIN = "hackclub.rsvp";
 
+// The event's public address: its active custom domain when it has one,
+// otherwise <root>/<slug>. Callers pass customHost only for a domain that is
+// active, so a pending or expired one never ends up in a link.
 export function eventUrl(
-  event: { kind: EventKind; slug: string },
+  event: { kind: EventKind; slug: string; customHost?: string | null },
   root: string = ROOT_DOMAIN,
 ): string {
+  if (event.customHost) return `https://${event.customHost}`;
   return `https://${root}/${event.slug}`;
 }
 

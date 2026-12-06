@@ -68,6 +68,47 @@ describe("eventUrl", () => {
   });
 });
 
+describe("eventUrl: custom domain", () => {
+  it("uses the custom domain, with no slug in the path", () => {
+    expect(
+      eventUrl({
+        kind: "irl",
+        slug: "my-meetup",
+        customHost: "rsvp.theirclub.org",
+      }),
+    ).toBe("https://rsvp.theirclub.org");
+  });
+
+  it("wins over a custom root domain", () => {
+    expect(
+      eventUrl(
+        { kind: "irl", slug: "my-meetup", customHost: "rsvp.theirclub.org" },
+        "dev.hackclub.rsvp",
+      ),
+    ).toBe("https://rsvp.theirclub.org");
+  });
+
+  it.each([[null], [undefined], [""]])(
+    "falls back to the root domain when customHost is %j",
+    (customHost) => {
+      expect(eventUrl({ kind: "irl", slug: "my-meetup", customHost })).toBe(
+        "https://hackclub.rsvp/my-meetup",
+      );
+    },
+  );
+
+  it("has no trailing slash, so sub-links can be appended", () => {
+    const url = eventUrl({
+      kind: "irl",
+      slug: "my-meetup",
+      customHost: "rsvp.theirclub.org",
+    });
+    expect(`${url}/calendar.ics`).toBe(
+      "https://rsvp.theirclub.org/calendar.ics",
+    );
+  });
+});
+
 describe("unfurlUrl", () => {
   it("lives on the apex domain", () => {
     expect(unfurlUrl("my-ysws")).toBe("https://hackclub.rsvp/my-ysws");
