@@ -11,7 +11,7 @@ import {
 } from "vitest";
 import { CloudflareError } from "@/lib/cloudflare";
 import { closePool, getPool } from "@/lib/db";
-import { addDomain } from "@/lib/domains";
+import { addDomain, lookupActiveHost } from "@/lib/domains";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -276,6 +276,74 @@ describe("addDomain", () => {
           cloudflare: { createHostname },
         }),
       ).rejects.toThrow("bug");
+    });
+  });
+});
+
+describe("lookupActiveHost", () => {
+  async function insertDomain(
+    eventId: number,
+    host: string,
+    status: string,
+    expires = "now() + interval '30 days'",
+  ) {
+    await getPool().query(
+      `INSERT INTO custom_domains (event_id, host, status, expires_at)
+       VALUES ($1, $2, $3, ${expires})`,
+      [eventId, host, status],
+    );
+  }
+
+  it("finds the event an active domain serves", async () => {
+    const [first, second] = await makeEvents(2);
+    await insertDomain(first, "rsvp.one.org", "active");
+    await insertDomain(second, "rsvp.two.org", "active");
+    expect(await lookupActiveHost("rsvp.two.org")).toEqual({
+      eventId: second,
+      slug: "event-2",
+    });
+  });
+
+  it("ignores case and surrounding spaces", async () => {
+    const [eventId] = await makeEvents(1);
+    await insertDomain(eventId, "rsvp.club.org", "active");
+    expect(await lookupActiveHost(" RSVP.Club.org ")).toMatchObject({
+      eventId,
+    });
+  });
+
+  it("returns null for a host nobody added", async () => {
+    expect(await lookupActiveHost("rsvp.nobody.org")).toBeNull();
+    expect(await lookupActiveHost("unknown")).toBeNull();
+    expect(await lookupActiveHost("")).toBeNull();
+  });
+
+  it.each([["pending"], ["failed"], ["removed"]])(
+    "returns null for a %s domain",
+    async (status) => {
+      const [eventId] = await makeEvents(1);
+      await insertDomain(eventId, "rsvp.club.org", status);
+      expect(await lookupActiveHost("rsvp.club.org")).toBeNull();
+    },
+  );
+
+  it("returns null once an active domain has passed its expiry", async () => {
+    const [eventId] = await makeEvents(1);
+    await insertDomain(
+      eventId,
+      "rsvp.club.org",
+      "active",
+      "now() - interval '1 minute'",
+    );
+    expect(await lookupActiveHost("rsvp.club.org")).toBeNull();
+  });
+
+  it("finds the new row after a removed domain is added again", async () => {
+    const [first, second] = await makeEvents(2);
+    await insertDomain(first, "rsvp.club.org", "removed");
+    await insertDomain(second, "rsvp.club.org", "active");
+    expect(await lookupActiveHost("rsvp.club.org")).toMatchObject({
+      eventId: second,
     });
   });
 });

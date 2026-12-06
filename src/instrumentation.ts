@@ -66,4 +66,14 @@ export async function register() {
       : undefined,
     slack: process.env.SLACK_BOT_TOKEN ? slackSender() : undefined,
   });
+
+  if (process.env.CF_TOKEN && process.env.CF_ZONE_ID) {
+    const { cloudflareFromEnv } = await import("@/lib/cloudflare");
+    const { startDomainJobs } = await import("@/jobs/schedule");
+    startDomainJobs(cloudflareFromEnv());
+  } else {
+    console.warn(
+      "domains: CF_TOKEN or CF_ZONE_ID not configured, custom domain jobs are off",
+    );
+  }
 }

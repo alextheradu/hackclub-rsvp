@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rewriteTarget } from "@/lib/hosts";
+import { isAppHost, rewriteTarget } from "@/lib/hosts";
 
 describe("rewriteTarget: slug.hackclub.rsvp", () => {
   it("serves the event page at the root of the subdomain", () => {
@@ -82,18 +82,62 @@ describe("rewriteTarget: hackclub.rsvp (apex, used for Slack unfurls)", () => {
   });
 });
 
-describe("rewriteTarget: other hosts", () => {
+describe("rewriteTarget: other app hosts", () => {
   it.each([
     ["localhost:3001"],
     ["xl6qqg42-3001.use.devtunnels.ms"],
-    ["rsvp.alexradu.co"],
     ["origin.hackclub.rsvp"],
     ["domains.hackclub.rsvp"],
-    ["nothackclub.rsvp"],
-    ["hackclub.rsvp.evil.com"],
   ])("leaves %s alone", (host) => {
     expect(rewriteTarget(host, "/anything")).toBeNull();
   });
+});
+
+describe("rewriteTarget: custom domains", () => {
+  it("sends the root to the custom domain route", () => {
+    expect(rewriteTarget("rsvp.theirclub.org", "/")).toBe(
+      "/cd/rsvp.theirclub.org",
+    );
+  });
+
+  it("keeps the rest of the path", () => {
+    expect(rewriteTarget("rsvp.theirclub.org", "/calendar.ics")).toBe(
+      "/cd/rsvp.theirclub.org/calendar.ics",
+    );
+  });
+
+  it("ignores case and a port", () => {
+    expect(rewriteTarget("RSVP.TheirClub.org:8080", "/")).toBe(
+      "/cd/rsvp.theirclub.org",
+    );
+  });
+
+  it("puts login and the dashboard out of reach", () => {
+    expect(rewriteTarget("rsvp.theirclub.org", "/login")).toBe(
+      "/cd/rsvp.theirclub.org/login",
+    );
+    expect(rewriteTarget("rsvp.theirclub.org", "/dashboard/events/new")).toBe(
+      "/cd/rsvp.theirclub.org/dashboard/events/new",
+    );
+    expect(rewriteTarget("rsvp.theirclub.org", "/api/v1/events/x")).toBe(
+      "/cd/rsvp.theirclub.org/api/v1/events/x",
+    );
+  });
+
+  it.each([
+    ["nothackclub.rsvp"],
+    ["hackclub.rsvp.evil.com"],
+    ["10.0.0.5:3000"],
+  ])("treats lookalike host %s as a custom domain", (host) => {
+    expect(rewriteTarget(host, "/")).toBe(`/cd/${host.split(":")[0]}`);
+  });
+
+  it.each([[""], ["evil.com/dashboard"], ["a b.org"], ["..%2f"], ["-x.org"]])(
+    "sends malformed host %j to a host that never matches",
+    (host) => {
+      expect(rewriteTarget(host, "/x")).toBe("/cd/unknown/x");
+    },
+  );
 });
 
 describe("rewriteTarget: custom root domain", () => {
@@ -111,7 +155,82 @@ describe("rewriteTarget: custom root domain", () => {
     );
   });
 
-  it("ignores the production domain", () => {
-    expect(rewriteTarget("hackclub.rsvp", "/my-ysws", root)).toBeNull();
+  it("treats the production domain as a custom domain", () => {
+    expect(rewriteTarget("hackclub.rsvp", "/my-ysws", root)).toBe(
+      "/cd/hackclub.rsvp/my-ysws",
+    );
+  });
+});
+
+describe("isAppHost", () => {
+  it.each([
+    ["hackclub.rsvp"],
+    ["HackClub.RSVP:443"],
+    ["daydream.hackclub.rsvp"],
+    ["events.hackclub.rsvp"],
+    ["origin.hackclub.rsvp"],
+    ["domains.hackclub.rsvp"],
+    ["a.b.hackclub.rsvp"],
+    ["localhost"],
+    ["localhost:3001"],
+    ["127.0.0.1:3000"],
+    ["[::1]:3000"],
+    ["xl6qqg42-3001.use.devtunnels.ms"],
+  ])("%s serves the app", (host) => {
+    expect(isAppHost(host)).toBe(true);
+  });
+
+  it.each([
+    ["rsvp.theirclub.org"],
+    ["rsvp.alexradu.co"],
+    ["nothackclub.rsvp"],
+    ["hackclub.rsvp.evil.com"],
+    ["localhost.evil.com"],
+    ["devtunnels.ms"],
+    ["10.0.0.5:3000"],
+    [""],
+  ])("%s is a custom domain", (host) => {
+    expect(isAppHost(host)).toBe(false);
+  });
+
+  it("follows a custom root domain", () => {
+    expect(isAppHost("rsvp.example.com", "rsvp.example.com")).toBe(true);
+    expect(isAppHost("a.rsvp.example.com", "rsvp.example.com")).toBe(true);
+    expect(isAppHost("hackclub.rsvp", "rsvp.example.com")).toBe(false);
+  });
+});
+
+describe("rewriteTarget: /cd is internal", () => {
+  it.each([
+    ["hackclub.rsvp"],
+    ["events.hackclub.rsvp"],
+    ["daydream.hackclub.rsvp"],
+    ["origin.hackclub.rsvp"],
+    ["localhost:3001"],
+    ["xl6qqg42-3001.use.devtunnels.ms"],
+  ])("404s a direct /cd request on %s", (host) => {
+    expect(rewriteTarget(host, "/cd/rsvp.theirclub.org")).toBe("/cd/unknown");
+    expect(rewriteTarget(host, "/cd/rsvp.theirclub.org/x")).toBe("/cd/unknown");
+    expect(rewriteTarget(host, "/cd")).toBe("/cd/unknown");
+  });
+
+  it.each([
+    ["/CD/rsvp.theirclub.org"],
+    ["/%63d/rsvp.theirclub.org"],
+    ["/c%64"],
+  ])("catches the disguised path %s", (pathname) => {
+    expect(rewriteTarget("hackclub.rsvp", pathname)).toBe("/cd/unknown");
+  });
+
+  it("leaves paths that only start with the same letters", () => {
+    expect(rewriteTarget("localhost:3001", "/cdn/file.js")).toBeNull();
+    expect(rewriteTarget("hackclub.rsvp", "/cds")).toBe("/e/cds");
+    expect(rewriteTarget("localhost:3001", "/%E0%A4%A")).toBeNull();
+  });
+
+  it("nests a /cd path on a custom domain like any other path", () => {
+    expect(rewriteTarget("rsvp.theirclub.org", "/cd/other.org")).toBe(
+      "/cd/rsvp.theirclub.org/cd/other.org",
+    );
   });
 });

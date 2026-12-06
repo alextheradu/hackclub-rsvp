@@ -133,3 +133,19 @@ export async function addDomain(
     throw error;
   }
 }
+
+export type ActiveHost = { eventId: number; slug: string };
+
+// Which event a custom domain serves. Only an active domain that hasn't
+// reached its expiry counts: pending ones have no certificate yet, and an
+// expired one stops serving right away instead of waiting for the daily job.
+export async function lookupActiveHost(
+  host: string,
+): Promise<ActiveHost | null> {
+  const row = await q().maybe<{ event_id: string; slug: string }>(sql`
+    SELECT d.event_id, e.slug FROM custom_domains d
+    JOIN events e ON e.id = d.event_id
+    WHERE d.host = ${host.trim().toLowerCase()}
+      AND d.status = 'active' AND d.expires_at > now()`);
+  return row ? { eventId: Number(row.event_id), slug: row.slug } : null;
+}
