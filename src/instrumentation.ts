@@ -67,7 +67,12 @@ export async function register() {
     slack: process.env.SLACK_BOT_TOKEN ? slackSender() : undefined,
   });
 
-  if (process.env.CF_TOKEN && process.env.CF_ZONE_ID) {
+  // Production only. The weekly reconcile deletes every Cloudflare hostname
+  // the connected database doesn't know, so a dev server holding the real
+  // CF_TOKEN next to a local database would delete organizers' live domains.
+  if (process.env.NODE_ENV !== "production") {
+    console.warn("domains: not production, custom domain jobs are off");
+  } else if (process.env.CF_TOKEN && process.env.CF_ZONE_ID) {
     const { cloudflareFromEnv } = await import("@/lib/cloudflare");
     const { startDomainJobs } = await import("@/jobs/schedule");
     startDomainJobs(cloudflareFromEnv());
