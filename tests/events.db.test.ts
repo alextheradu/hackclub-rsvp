@@ -420,7 +420,63 @@ describe("getEventBySlug", () => {
       slackChannelId: null,
       requiresVerification: false,
       theme: DEFAULT_THEME,
+      customHost: null,
     });
+  });
+
+  async function attachDomain(
+    status: string,
+    expires = "now() + interval '30 days'",
+  ) {
+    await getPool().query(
+      `INSERT INTO custom_domains (event_id, host, status, expires_at)
+       SELECT id, 'rsvp.theirclub.org', $1, ${expires} FROM events`,
+      [status],
+    );
+  }
+
+  it("includes the event's active custom domain", async () => {
+    const userId = await makeUser();
+    const orgId = await makeOrg(userId);
+    await createEvent(userId, eventInput(orgId));
+    await attachDomain("active");
+    expect((await getEventBySlug("my-event"))?.customHost).toBe(
+      "rsvp.theirclub.org",
+    );
+  });
+
+  it.each([["pending"], ["failed"], ["removed"]])(
+    "has no custom domain while it is %s",
+    async (status) => {
+      const userId = await makeUser();
+      const orgId = await makeOrg(userId);
+      await createEvent(userId, eventInput(orgId));
+      await attachDomain(status);
+      expect((await getEventBySlug("my-event"))?.customHost).toBeNull();
+    },
+  );
+
+  it("has no custom domain once it has expired", async () => {
+    const userId = await makeUser();
+    const orgId = await makeOrg(userId);
+    await createEvent(userId, eventInput(orgId));
+    await attachDomain("active", "now() - interval '1 minute'");
+    expect((await getEventBySlug("my-event"))?.customHost).toBeNull();
+  });
+
+  it("uses the active domain when an older one was removed", async () => {
+    const userId = await makeUser();
+    const orgId = await makeOrg(userId);
+    await createEvent(userId, eventInput(orgId));
+    await getPool().query(
+      `INSERT INTO custom_domains (event_id, host, status, expires_at)
+       SELECT id, 'old.theirclub.org', 'removed', now() + interval '30 days'
+       FROM events`,
+    );
+    await attachDomain("active");
+    expect((await getEventBySlug("my-event"))?.customHost).toBe(
+      "rsvp.theirclub.org",
+    );
   });
 
   it("marks a cancelled event", async () => {

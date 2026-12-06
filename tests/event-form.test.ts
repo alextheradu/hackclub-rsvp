@@ -21,6 +21,7 @@ const event: PublicEvent = {
   slackChannelId: "C0EVENTS1",
   requiresVerification: false,
   theme: DEFAULT_THEME,
+  customHost: null,
 };
 
 const valid = {

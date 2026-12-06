@@ -61,6 +61,8 @@ export type PublicEvent = {
   slackChannelId: string | null;
   requiresVerification: boolean;
   theme: EventTheme;
+  // The event's active custom domain, e.g. "rsvp.theirclub.org", if any.
+  customHost: string | null;
 };
 
 export type EventSummary = {
@@ -227,11 +229,17 @@ export async function getEventBySlug(
     slack_channel_id: string | null;
     requires_verification: boolean;
     theme: unknown;
+    custom_host: string | null;
   }>(sql`
     SELECT e.id, e.slug, e.title, e.kind, e.description, e.starts_at, e.ends_at,
            e.timezone, e.location_display, e.online_url, e.website, e.capacity,
            e.cancelled_at IS NOT NULL AS cancelled, o.name AS org_name,
-           e.slack_channel_id, e.requires_verification, e.theme
+           e.slack_channel_id, e.requires_verification, e.theme,
+           -- Same rule as lookupActiveHost: active and not past its expiry.
+           -- At most one row, since an event has one live domain.
+           (SELECT d.host FROM custom_domains d
+            WHERE d.event_id = e.id AND d.status = 'active'
+              AND d.expires_at > now()) AS custom_host
     FROM events e
     JOIN orgs o ON o.id = e.org_id
     WHERE e.slug = ${slug}`);
@@ -254,6 +262,7 @@ export async function getEventBySlug(
     slackChannelId: row.slack_channel_id,
     requiresVerification: row.requires_verification,
     theme: parseTheme(row.theme),
+    customHost: row.custom_host,
   };
 }
 
