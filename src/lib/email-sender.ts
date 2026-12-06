@@ -47,6 +47,8 @@ async function sendDomainExpiring(
     host: row.host,
     eventTitle: row.title,
     expiresAt: row.expires_at,
+    // Deliberately the hackclub.rsvp address: it is what keeps working
+    // after the custom domain is gone.
     fallbackUrl: eventUrl(row, rootDomain()),
   });
   await transport.sendMail({ from, to: row.email, ...mail });
@@ -72,10 +74,15 @@ export function emailSender(transport: MailTransport, from: string): Sender {
       timezone: string;
       cancelled_at: Date | null;
       org_name: string;
+      custom_host: string | null;
     }>(sql`
       SELECT r.status, r.notifications_enabled, u.email, u.name,
              e.slug, e.kind, e.title, e.starts_at, e.ends_at, e.timezone, e.cancelled_at,
-             o.name AS org_name
+             o.name AS org_name,
+             -- Same rule as getEventBySlug: active and not past its expiry.
+             (SELECT d.host FROM custom_domains d
+              WHERE d.event_id = e.id AND d.status = 'active'
+                AND d.expires_at > now()) AS custom_host
       FROM rsvps r
       JOIN users u ON u.id = r.user_id
       JOIN events e ON e.id = r.event_id
@@ -91,7 +98,7 @@ export function emailSender(transport: MailTransport, from: string): Sender {
       eventTitle: row.title,
       orgName: row.org_name,
       when: formatEventWhen(row.starts_at, row.ends_at, row.timezone),
-      url: eventUrl(row, rootDomain()),
+      url: eventUrl({ ...row, customHost: row.custom_host }, rootDomain()),
     });
     await transport.sendMail({ from, to: row.email, ...mail });
   };

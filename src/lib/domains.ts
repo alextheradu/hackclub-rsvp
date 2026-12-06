@@ -149,3 +149,42 @@ export async function lookupActiveHost(
       AND d.status = 'active' AND d.expires_at > now()`);
   return row ? { eventId: Number(row.event_id), slug: row.slug } : null;
 }
+
+export type EventDomain = {
+  id: number;
+  host: string;
+  status: "pending" | "active" | "failed";
+  failureReason: string | null;
+  createdAt: Date;
+  expiresAt: Date;
+};
+
+// What the organizer's settings page shows for an event: its live (pending
+// or active) domain, or failing that its most recent failed attempt so they
+// can see why. A domain they removed, or that expired, shows as none.
+export async function getEventDomain(
+  eventId: number,
+): Promise<EventDomain | null> {
+  const row = await q().maybe<{
+    id: string;
+    host: string;
+    status: EventDomain["status"];
+    failure_reason: string | null;
+    created_at: Date;
+    expires_at: Date;
+  }>(sql`
+    SELECT id, host, status, failure_reason, created_at, expires_at
+    FROM custom_domains
+    WHERE event_id = ${eventId}
+    ORDER BY id DESC
+    LIMIT 1`);
+  if (!row || (row.status as string) === "removed") return null;
+  return {
+    id: Number(row.id),
+    host: row.host,
+    status: row.status,
+    failureReason: row.failure_reason,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+  };
+}

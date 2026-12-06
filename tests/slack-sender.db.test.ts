@@ -109,6 +109,21 @@ describe("slackSender DMs", () => {
     expect(slack.dms[0].text).toContain("/hack-night");
   });
 
+  it("keeps the hackclub.rsvp link when the event has a custom domain, so it still unfurls", async () => {
+    const { ada, eventId } = await setup();
+    await getPool().query(
+      `INSERT INTO custom_domains (event_id, host, status, expires_at)
+       VALUES ($1, 'rsvp.theirclub.org', 'active', now() + interval '30 days')`,
+      [eventId],
+    );
+    const rsvpId = await rsvp(eventId, ada);
+    const slack = fakeSlack();
+    await slackSender(slack.deps)(job("rsvp_confirmed", rsvpId));
+
+    expect(slack.dms[0].text).toContain("/hack-night");
+    expect(slack.dms[0].text).not.toContain("theirclub.org");
+  });
+
   it("escapes &, < and > in the title so it can't ping or link in Slack", async () => {
     const { ada, eventId } = await setup({ title: "<!channel> & <@U0EVIL>" });
     const rsvpId = await rsvp(eventId, ada);

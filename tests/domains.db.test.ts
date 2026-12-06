@@ -11,7 +11,7 @@ import {
 } from "vitest";
 import { CloudflareError } from "@/lib/cloudflare";
 import { closePool, getPool } from "@/lib/db";
-import { addDomain, lookupActiveHost } from "@/lib/domains";
+import { addDomain, getEventDomain, lookupActiveHost } from "@/lib/domains";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -344,6 +344,71 @@ describe("lookupActiveHost", () => {
     await insertDomain(second, "rsvp.club.org", "active");
     expect(await lookupActiveHost("rsvp.club.org")).toMatchObject({
       eventId: second,
+    });
+  });
+});
+
+describe("getEventDomain", () => {
+  async function insertDomain(
+    eventId: number,
+    host: string,
+    status: string,
+    failureReason: string | null = null,
+  ) {
+    await getPool().query(
+      `INSERT INTO custom_domains
+         (event_id, host, status, failure_reason, expires_at)
+       VALUES ($1, $2, $3, $4, now() + interval '90 days')`,
+      [eventId, host, status, failureReason],
+    );
+  }
+
+  it("returns null for an event that never had a domain", async () => {
+    const [eventId] = await makeEvents(1);
+    expect(await getEventDomain(eventId)).toBeNull();
+  });
+
+  it.each([["pending"], ["active"]] as const)(
+    "returns the event's %s domain",
+    async (status) => {
+      const [eventId, other] = await makeEvents(2);
+      await insertDomain(other, "rsvp.other.org", "active");
+      await insertDomain(eventId, "rsvp.club.org", status);
+      expect(await getEventDomain(eventId)).toEqual({
+        id: expect.any(Number),
+        host: "rsvp.club.org",
+        status,
+        failureReason: null,
+        createdAt: expect.any(Date),
+        expiresAt: expect.any(Date),
+      });
+    },
+  );
+
+  it("returns a failed attempt with its reason", async () => {
+    const [eventId] = await makeEvents(1);
+    await insertDomain(eventId, "rsvp.club.org", "failed", "not validated");
+    expect(await getEventDomain(eventId)).toMatchObject({
+      status: "failed",
+      failureReason: "not validated",
+    });
+  });
+
+  it("returns null once the latest domain was removed", async () => {
+    const [eventId] = await makeEvents(1);
+    await insertDomain(eventId, "old.club.org", "failed", "not validated");
+    await insertDomain(eventId, "rsvp.club.org", "removed");
+    expect(await getEventDomain(eventId)).toBeNull();
+  });
+
+  it("returns the newest attempt, not an older failed or removed one", async () => {
+    const [eventId] = await makeEvents(1);
+    await insertDomain(eventId, "old.club.org", "removed");
+    await insertDomain(eventId, "older.club.org", "failed", "not validated");
+    await insertDomain(eventId, "rsvp.club.org", "pending");
+    expect(await getEventDomain(eventId)).toMatchObject({
+      host: "rsvp.club.org",
+      status: "pending",
     });
   });
 });

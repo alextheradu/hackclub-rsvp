@@ -82,6 +82,9 @@ async function sendDm(
   if (row.cancelled_at && kind !== "event_cancelled") return;
   if (!WANTED_STATUS[kind].includes(row.status)) return;
 
+  // Always the hackclub.rsvp address, even when the event has a custom
+  // domain: Slack only unfurls links on our own domain, and the unfurl is
+  // what carries the inline RSVP button.
   const url = eventUrl(row, rootDomain());
   const mail = renderEmail(kind, {
     name: null,

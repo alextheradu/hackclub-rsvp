@@ -68,6 +68,53 @@ describe("emailSender", () => {
     expect(transport.sent[0].text).toContain("/hack-night");
   });
 
+  async function attachDomain(
+    eventId: number,
+    status: string,
+    expires = "now() + interval '30 days'",
+  ) {
+    await getPool().query(
+      `INSERT INTO custom_domains (event_id, host, status, expires_at)
+       VALUES ($1, 'rsvp.theirclub.org', $2, ${expires})`,
+      [eventId, status],
+    );
+  }
+
+  async function confirmationText(eventId: number, userId: number) {
+    await createRsvp(eventId, userId);
+    const transport = fakeTransport();
+    await runOutboxOnce({ email: emailSender(transport, "a@b.c") });
+    expect(transport.sent).toHaveLength(1);
+    return transport.sent[0].text;
+  }
+
+  it("links to the event's active custom domain", async () => {
+    const { ada, eventId } = await setup();
+    await attachDomain(eventId, "active");
+    const text = await confirmationText(eventId, ada);
+    expect(text).toContain("https://rsvp.theirclub.org");
+    expect(text).not.toContain("/hack-night");
+  });
+
+  it.each([["pending"], ["removed"]])(
+    "links to the root domain while the custom domain is %s",
+    async (status) => {
+      const { ada, eventId } = await setup();
+      await attachDomain(eventId, status);
+      const text = await confirmationText(eventId, ada);
+      expect(text).toContain("/hack-night");
+      expect(text).not.toContain("theirclub.org");
+    },
+  );
+
+  it("links to the root domain once the custom domain has expired", async () => {
+    const { ada, eventId } = await setup();
+    await attachDomain(eventId, "active", "now() - interval '1 minute'");
+    const text = await confirmationText(eventId, ada);
+    expect(text).toContain("/hack-night");
+    expect(text).not.toContain("theirclub.org");
+  });
+
   it("sends the waitlist email while the person is still waitlisted", async () => {
     const { ada, grace, eventId } = await setup(1);
     await createRsvp(eventId, ada);
