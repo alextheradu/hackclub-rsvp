@@ -2,11 +2,13 @@ import { q, sql } from "@/lib/db";
 import { rootDomain } from "@/lib/domain";
 import {
   isEmailKind,
+  renderDomainExpiring,
   renderEmail,
   type EmailKind,
 } from "@/lib/email-templates";
 import { formatEventWhen } from "@/lib/format";
 import type { MailTransport } from "@/lib/mail";
+import type { OutboxJob } from "@/lib/outbox";
 import type { Sender } from "@/lib/outbox-worker";
 import { eventUrl, type EventKind } from "@/lib/slug";
 
@@ -18,8 +20,42 @@ export const WANTED_STATUS: Record<EmailKind, readonly string[]> = {
   event_cancelled: ["confirmed", "waitlisted"],
 };
 
+// Skipped if the domain was removed (or failed) after the warning was queued.
+async function sendDomainExpiring(
+  job: OutboxJob,
+  transport: MailTransport,
+  from: string,
+): Promise<void> {
+  const row = await q().maybe<{
+    host: string;
+    expires_at: Date;
+    email: string;
+    name: string | null;
+    slug: string;
+    kind: EventKind;
+    title: string;
+  }>(sql`
+    SELECT d.host, d.expires_at, u.email, u.name, e.slug, e.kind, e.title
+    FROM custom_domains d
+    JOIN events e ON e.id = d.event_id
+    JOIN users u ON u.id = ${job.payload.userId}
+    WHERE d.id = ${job.payload.domainId} AND d.status = 'active'`);
+  if (!row) return;
+
+  const mail = renderDomainExpiring({
+    name: row.name,
+    host: row.host,
+    eventTitle: row.title,
+    expiresAt: row.expires_at,
+    fallbackUrl: eventUrl(row, rootDomain()),
+  });
+  await transport.sendMail({ from, to: row.email, ...mail });
+}
+
 export function emailSender(transport: MailTransport, from: string): Sender {
   return async (job) => {
+    if (job.kind === "domain_expiring")
+      return sendDomainExpiring(job, transport, from);
     if (!isEmailKind(job.kind))
       throw new Error(`unknown email kind: ${job.kind}`);
 

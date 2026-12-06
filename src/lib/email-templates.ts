@@ -80,3 +80,33 @@ export function renderEmail(kind: EmailKind, ctx: EmailContext) {
 
   return { subject: copy.subject(ctx.eventTitle), text, html };
 }
+
+export type DomainExpiringContext = {
+  name: string | null;
+  host: string;
+  eventTitle: string;
+  expiresAt: Date;
+  fallbackUrl: string;
+};
+
+// Goes to organizers, not attendees, so it has its own shape and copy.
+export function renderDomainExpiring(ctx: DomainExpiringContext) {
+  const greeting = ctx.name ? `Hey ${ctx.name},` : "Hey,";
+  const date = ctx.expiresAt.toLocaleDateString("en-US", {
+    dateStyle: "long",
+    timeZone: "UTC",
+  });
+  const body = `The custom domain ${ctx.host} for ${ctx.eventTitle} expires on ${date}. Custom domains last 90 days.`;
+  const after =
+    "After that the domain stops working. The event stays up at the link below, and you can add the domain again from the event's dashboard.";
+
+  const text = [greeting, "", body, "", after, "", ctx.fallbackUrl].join("\n");
+  const html = [
+    `<p>${escapeHtml(greeting)}</p>`,
+    `<p>${escapeHtml(body)}</p>`,
+    `<p>${escapeHtml(after)}</p>`,
+    `<p><a href="${escapeHtml(ctx.fallbackUrl)}">${escapeHtml(ctx.fallbackUrl)}</a></p>`,
+  ].join("\n");
+
+  return { subject: `${ctx.host} expires on ${date}`, text, html };
+}

@@ -11,12 +11,14 @@ import {
 } from "vitest";
 import { CloudflareError, type HostnameStatus } from "@/lib/cloudflare";
 import { closePool, getPool } from "@/lib/db";
+import { expireAndWarn } from "@/jobs/expire-domains";
 import { pollPending } from "@/jobs/poll-domains";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
 const NOW = new Date("2026-12-01T12:00:00Z");
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 beforeAll(async () => {
   await wipeSchema();
@@ -39,6 +41,10 @@ async function makeDomain(
     ageHours?: number;
     cfId?: string | null;
     host?: string;
+    // Days from NOW until expiry; negative means already expired.
+    expiresInDays?: number;
+    // Organizers to add to the event's org.
+    members?: number;
   } = {},
 ): Promise<{ id: number; cfId: string | null }> {
   const pool = getPool();
@@ -52,12 +58,22 @@ async function makeDomain(
      VALUES ($1, $2, 'Event', now() + interval '7 days', 'irl') RETURNING id`,
     [org.rows[0].id, `event-${eventCount}`],
   );
+  for (let i = 0; i < (opts.members ?? 0); i++) {
+    const user = await pool.query(
+      "INSERT INTO users (hca_id, email) VALUES ($1, $2) RETURNING id",
+      [`ident!${eventCount}-${i}`, `organizer${eventCount}-${i}@example.com`],
+    );
+    await pool.query(
+      "INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'owner')",
+      [org.rows[0].id, user.rows[0].id],
+    );
+  }
   const cfId = opts.cfId === undefined ? randomUUID() : opts.cfId;
   const createdAt = new Date(NOW.getTime() - (opts.ageHours ?? 1) * HOUR);
   const { rows } = await pool.query(
     `INSERT INTO custom_domains
        (event_id, host, cf_hostname_id, status, created_at, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $5::timestamptz + interval '90 days')
+     VALUES ($1, $2, $3, $4, $5, coalesce($6, $5::timestamptz + interval '90 days'))
      RETURNING id`,
     [
       event.rows[0].id,
@@ -65,6 +81,9 @@ async function makeDomain(
       cfId,
       opts.status ?? "pending",
       createdAt,
+      opts.expiresInDays === undefined
+        ? null
+        : new Date(NOW.getTime() + opts.expiresInDays * DAY),
     ],
   );
   return { id: Number(rows[0].id), cfId };
@@ -248,5 +267,147 @@ describe("pollPending", () => {
     });
     await pollPending(NOW, cf);
     expect((await row(d.id)).status).toBe("removed");
+  });
+});
+
+async function warnings() {
+  const { rows } = await getPool().query(
+    "SELECT channel, kind, payload, dedupe_key FROM outbox ORDER BY id",
+  );
+  return rows;
+}
+
+async function warnedAt(id: number): Promise<Date | null> {
+  const { rows } = await getPool().query(
+    "SELECT warned_at FROM custom_domains WHERE id = $1",
+    [id],
+  );
+  return rows[0].warned_at;
+}
+
+describe("expireAndWarn: expiry", () => {
+  it("marks an expired domain removed after Cloudflare deletes it", async () => {
+    const d = await makeDomain({ status: "active", expiresInDays: -1 });
+    const cf = fakeCloudflare();
+    const result = await expireAndWarn(NOW, cf);
+    expect(cf.deleteHostname).toHaveBeenCalledWith(d.cfId);
+    expect((await row(d.id)).status).toBe("removed");
+    expect(result).toEqual({ removed: 1, warned: 0, errors: 0 });
+  });
+
+  it("keeps the row active when the Cloudflare delete throws", async () => {
+    const d = await makeDomain({ status: "active", expiresInDays: -1 });
+    const cf = fakeCloudflare();
+    cf.deleteHostname.mockRejectedValueOnce(serverError());
+    const result = await expireAndWarn(NOW, cf);
+    expect((await row(d.id)).status).toBe("active");
+    expect(result).toEqual({ removed: 0, warned: 0, errors: 1 });
+  });
+
+  it("carries on with the other domains after one delete fails", async () => {
+    const bad = await makeDomain({ status: "active", expiresInDays: -1 });
+    const good = await makeDomain({ status: "active", expiresInDays: -1 });
+    const cf = fakeCloudflare();
+    cf.deleteHostname.mockRejectedValueOnce(serverError());
+    await expireAndWarn(NOW, cf);
+    expect((await row(bad.id)).status).toBe("active");
+    expect((await row(good.id)).status).toBe("removed");
+  });
+
+  it("expires a domain exactly at its expiry time, and a pending one too", async () => {
+    const onTime = await makeDomain({ status: "active", expiresInDays: 0 });
+    const pending = await makeDomain({ status: "pending", expiresInDays: -1 });
+    await expireAndWarn(NOW, fakeCloudflare());
+    expect((await row(onTime.id)).status).toBe("removed");
+    expect((await row(pending.id)).status).toBe("removed");
+  });
+
+  it("leaves domains that haven't expired, or are already failed or removed", async () => {
+    const live = await makeDomain({ status: "active", expiresInDays: 30 });
+    const failed = await makeDomain({ status: "failed", expiresInDays: -1 });
+    const removed = await makeDomain({ status: "removed", expiresInDays: -1 });
+    const cf = fakeCloudflare();
+    const result = await expireAndWarn(NOW, cf);
+    expect(cf.deleteHostname).not.toHaveBeenCalled();
+    expect((await row(live.id)).status).toBe("active");
+    expect((await row(failed.id)).status).toBe("failed");
+    expect((await row(removed.id)).status).toBe("removed");
+    expect(result.removed).toBe(0);
+  });
+
+  it("removes an expired row with no Cloudflare id without calling Cloudflare", async () => {
+    const d = await makeDomain({
+      status: "pending",
+      cfId: null,
+      expiresInDays: -1,
+    });
+    const cf = fakeCloudflare();
+    await expireAndWarn(NOW, cf);
+    expect(cf.deleteHostname).not.toHaveBeenCalled();
+    expect((await row(d.id)).status).toBe("removed");
+  });
+});
+
+describe("expireAndWarn: warning", () => {
+  it("queues one email per organizer 10 days before expiry", async () => {
+    const d = await makeDomain({
+      status: "active",
+      expiresInDays: 10,
+      members: 2,
+    });
+    const result = await expireAndWarn(NOW, fakeCloudflare());
+    const jobs = await warnings();
+    expect(jobs).toHaveLength(2);
+    for (const job of jobs) {
+      expect(job).toMatchObject({ channel: "email", kind: "domain_expiring" });
+      expect(job.payload.domainId).toBe(d.id);
+      expect(job.dedupe_key).toBe(
+        `domain_expiring:${d.id}:${job.payload.userId}`,
+      );
+    }
+    expect(new Set(jobs.map((j) => j.payload.userId)).size).toBe(2);
+    expect(await warnedAt(d.id)).toEqual(NOW);
+    expect(result).toEqual({ removed: 0, warned: 1, errors: 0 });
+  });
+
+  it("warns once, not twice", async () => {
+    await makeDomain({ status: "active", expiresInDays: 5, members: 1 });
+    await expireAndWarn(NOW, fakeCloudflare());
+    const again = await expireAndWarn(
+      new Date(NOW.getTime() + DAY),
+      fakeCloudflare(),
+    );
+    expect(await warnings()).toHaveLength(1);
+    expect(again.warned).toBe(0);
+  });
+
+  it("doesn't warn more than 10 days out", async () => {
+    const d = await makeDomain({
+      status: "active",
+      expiresInDays: 11,
+      members: 1,
+    });
+    await expireAndWarn(NOW, fakeCloudflare());
+    expect(await warnings()).toHaveLength(0);
+    expect(await warnedAt(d.id)).toBeNull();
+  });
+
+  it("only warns about active domains", async () => {
+    await makeDomain({ status: "pending", expiresInDays: 5, members: 1 });
+    await makeDomain({ status: "failed", expiresInDays: 5, members: 1 });
+    await makeDomain({ status: "removed", expiresInDays: 5, members: 1 });
+    await expireAndWarn(NOW, fakeCloudflare());
+    expect(await warnings()).toHaveLength(0);
+  });
+
+  it("removes an expired domain instead of warning about it", async () => {
+    const d = await makeDomain({
+      status: "active",
+      expiresInDays: -1,
+      members: 1,
+    });
+    await expireAndWarn(NOW, fakeCloudflare());
+    expect((await row(d.id)).status).toBe("removed");
+    expect(await warnings()).toHaveLength(0);
   });
 });

@@ -86,7 +86,7 @@ beforeEach(() => {
 
 describe("queueChannelInvites", () => {
   it("backfills confirmed RSVPs from before the feature existed", async () => {
-    const eventId = await makeEvent("e1");
+    const eventId = await makeEvent("event-1");
     const ada = await makeUser("ada", "U0ADA0001");
     const grace = await makeUser("grace", "U0GRACE01");
     const a = await makeRsvp(eventId, ada);
@@ -100,7 +100,7 @@ describe("queueChannelInvites", () => {
   });
 
   it("skips waitlisted, cancelled and Slack-less RSVPs", async () => {
-    const eventId = await makeEvent("e1");
+    const eventId = await makeEvent("event-1");
     await makeRsvp(eventId, await makeUser("w", "U0WAIT001"), "waitlisted");
     await makeRsvp(eventId, await makeUser("c", "U0CANC001"), "cancelled");
     await makeRsvp(eventId, await makeUser("n", null));
@@ -118,7 +118,7 @@ describe("queueChannelInvites", () => {
   });
 
   it("queues nothing new when run again", async () => {
-    const eventId = await makeEvent("e1");
+    const eventId = await makeEvent("event-1");
     await makeRsvp(eventId, await makeUser("ada", "U0ADA0001"));
 
     expect(await queueChannelInvites(getPool(), { eventId })).toBe(1);
@@ -128,7 +128,7 @@ describe("queueChannelInvites", () => {
   });
 
   it("invites everyone again when the channel changes", async () => {
-    const eventId = await makeEvent("e1");
+    const eventId = await makeEvent("event-1");
     const a = await makeRsvp(eventId, await makeUser("ada", "U0ADA0001"));
     await queueChannelInvites(getPool(), { eventId });
 
@@ -145,7 +145,7 @@ describe("queueChannelInvites", () => {
   });
 
   it("is not blocked by old per-RSVP invite jobs", async () => {
-    const eventId = await makeEvent("e1");
+    const eventId = await makeEvent("event-1");
     const a = await makeRsvp(eventId, await makeUser("ada", "U0ADA0001"));
     await getPool().query(
       `INSERT INTO outbox (channel, kind, payload, dedupe_key, status)
@@ -158,8 +158,8 @@ describe("queueChannelInvites", () => {
   it("limits the scope to one event or one RSVP", async () => {
     const ada = await makeUser("ada", "U0ADA0001");
     const grace = await makeUser("grace", "U0GRACE01");
-    const e1 = await makeEvent("e1");
-    const e2 = await makeEvent("e2");
+    const e1 = await makeEvent("event-1");
+    const e2 = await makeEvent("event-2");
     const a = await makeRsvp(e1, ada);
     await makeRsvp(e1, grace);
     await makeRsvp(e2, ada);
@@ -180,7 +180,7 @@ describe("reinviteEvent", () => {
   }
 
   it("retries invites that died before the bot had the scope", async () => {
-    const eventId = await makeEvent("e1");
+    const eventId = await makeEvent("event-1");
     const a = await makeRsvp(eventId, await makeUser("ada", "U0ADA0001"));
     await queueChannelInvites(getPool(), { eventId });
     const key = `channel_invite:${a}:C0EVENT01`;
@@ -198,14 +198,14 @@ describe("reinviteEvent", () => {
   });
 
   it("queues people who were never invited", async () => {
-    const eventId = await makeEvent("e1");
+    const eventId = await makeEvent("event-1");
     await makeRsvp(eventId, await makeUser("ada", "U0ADA0001"));
     expect(await reinviteEvent(getPool(), eventId)).toBe(1);
     expect(await invites()).toHaveLength(1);
   });
 
   it("leaves sent invites alone", async () => {
-    const eventId = await makeEvent("e1");
+    const eventId = await makeEvent("event-1");
     const a = await makeRsvp(eventId, await makeUser("ada", "U0ADA0001"));
     await queueChannelInvites(getPool(), { eventId });
     await getPool().query(
@@ -218,8 +218,8 @@ describe("reinviteEvent", () => {
   it("does not retry dead invites for an old channel, other events, or cancelled RSVPs", async () => {
     const ada = await makeUser("ada", "U0ADA0001");
     const grace = await makeUser("grace", "U0GRACE01");
-    const e1 = await makeEvent("e1");
-    const e2 = await makeEvent("e2");
+    const e1 = await makeEvent("event-1");
+    const e2 = await makeEvent("event-2");
     const a = await makeRsvp(e1, ada);
     const g = await makeRsvp(e1, grace);
     const other = await makeRsvp(e2, ada);

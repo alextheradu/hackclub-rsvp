@@ -151,4 +151,50 @@ describe("emailSender", () => {
     });
     expect(result.dead).toBe(1);
   });
+
+  async function setupDomain(status = "active") {
+    const { ada, eventId } = await setup();
+    const pool = getPool();
+    await pool.query(
+      `INSERT INTO org_members (org_id, user_id, role)
+       SELECT org_id, $2, 'owner' FROM events WHERE id = $1`,
+      [eventId, ada],
+    );
+    const { rows } = await pool.query(
+      `INSERT INTO custom_domains (event_id, host, status, expires_at)
+       VALUES ($1, 'rsvp.club.org', $2, '2027-01-15T12:00:00Z') RETURNING id`,
+      [eventId, status],
+    );
+    await pool.query(
+      `INSERT INTO outbox (channel, kind, payload)
+       VALUES ('email', 'domain_expiring', $1)`,
+      [{ domainId: Number(rows[0].id), userId: ada }],
+    );
+  }
+
+  it("emails the organizer that their custom domain is about to expire", async () => {
+    await setupDomain();
+    const transport = fakeTransport();
+    const result = await runOutboxOnce({
+      email: emailSender(transport, "a@b.c"),
+    });
+    expect(result.sent).toBe(1);
+    expect(transport.sent).toHaveLength(1);
+    expect(transport.sent[0]).toMatchObject({
+      to: "ada@example.com",
+      subject: "rsvp.club.org expires on January 15, 2027",
+    });
+    expect(transport.sent[0].text).toContain("Hack Night");
+    expect(transport.sent[0].text).toContain("/hack-night");
+  });
+
+  it("skips the expiry warning when the domain is no longer active", async () => {
+    await setupDomain("removed");
+    const transport = fakeTransport();
+    const result = await runOutboxOnce({
+      email: emailSender(transport, "a@b.c"),
+    });
+    expect(result.sent).toBe(1);
+    expect(transport.sent).toHaveLength(0);
+  });
 });
