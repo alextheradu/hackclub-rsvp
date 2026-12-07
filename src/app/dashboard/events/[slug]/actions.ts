@@ -11,6 +11,12 @@ import {
 import { getCurrentUser } from "@/lib/auth";
 import { reinviteEvent } from "@/lib/channel-invites";
 import { getPool } from "@/lib/db";
+import {
+  ADD_DOMAIN_MESSAGES,
+  addDomain,
+  REMOVE_DOMAIN_MESSAGES,
+  removeDomain,
+} from "@/lib/domains";
 import { parseEventChanges } from "@/lib/event-form";
 import {
   canManageEvent,
@@ -271,4 +277,67 @@ export async function revokeApiKeyAction(
   if (!event) return;
   await revokeApiKey(user.id, event.id, keyId);
   revalidatePath(`/dashboard/events/${slug}/settings`);
+}
+
+export type DomainState = { error: string | null; done: string | null };
+
+// Both domain actions share one budget: each one calls Cloudflare.
+async function manageDomain(
+  slug: string,
+): Promise<
+  | { ok: true; eventId: number; cancelled: boolean }
+  | { ok: false; error: string }
+> {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
+  if (!(await hit(`domain:user:${user.id}`, 10, 60)).allowed) {
+    return { ok: false, error: RATE_LIMIT_MESSAGE };
+  }
+  // addDomain and removeDomain don't check membership themselves.
+  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  if (!event || !(await canManageEvent(user.id, event.id))) {
+    return { ok: false, error: "Event not found." };
+  }
+  return { ok: true, eventId: event.id, cancelled: event.cancelled };
+}
+
+function revalidateDomain(slug: string): void {
+  revalidatePath(`/dashboard/events/${slug}`, "layout");
+  revalidatePath(`/e/${slug}`);
+}
+
+export async function addDomainAction(
+  slug: string,
+  _prev: DomainState,
+  formData: FormData,
+): Promise<DomainState> {
+  const fail = (error: string): DomainState => ({ error, done: null });
+  const ctx = await manageDomain(slug);
+  if (!ctx.ok) return fail(ctx.error);
+  if (ctx.cancelled) return fail("This event is cancelled.");
+
+  const host = formData.get("host");
+  const result = await addDomain(
+    ctx.eventId,
+    typeof host === "string" ? host : "",
+  );
+  if (!result.ok) return fail(ADD_DOMAIN_MESSAGES[result.reason]);
+
+  revalidateDomain(slug);
+  return { error: null, done: `Added ${result.host}.` };
+}
+
+export async function removeDomainAction(
+  slug: string,
+  _prev: DomainState,
+): Promise<DomainState> {
+  const fail = (error: string): DomainState => ({ error, done: null });
+  const ctx = await manageDomain(slug);
+  if (!ctx.ok) return fail(ctx.error);
+
+  const result = await removeDomain(ctx.eventId);
+  if (!result.ok) return fail(REMOVE_DOMAIN_MESSAGES[result.reason]);
+
+  revalidateDomain(slug);
+  return { error: null, done: `Removed ${result.host}.` };
 }
