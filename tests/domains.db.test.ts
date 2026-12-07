@@ -11,7 +11,12 @@ import {
 } from "vitest";
 import { CloudflareError } from "@/lib/cloudflare";
 import { closePool, getPool } from "@/lib/db";
-import { addDomain, getEventDomain, lookupActiveHost } from "@/lib/domains";
+import {
+  addDomain,
+  getEventDomain,
+  lookupActiveHost,
+  removeDomain,
+} from "@/lib/domains";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -410,5 +415,119 @@ describe("getEventDomain", () => {
       host: "rsvp.club.org",
       status: "pending",
     });
+  });
+});
+
+describe("removeDomain", () => {
+  async function insertDomain(
+    eventId: number,
+    status: string,
+    cfId: string | null = randomUUID(),
+    host = "rsvp.club.org",
+  ) {
+    await getPool().query(
+      `INSERT INTO custom_domains
+         (event_id, host, cf_hostname_id, status, expires_at)
+       VALUES ($1, $2, $3, $4, now() + interval '90 days')`,
+      [eventId, host, cfId, status],
+    );
+    return cfId;
+  }
+
+  async function statuses(eventId: number): Promise<string[]> {
+    const { rows } = await getPool().query(
+      "SELECT status FROM custom_domains WHERE event_id = $1 ORDER BY id",
+      [eventId],
+    );
+    return rows.map((row) => row.status);
+  }
+
+  function deleting(error?: Error) {
+    return {
+      deleteHostname: vi.fn(async (id: string) => {
+        void id;
+        if (error) throw error;
+      }),
+    };
+  }
+
+  it.each([["pending"], ["active"]])(
+    "deletes a %s domain from Cloudflare, then marks it removed",
+    async (status) => {
+      const [eventId] = await makeEvents(1);
+      const cfId = await insertDomain(eventId, status);
+      const cloudflare = deleting();
+      expect(await removeDomain(eventId, { cloudflare })).toEqual({
+        ok: true,
+        host: "rsvp.club.org",
+      });
+      expect(cloudflare.deleteHostname).toHaveBeenCalledWith(cfId);
+      expect(await statuses(eventId)).toEqual(["removed"]);
+    },
+  );
+
+  it("keeps the domain when Cloudflare refuses the delete", async () => {
+    const [eventId] = await makeEvents(1);
+    await insertDomain(eventId, "active");
+    const cloudflare = deleting(
+      new CloudflareError("DELETE failed with HTTP 500", 500, [], true),
+    );
+    expect(await removeDomain(eventId, { cloudflare })).toEqual({
+      ok: false,
+      reason: "cloudflare_error",
+    });
+    expect(await statuses(eventId)).toEqual(["active"]);
+  });
+
+  it("rethrows errors that aren't from Cloudflare, and keeps the domain", async () => {
+    const [eventId] = await makeEvents(1);
+    await insertDomain(eventId, "active");
+    const cloudflare = deleting(new TypeError("bug"));
+    await expect(removeDomain(eventId, { cloudflare })).rejects.toThrow("bug");
+    expect(await statuses(eventId)).toEqual(["active"]);
+  });
+
+  it("clears a failed attempt", async () => {
+    const [eventId] = await makeEvents(1);
+    await insertDomain(eventId, "failed");
+    expect(await removeDomain(eventId, { cloudflare: deleting() })).toEqual({
+      ok: true,
+      host: "rsvp.club.org",
+    });
+    expect(await getEventDomain(eventId)).toBeNull();
+  });
+
+  it("removes a row with no Cloudflare id without calling Cloudflare", async () => {
+    const [eventId] = await makeEvents(1);
+    await insertDomain(eventId, "pending", null);
+    const cloudflare = deleting();
+    expect(await removeDomain(eventId, { cloudflare })).toMatchObject({
+      ok: true,
+    });
+    expect(cloudflare.deleteHostname).not.toHaveBeenCalled();
+    expect(await statuses(eventId)).toEqual(["removed"]);
+  });
+
+  it("reports no domain when there is nothing to remove", async () => {
+    const [eventId, other] = await makeEvents(2);
+    await insertDomain(other, "active");
+    await insertDomain(eventId, "removed", randomUUID(), "old.club.org");
+    const cloudflare = deleting();
+    expect(await removeDomain(eventId, { cloudflare })).toEqual({
+      ok: false,
+      reason: "no_domain",
+    });
+    expect(cloudflare.deleteHostname).not.toHaveBeenCalled();
+    expect(await statuses(other)).toEqual(["active"]);
+  });
+
+  it("frees the event and the host so the domain can be added again", async () => {
+    const [eventId] = await makeEvents(1);
+    await insertDomain(eventId, "active");
+    await removeDomain(eventId, { cloudflare: deleting() });
+    expect(
+      await addDomain(eventId, "rsvp.club.org", fakeCloudflare()),
+    ).toMatchObject({ ok: true });
+    expect(await statuses(eventId)).toEqual(["removed", "pending"]);
   });
 });

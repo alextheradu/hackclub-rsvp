@@ -188,3 +188,45 @@ export async function getEventDomain(
     expiresAt: row.expires_at,
   };
 }
+
+export type RemoveDomainResult =
+  | { ok: true; host: string }
+  | { ok: false; reason: "no_domain" | "cloudflare_error" };
+
+// Detaches an event's domain: live ones, and failed attempts the organizer
+// wants to clear. Cloudflare goes first and the row is only marked removed
+// once that delete succeeds (a 404 counts, the client treats it as gone), so
+// a failure leaves the row as it was and removing can simply be tried again.
+export async function removeDomain(
+  eventId: number,
+  opts: { cloudflare?: Pick<Cloudflare, "deleteHostname"> } = {},
+): Promise<RemoveDomainResult> {
+  const row = await q().maybe<{
+    id: string;
+    host: string;
+    cf_hostname_id: string | null;
+  }>(sql`
+    SELECT id, host, cf_hostname_id FROM custom_domains
+    WHERE event_id = ${eventId} AND status IN ('pending', 'active', 'failed')
+    ORDER BY id DESC
+    LIMIT 1`);
+  if (!row) return { ok: false, reason: "no_domain" };
+
+  if (row.cf_hostname_id) {
+    try {
+      const cloudflare = opts.cloudflare ?? cloudflareFromEnv();
+      await cloudflare.deleteHostname(row.cf_hostname_id);
+    } catch (error) {
+      if (error instanceof CloudflareError) {
+        console.error(`custom domain ${row.host}: ${error.message}`);
+        return { ok: false, reason: "cloudflare_error" };
+      }
+      throw error;
+    }
+  }
+
+  await q().exec(sql`
+    UPDATE custom_domains SET status = 'removed'
+    WHERE id = ${row.id} AND status IN ('pending', 'active', 'failed')`);
+  return { ok: true, host: row.host };
+}
