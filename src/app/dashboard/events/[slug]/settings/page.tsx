@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { listApiKeys } from "@/lib/api-keys";
+import { rootDomain } from "@/lib/domain";
+import { getEventDomain } from "@/lib/domains";
 import { eventFormValues } from "@/lib/event-form";
 import { ApiKeys } from "../ApiKeys";
 import { CancelEventButton } from "../CancelEventButton";
+import { DomainSettings } from "../DomainSettings";
 import { ReinviteChannelButton } from "../ReinviteChannelButton";
 import { EditEventForm } from "../_components/EditEventForm";
 import { getEventCounts, getManagedEvent } from "../data";
@@ -42,9 +45,10 @@ function SettingsSkeleton() {
 async function Settings({ params }: Pick<Props, "params">) {
   const { slug } = await params;
   const { user, event } = await getManagedEvent(slug);
-  const [counts, apiKeys] = await Promise.all([
+  const [counts, apiKeys, domain] = await Promise.all([
     getEventCounts(event.id),
     listApiKeys(user.id, event.id),
+    getEventDomain(event.id),
   ]);
 
   return (
@@ -82,6 +86,31 @@ async function Settings({ params }: Pick<Props, "params">) {
           <ReinviteChannelButton slug={event.slug} />
         </section>
       )}
+
+      <section className={styles.section} aria-labelledby="domain-heading">
+        <div>
+          <h2 id="domain-heading" className={styles.sectionTitle}>
+            Custom domain
+          </h2>
+          <p className={styles.sectionText}>
+            Serve this event from a subdomain you own. Lasts 90 days; the{" "}
+            {rootDomain()} link keeps working either way.
+          </p>
+        </div>
+        <DomainSettings
+          slug={event.slug}
+          cnameTarget={`domains.${rootDomain()}`}
+          canAdd={!event.cancelled}
+          domain={
+            domain && {
+              host: domain.host,
+              status: domain.status,
+              failureReason: domain.failureReason,
+              expires: domain.expiresAt.toISOString().slice(0, 10),
+            }
+          }
+        />
+      </section>
 
       <section className={styles.section} aria-labelledby="api-heading">
         <div>

@@ -1,0 +1,123 @@
+"use client";
+
+import { useActionState } from "react";
+import buttons from "@/components/buttons.module.css";
+import form from "../_components/form.module.css";
+import {
+  addDomainAction,
+  removeDomainAction,
+  type DomainState,
+} from "./actions";
+import styles from "./settings.module.css";
+
+const INITIAL: DomainState = { error: null, done: null };
+
+export type DomainView = {
+  host: string;
+  status: "pending" | "active" | "failed";
+  failureReason: string | null;
+  // YYYY-MM-DD
+  expires: string;
+};
+
+function statusLine(domain: DomainView): string {
+  switch (domain.status) {
+    case "active":
+      return `Live · expires ${domain.expires}`;
+    case "pending":
+      return "Waiting for DNS · checked every 5 minutes for 24 hours";
+    case "failed":
+      return `Failed · ${domain.failureReason ?? "couldn't be set up"}`;
+  }
+}
+
+export function DomainSettings({
+  slug,
+  domain,
+  cnameTarget,
+  canAdd,
+}: {
+  slug: string;
+  domain: DomainView | null;
+  // Where the organizer points their CNAME, e.g. domains.hackclub.rsvp.
+  cnameTarget: string;
+  canAdd: boolean;
+}) {
+  const [addState, addAction, adding] = useActionState(
+    addDomainAction.bind(null, slug),
+    INITIAL,
+  );
+  const [removeState, removeAction, removing] = useActionState(
+    removeDomainAction.bind(null, slug),
+    INITIAL,
+  );
+  const error = addState.error ?? removeState.error;
+
+  return (
+    <div className={styles.apiKeys}>
+      {domain && (
+        <div className={styles.keyRow}>
+          <div className={styles.keyInfo}>
+            <span className={styles.keyName}>{domain.host}</span>
+            <span className={styles.keyMeta}>{statusLine(domain)}</span>
+          </div>
+          <form action={removeAction} aria-busy={removing}>
+            <button
+              type="submit"
+              className={`${buttons.btn} ${buttons.ghost} ${buttons.danger}`}
+              disabled={removing}
+              aria-busy={removing}
+              aria-label={`Remove ${domain.host}`}
+            >
+              {removing ? "Removing…" : "Remove"}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {domain?.status === "pending" && (
+        <div className={styles.newKey} role="status">
+          <p>
+            At your DNS provider, add a CNAME record for{" "}
+            <strong>{domain.host}</strong> pointing to:
+          </p>
+          <code className={styles.keyValue}>{cnameTarget}</code>
+        </div>
+      )}
+
+      {!domain && canAdd && (
+        <form action={addAction} className={styles.keyForm} aria-busy={adding}>
+          <label className={form.field}>
+            <span className={form.label}>Domain</span>
+            <input
+              name="host"
+              className={form.input}
+              placeholder="rsvp.yourclub.org"
+              maxLength={253}
+              required
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              inputMode="url"
+              aria-invalid={addState.error ? true : undefined}
+            />
+          </label>
+          <button
+            type="submit"
+            className={`${buttons.btn} ${buttons.ghost}`}
+            disabled={adding}
+            aria-busy={adding}
+          >
+            {adding ? "Adding…" : "Add domain"}
+          </button>
+        </form>
+      )}
+
+      {error && !adding && !removing && (
+        <p className={form.fieldError} role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
