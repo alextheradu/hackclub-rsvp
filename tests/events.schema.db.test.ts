@@ -103,3 +103,18 @@ describe("events schema (migration 002)", () => {
     });
   });
 });
+
+describe("optional start date (migration 010)", () => {
+  it("allows a YSWS event without a start", async () => {
+    const orgId = await createOrg();
+    const { rows } = await insertEvent(orgId, { starts_at: null });
+    expect(rows[0].starts_at).toBeNull();
+  });
+
+  it("still requires a start for an IRL event", async () => {
+    const orgId = await createOrg();
+    await expect(
+      insertEvent(orgId, { kind: "irl", starts_at: null }),
+    ).rejects.toThrow(/events_irl_needs_start/);
+  });
+});

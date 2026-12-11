@@ -11,7 +11,7 @@ const hours = (h: number) => new Date(NOW.getTime() + h * 3_600_000);
 
 function ev(
   name: string,
-  startsAt: Date,
+  startsAt: Date | null,
   endsAt: Date | null = null,
   cancelled = false,
 ) {
@@ -67,6 +67,27 @@ describe("groupEvents", () => {
     expect(groups.cancelled.map((e) => e.name)).toEqual(["c2", "c1"]);
   });
 
+  it("keeps undated events upcoming, after dated ones, in their original order", () => {
+    const groups = groupEvents(
+      [ev("draft1", null), ev("later", hours(48)), ev("draft2", null)],
+      NOW,
+    );
+    expect(groups.upcoming.map((e) => e.name)).toEqual([
+      "later",
+      "draft1",
+      "draft2",
+    ]);
+  });
+
+  it("moves an event with only an end date to past once the end passes", () => {
+    const groups = groupEvents(
+      [ev("open", null, hours(5)), ev("closed", null, hours(-5))],
+      NOW,
+    );
+    expect(groups.upcoming.map((e) => e.name)).toEqual(["open"]);
+    expect(groups.past.map((e) => e.name)).toEqual(["closed"]);
+  });
+
   it("treats an event ending exactly now as past", () => {
     const groups = groupEvents([ev("edge", hours(-2), NOW)], NOW);
     expect(groups.past).toHaveLength(1);
@@ -79,6 +100,11 @@ describe("isLive", () => {
     expect(isLive(ev("b", hours(1), hours(2)), NOW)).toBe(false);
     expect(isLive(ev("c", hours(-3), hours(-1)), NOW)).toBe(false);
     expect(isLive(ev("d", hours(-1), hours(1), true), NOW)).toBe(false);
+  });
+
+  it("is never true for an event without a start", () => {
+    expect(isLive(ev("e", null, hours(1)), NOW)).toBe(false);
+    expect(isLive(ev("f", null), NOW)).toBe(false);
   });
 });
 

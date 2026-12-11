@@ -118,4 +118,11 @@ describe("eventCountdown", () => {
       "Ended",
     );
   });
+
+  it("shows nothing for an undated event until its end passes", () => {
+    const now = new Date("2030-06-10T19:00:00Z");
+    expect(eventCountdown(null, null, now)).toBeNull();
+    expect(eventCountdown(null, end, now)).toBeNull();
+    expect(eventCountdown(null, start, now)).toBe("Ended");
+  });
 });

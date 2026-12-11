@@ -105,4 +105,15 @@ describe("rsvpButtonState", () => {
       ),
     ).toBe("closed");
   });
+
+  it("stays open without a start, until an end date passes", () => {
+    expect(rsvpButtonState(input({ startsAt: null, endsAt: null }))).toBe(
+      "open",
+    );
+    expect(
+      rsvpButtonState(
+        input({ startsAt: null, endsAt: new Date("2026-11-30T00:00:00Z") }),
+      ),
+    ).toBe("closed");
+  });
 });

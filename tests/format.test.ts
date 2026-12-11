@@ -43,6 +43,13 @@ describe("formatEventWhen", () => {
       formatEventWhen(new Date("2026-12-01T10:00:00Z"), null, "Mars/Olympus"),
     ).toBe("Tue, Dec 1, 2026 · 10:00 AM UTC");
   });
+
+  it("handles an event without a start", () => {
+    expect(formatEventWhen(null, null, "UTC")).toBe("Date to be announced");
+    expect(
+      formatEventWhen(null, new Date("2026-12-21T04:59:00Z"), "America/New_York"),
+    ).toBe("Until Sun, Dec 20, 2026 · 11:59 PM EST");
+  });
 });
 
 describe("dateTile", () => {

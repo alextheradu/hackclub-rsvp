@@ -117,6 +117,30 @@ describe("parseEventChanges", () => {
     expect(error({ ...valid, startsLocal: "" })).toMatch(/start time/);
   });
 
+  it("lets a YSWS program leave the start empty, with or without an end", () => {
+    const noDates = parseEventChanges(
+      { ...valid, startsLocal: "", endsLocal: "" },
+      "ysws",
+    );
+    expect(noDates.ok && noDates.changes.startsAt).toBeNull();
+
+    const deadline = parseEventChanges({ ...valid, startsLocal: "" }, "ysws");
+    expect(deadline.ok && deadline.changes.endsAt).toEqual(
+      new Date("2026-11-22T22:00:00Z"),
+    );
+  });
+
+  it("still rejects an invalid YSWS start", () => {
+    const result = parseEventChanges({ ...valid, startsLocal: "nope" }, "ysws");
+    expect(result.ok ? null : result.field).toBe("startsLocal");
+  });
+
+  it("leaves the start field empty for an event without one", () => {
+    expect(
+      eventFormValues({ ...event, kind: "ysws", startsAt: null }).startsLocal,
+    ).toBe("");
+  });
+
   it("rejects an end before the start", () => {
     expect(error({ ...valid, endsLocal: "2026-11-21T08:00" })).toBe(
       "The event has to end after it starts.",
