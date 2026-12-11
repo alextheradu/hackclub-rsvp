@@ -9,7 +9,7 @@ export type RsvpButtonState =
 
 export type RsvpButtonInput = {
   cancelled: boolean;
-  startsAt: Date;
+  startsAt: Date | null;
   endsAt: Date | null;
   capacity: number | null;
   confirmedCount: number;
@@ -23,7 +23,7 @@ export function rsvpButtonState(input: RsvpButtonInput): RsvpButtonState {
   if (input.myStatus) return input.myStatus;
 
   const end = input.endsAt ?? input.startsAt;
-  if (input.now > end) return "closed";
+  if (end && input.now > end) return "closed";
 
   if (!input.signedIn) return "signed_out";
   const isFull =

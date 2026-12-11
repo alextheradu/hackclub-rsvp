@@ -19,7 +19,7 @@ async function Overview({ params }: Pick<Props, "params">) {
   const now = new Date();
   const today = toLocalDateTime(now, event.timezone).slice(0, 10);
   const lastDay = toLocalDateTime(
-    event.endsAt ?? event.startsAt,
+    event.endsAt ?? event.startsAt ?? now,
     event.timezone,
   ).slice(0, 10);
   const timeline =

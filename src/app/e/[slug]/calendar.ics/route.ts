@@ -13,10 +13,11 @@ export async function GET(
   }
   const { slug } = await ctx.params;
   const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
-  if (!event) return new Response("Not found", { status: 404 });
+  // No start date means nothing to put on a calendar yet.
+  if (!event?.startsAt) return new Response("Not found", { status: 404 });
 
   const host = rootDomain();
-  const body = buildEventIcs(event, {
+  const body = buildEventIcs({ ...event, startsAt: event.startsAt }, {
     url: eventUrl(event, host),
     host,
     now: new Date(),

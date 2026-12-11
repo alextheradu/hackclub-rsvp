@@ -19,7 +19,7 @@ export type NewEvent = {
   slug: string;
   title: string;
   kind: EventKind;
-  startsAt: Date;
+  startsAt: Date | null;
   endsAt?: Date | null;
   timezone?: string;
   description?: string | null;
@@ -49,7 +49,7 @@ export type PublicEvent = {
   title: string;
   kind: EventKind;
   description: string | null;
-  startsAt: Date;
+  startsAt: Date | null;
   endsAt: Date | null;
   timezone: string;
   locationDisplay: string | null;
@@ -70,7 +70,7 @@ export type EventSummary = {
   slug: string;
   title: string;
   kind: EventKind;
-  startsAt: Date;
+  startsAt: Date | null;
   endsAt: Date | null;
   timezone: string;
   orgName: string;
@@ -112,7 +112,7 @@ export async function createEvent(
 ): Promise<CreateEventResult> {
   const title = event.title.trim();
   if (!title) return { ok: false, reason: "title" };
-  if (event.endsAt && event.endsAt <= event.startsAt) {
+  if (event.endsAt && event.startsAt && event.endsAt <= event.startsAt) {
     return { ok: false, reason: "dates" };
   }
   const slug = validateSlug(event.slug);
@@ -152,7 +152,7 @@ export async function listEventsForUser(
     slug: string;
     title: string;
     kind: EventKind;
-    starts_at: Date;
+    starts_at: Date | null;
     ends_at: Date | null;
     timezone: string;
     org_name: string;
@@ -217,7 +217,7 @@ export async function getEventBySlug(
     title: string;
     kind: EventKind;
     description: string | null;
-    starts_at: Date;
+    starts_at: Date | null;
     ends_at: Date | null;
     timezone: string;
     location_display: string | null;
@@ -311,7 +311,7 @@ export async function cancelEvent(
 export type EventChanges = {
   title: string;
   description: string | null;
-  startsAt: Date;
+  startsAt: Date | null;
   endsAt: Date | null;
   timezone: string;
   capacity: number | null;
@@ -335,7 +335,7 @@ export async function updateEvent(
 ): Promise<UpdateEventResult> {
   const title = changes.title.trim();
   if (!title) return { ok: false, reason: "title" };
-  if (changes.endsAt && changes.endsAt <= changes.startsAt) {
+  if (changes.endsAt && changes.startsAt && changes.endsAt <= changes.startsAt) {
     return { ok: false, reason: "dates" };
   }
 

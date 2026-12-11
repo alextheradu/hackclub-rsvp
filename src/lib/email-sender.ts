@@ -69,7 +69,7 @@ export function emailSender(transport: MailTransport, from: string): Sender {
       slug: string;
       kind: EventKind;
       title: string;
-      starts_at: Date;
+      starts_at: Date | null;
       ends_at: Date | null;
       timezone: string;
       cancelled_at: Date | null;

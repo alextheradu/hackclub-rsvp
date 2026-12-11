@@ -117,7 +117,8 @@ export function availability(
   now: Date,
 ): Availability {
   if (event.cancelled) return "cancelled";
-  if (now > (event.endsAt ?? event.startsAt)) return "closed";
+  const end = event.endsAt ?? event.startsAt;
+  if (end && now > end) return "closed";
   if (event.capacity !== null && confirmedCount >= event.capacity)
     return "full";
   return "open";
@@ -133,7 +134,7 @@ export function serializeEvent(
     title: event.title,
     kind: event.kind,
     description: event.description,
-    starts_at: event.startsAt.toISOString(),
+    starts_at: event.startsAt?.toISOString() ?? null,
     ends_at: event.endsAt?.toISOString() ?? null,
     timezone: event.timezone,
     location: event.locationDisplay,

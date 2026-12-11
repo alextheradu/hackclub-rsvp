@@ -16,8 +16,8 @@ type Props = {
 
 export function EventHeaderView({ user, event, rsvpCount, now }: Props) {
   const live = isLive(event, now);
-  const ended =
-    !event.cancelled && !live && (event.endsAt ?? event.startsAt) < now;
+  const end = event.endsAt ?? event.startsAt;
+  const ended = !event.cancelled && !live && end !== null && end < now;
   const base = `/dashboard/events/${event.slug}`;
 
   return (

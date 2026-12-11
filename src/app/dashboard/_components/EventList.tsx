@@ -6,7 +6,7 @@ import {
   type EventTab,
 } from "@/lib/event-list";
 import type { EventSummary } from "@/lib/events";
-import { dateTile } from "@/lib/format";
+import { dateTile, formatEventWhen } from "@/lib/format";
 import buttons from "@/components/buttons.module.css";
 import { Chip } from "@/components/Chip";
 import { Segmented } from "@/components/Segmented";
@@ -68,8 +68,8 @@ function EventRow({
   tab: EventTab;
   now: Date;
 }) {
-  const when = dateTile(event.startsAt, event.timezone);
-  const showYear = when.year !== String(now.getUTCFullYear());
+  const when = event.startsAt && dateTile(event.startsAt, event.timezone);
+  const showYear = when && when.year !== String(now.getUTCFullYear());
   const live = isLive(event, now);
 
   return (
@@ -80,8 +80,8 @@ function EventRow({
         data-cancelled={event.cancelled || undefined}
       >
         <span className={styles.tile} aria-hidden="true">
-          <span className={styles.tileMonth}>{when.month}</span>
-          <span className={styles.tileDay}>{when.day}</span>
+          <span className={styles.tileMonth}>{when ? when.month : "TBA"}</span>
+          <span className={styles.tileDay}>{when ? when.day : "–"}</span>
         </span>
         <span className={styles.rowMain}>
           <span className={styles.rowTitleLine}>
@@ -89,13 +89,21 @@ function EventRow({
             {live && <Chip tone="green">Live now</Chip>}
           </span>
           <span className={styles.rowMeta}>
-            <span className="sr-only">
-              {when.month} {when.day},{" "}
-            </span>
-            <span>
-              {when.weekday} {showYear && `${when.year} `}· {when.time}{" "}
-              {when.zone}
-            </span>
+            {when ? (
+              <>
+                <span className="sr-only">
+                  {when.month} {when.day},{" "}
+                </span>
+                <span>
+                  {when.weekday} {showYear && `${when.year} `}· {when.time}{" "}
+                  {when.zone}
+                </span>
+              </>
+            ) : (
+              <span>
+                {formatEventWhen(null, event.endsAt, event.timezone)}
+              </span>
+            )}
             <span className={styles.metaWhat}>
               {event.kind === "irl" ? "In person" : "YSWS"}
               <span className={styles.dot} aria-hidden="true" />

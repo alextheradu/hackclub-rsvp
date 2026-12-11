@@ -82,6 +82,12 @@ export function EventFields({
         <div className={styles.field}>
           <label className={styles.label} htmlFor="startsLocal">
             Starts
+            {kind === "ysws" && (
+              <>
+                {" "}
+                <span className={styles.optional}>optional</span>
+              </>
+            )}
           </label>
           <input
             id="startsLocal"
@@ -89,7 +95,7 @@ export function EventFields({
             type="datetime-local"
             className={styles.input}
             defaultValue={values.startsLocal}
-            required
+            required={kind === "irl"}
             {...invalidProps("startsLocal", error)}
           />
           <ErrorText name="startsLocal" error={error} />

@@ -8,17 +8,26 @@ export function parseEventTab(value: string | string[] | undefined): EventTab {
   return value === "past" || value === "cancelled" ? value : "upcoming";
 }
 
+// Null when the event has no dates at all: it never ends on its own.
 export function eventEndsAt(
   event: Pick<EventSummary, "startsAt" | "endsAt">,
-): Date {
-  return event.endsAt ?? new Date(event.startsAt.getTime() + OPEN_ENDED_MS);
+): Date | null {
+  if (event.endsAt) return event.endsAt;
+  return event.startsAt && new Date(event.startsAt.getTime() + OPEN_ENDED_MS);
 }
 
 export function isLive(
   event: Pick<EventSummary, "startsAt" | "endsAt" | "cancelled">,
   now: Date,
 ): boolean {
-  return !event.cancelled && event.startsAt <= now && eventEndsAt(event) > now;
+  const end = eventEndsAt(event);
+  return (
+    !event.cancelled &&
+    event.startsAt !== null &&
+    event.startsAt <= now &&
+    end !== null &&
+    end > now
+  );
 }
 
 export function groupEvents<
@@ -31,10 +40,13 @@ export function groupEvents<
   };
   for (const event of events) {
     if (event.cancelled) groups.cancelled.push(event);
-    else if (eventEndsAt(event) > now) groups.upcoming.push(event);
+    else if ((eventEndsAt(event) ?? Infinity) > now)
+      groups.upcoming.push(event);
     else groups.past.push(event);
   }
-  const soonest = (a: T, b: T) => a.startsAt.getTime() - b.startsAt.getTime();
+  // Undated events sort after dated ones; the stable sort keeps them in creation order.
+  const time = (e: T) => e.startsAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+  const soonest = (a: T, b: T) => time(a) - time(b);
   groups.upcoming.sort(soonest);
   groups.past.sort((a, b) => soonest(b, a));
   groups.cancelled.sort((a, b) => soonest(b, a));

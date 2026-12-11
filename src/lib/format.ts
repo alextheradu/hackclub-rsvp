@@ -28,10 +28,15 @@ function parts(date: Date, timeZone: string) {
 }
 
 export function formatEventWhen(
-  start: Date,
+  start: Date | null,
   end: Date | null,
   timeZone: string,
 ): string {
+  if (!start) {
+    if (!end) return "Date to be announced";
+    const to = parts(end, timeZone);
+    return `Until ${to.day} · ${to.time} ${to.zone}`;
+  }
   const from = parts(start, timeZone);
   if (!end) return `${from.day} · ${from.time} ${from.zone}`;
   const to = parts(end, timeZone);
@@ -58,10 +63,11 @@ export function timeAgo(date: Date, now: Date, timeZone = "UTC"): string {
 }
 
 export function eventCountdown(
-  start: Date,
+  start: Date | null,
   end: Date | null,
   now: Date,
-): string {
+): string | null {
+  if (!start) return end && now > end ? "Ended" : null;
   const ms = start.getTime() - now.getTime();
   if (ms <= 0) return now <= (end ?? start) ? "Happening now" : "Ended";
   const minutes = Math.floor(ms / 60_000);

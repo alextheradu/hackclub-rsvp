@@ -140,9 +140,11 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
               <RsvpSection event={event} slug={slug} />
             </Suspense>
             <div className={styles.panelFoot}>
-              <a className={styles.link} href={`${url}/calendar.ics`}>
-                Add to calendar
-              </a>
+              {event.startsAt && (
+                <a className={styles.link} href={`${url}/calendar.ics`}>
+                  Add to calendar
+                </a>
+              )}
               <ShareButton url={url} title={event.title} />
             </div>
           </aside>

@@ -254,6 +254,12 @@ export default function ApiDocs() {
             <dd>
               <code>null</code> when the event has no limit.
             </dd>
+            <dt>
+              <code>starts_at</code>
+            </dt>
+            <dd>
+              <code>null</code> for a YSWS program with no start date yet.
+            </dd>
           </dl>
           <p>
             Availability is a snapshot. Whether someone actually gets a seat is

@@ -33,7 +33,7 @@ export type UnfurlEvent = {
   id: number;
   title: string;
   orgName: string;
-  startsAt: Date;
+  startsAt: Date | null;
   endsAt: Date | null;
   timezone: string;
   locationDisplay: string | null;

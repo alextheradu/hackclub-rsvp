@@ -125,7 +125,7 @@ export function OverviewView({ event, counts, recent, timeline, now }: Props) {
           <dd className={styles.statText}>
             {event.cancelled
               ? "Cancelled"
-              : eventCountdown(event.startsAt, event.endsAt, now)}
+              : (eventCountdown(event.startsAt, event.endsAt, now) ?? "Open")}
           </dd>
         </div>
       </dl>

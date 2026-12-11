@@ -23,7 +23,9 @@ export type ParsedEventChanges =
 export function eventFormValues(event: PublicEvent): EventFormValues {
   return {
     title: event.title,
-    startsLocal: toLocalDateTime(event.startsAt, event.timezone),
+    startsLocal: event.startsAt
+      ? toLocalDateTime(event.startsAt, event.timezone)
+      : "",
     endsLocal: event.endsAt
       ? toLocalDateTime(event.endsAt, event.timezone)
       : "",
@@ -53,12 +55,15 @@ export function parseEventChanges(
   if (!title) return fail("title", "Give the event a title.");
 
   const timezone = get("timezone") || "UTC";
-  const startsAt = parseLocalDateTime(get("startsLocal"), timezone);
-  if (!startsAt) {
-    return fail(
-      "startsLocal",
-      "Check the start time. It is missing, invalid, or does not exist in that timezone.",
-    );
+  // Draft YSWS programs often have no start date yet; IRL events need one.
+  let startsAt: Date | null = null;
+  if (get("startsLocal") || kind === "irl") {
+    startsAt = parseLocalDateTime(get("startsLocal"), timezone);
+    if (!startsAt)
+      return fail(
+        "startsLocal",
+        "Check the start time. It is missing, invalid, or does not exist in that timezone.",
+      );
   }
 
   let endsAt: Date | null = null;
@@ -69,7 +74,7 @@ export function parseEventChanges(
         "endsLocal",
         "Check the end time. It is invalid or does not exist in that timezone.",
       );
-    if (endsAt <= startsAt)
+    if (startsAt && endsAt <= startsAt)
       return fail("endsLocal", "The event has to end after it starts.");
   }
 
