@@ -42,10 +42,13 @@ export function checkState(
   return timingSafeEqual(a, b);
 }
 
-export function safeReturnTo(raw: string | null): string {
-  if (raw == null || !raw.startsWith("/")) return "/dashboard";
-  if (raw.startsWith("//") || raw.startsWith("/\\")) return "/dashboard";
-  if (/[\u0000-\u001F\u007F]/.test(raw)) return "/dashboard";
+export function safeReturnTo(
+  raw: string | null,
+  fallback = "/dashboard",
+): string {
+  if (raw == null || !raw.startsWith("/")) return fallback;
+  if (raw.startsWith("//") || raw.startsWith("/\\")) return fallback;
+  if (/[\u0000-\u001F\u007F]/.test(raw)) return fallback;
   return raw;
 }
 

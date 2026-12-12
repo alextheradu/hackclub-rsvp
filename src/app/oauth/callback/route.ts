@@ -6,6 +6,8 @@ import {
   fetchUserinfo,
   safeReturnTo,
 } from "@/lib/hca";
+import { handoffUrl } from "@/lib/handoff";
+import { activeCustomReturnTo } from "@/lib/host-cache";
 import { onFirstLogin } from "@/lib/organizer-invite";
 import { clientIp, hit, tooManyRequests } from "@/lib/ratelimit";
 import { signSession } from "@/lib/session";
@@ -65,7 +67,9 @@ export async function GET(request: Request) {
     );
   }
 
-  const returnTo = safeReturnTo(store.get("hca_return_to")?.value ?? null);
+  const rawReturnTo = store.get("hca_return_to")?.value ?? null;
+  // Checked again here: the domain may have been removed since /login.
+  const custom = await activeCustomReturnTo(rawReturnTo);
   store.delete("hca_return_to");
   store.set("session", signSession({ uid }, secret), {
     httpOnly: true,
@@ -74,5 +78,7 @@ export async function GET(request: Request) {
     path: "/",
     maxAge: SESSION_MAX_AGE,
   });
-  redirect(returnTo);
+  redirect(
+    custom ? handoffUrl(custom, uid, secret) : safeReturnTo(rawReturnTo),
+  );
 }

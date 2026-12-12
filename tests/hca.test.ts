@@ -95,6 +95,10 @@ describe("safeReturnTo", () => {
   ])("falls back to /dashboard for %s", (_name, raw) => {
     expect(safeReturnTo(raw)).toBe("/dashboard");
   });
+
+  it("uses the given fallback instead of /dashboard", () => {
+    expect(safeReturnTo("//evil.com", "/")).toBe("/");
+  });
 });
 
 describe("exchangeCode", () => {
