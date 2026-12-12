@@ -100,7 +100,12 @@ export function DomainSettings({
               spellCheck={false}
               inputMode="url"
               aria-invalid={addState.error ? true : undefined}
+              aria-describedby="domain-hint"
             />
+            <p id="domain-hint" className={form.hint}>
+              A subdomain you own. Then add a CNAME record pointing it to{" "}
+              <code>{cnameTarget}</code>.
+            </p>
           </label>
           <button
             type="submit"
