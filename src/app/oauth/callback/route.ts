@@ -8,7 +8,7 @@ import {
 } from "@/lib/hca";
 import { handoffUrl } from "@/lib/handoff";
 import { activeCustomReturnTo } from "@/lib/host-cache";
-import { onFirstLogin } from "@/lib/organizer-invite";
+import { inviteOrganizers } from "@/lib/organizer-invite";
 import { clientIp, hit, tooManyRequests } from "@/lib/ratelimit";
 import { signSession } from "@/lib/session";
 import { fetchSlackAvatar } from "@/lib/slack";
@@ -41,14 +41,12 @@ export async function GET(request: Request) {
   }
 
   let uid: number;
-  let slackId: string | undefined;
-  let isNew: boolean;
+  let banned: boolean;
   try {
     const { accessToken } = await exchangeCode(code);
     const profile = await fetchUserinfo(accessToken);
     const avatarUrl = await fetchSlackAvatar(profile.slack_id);
-    ({ id: uid, isNew } = await upsertUser(profile, avatarUrl));
-    slackId = profile.slack_id;
+    ({ id: uid, banned } = await upsertUser(profile, avatarUrl));
   } catch (error) {
     console.error(
       "login failed:",
@@ -57,9 +55,15 @@ export async function GET(request: Request) {
     return new Response("Login failed", { status: 502 });
   }
 
+  if (banned) {
+    store.delete("hca_return_to");
+    return new Response("This account is suspended.", { status: 403 });
+  }
+
+  // Organizers only; also catches a Slack ID added since they made their org.
   // A missed invite shouldn't block signing in.
   try {
-    await onFirstLogin({ id: uid, isNew }, slackId);
+    await inviteOrganizers({ userId: uid });
   } catch (error) {
     console.error(
       "organizer invite enqueue failed:",

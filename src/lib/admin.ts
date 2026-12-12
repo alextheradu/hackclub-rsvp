@@ -1,5 +1,7 @@
 import type { EventKind } from "@/lib/slug";
 import { q, sql } from "@/lib/db";
+import { removeDomain } from "@/lib/domains";
+import { cancelRsvp } from "@/lib/rsvps";
 import type { OutboxChannel } from "@/lib/outbox";
 
 const LIMIT = 200;
@@ -79,6 +81,8 @@ export type AdminEvent = {
   waitlisted: number;
   // Whether the viewing admin is already an organizer of the event's org.
   member: boolean;
+  // Whether that membership came from Manage, so Leave can undo it.
+  joined: boolean;
 };
 
 export async function listAllEvents(
@@ -97,12 +101,16 @@ export async function listAllEvents(
     confirmed: number;
     waitlisted: number;
     member: boolean;
+    joined: boolean;
   }>(sql`
     SELECT e.slug, e.title, e.kind, e.starts_at, e.timezone,
            e.cancelled_at IS NOT NULL AS cancelled, o.name AS org_name,
            c.confirmed, c.waitlisted,
            EXISTS (SELECT 1 FROM org_members m
-                   WHERE m.org_id = e.org_id AND m.user_id = ${adminId}) AS member
+                   WHERE m.org_id = e.org_id AND m.user_id = ${adminId}) AS member,
+           EXISTS (SELECT 1 FROM org_members m
+                   WHERE m.org_id = e.org_id AND m.user_id = ${adminId}
+                     AND m.role = 'admin') AS joined
     FROM events e
     JOIN orgs o ON o.id = e.org_id
     CROSS JOIN LATERAL (
@@ -124,6 +132,7 @@ export async function listAllEvents(
     confirmed: row.confirmed,
     waitlisted: row.waitlisted,
     member: row.member,
+    joined: row.joined,
   }));
 }
 
@@ -136,6 +145,7 @@ export type AdminUser = {
   lastLoginAt: Date | null;
   orgs: string[];
   rsvps: number;
+  banned: boolean;
 };
 
 export async function listUsers(search = ""): Promise<AdminUser[]> {
@@ -149,8 +159,10 @@ export async function listUsers(search = ""): Promise<AdminUser[]> {
     last_login_at: Date | null;
     orgs: string[];
     rsvps: number;
+    banned: boolean;
   }>(sql`
     SELECT u.id, u.name, u.email, u.slack_id, u.created_at, u.last_login_at,
+           u.banned_at IS NOT NULL AS banned,
            coalesce((SELECT array_agg(o.name ORDER BY o.name)
                      FROM org_members m JOIN orgs o ON o.id = m.org_id
                      WHERE m.user_id = u.id), '{}') AS orgs,
@@ -170,6 +182,7 @@ export async function listUsers(search = ""): Promise<AdminUser[]> {
     lastLoginAt: row.last_login_at,
     orgs: row.orgs,
     rsvps: row.rsvps,
+    banned: row.banned,
   }));
 }
 
@@ -236,4 +249,51 @@ export async function joinEventOrg(
     ON CONFLICT (org_id, user_id) DO NOTHING`);
   if (added > 0) return true;
   return (await q().exec(sql`SELECT 1 FROM events WHERE slug = ${slug}`)) > 0;
+}
+
+// Undoes Manage. Only drops a membership that came from joinEventOrg, never
+// one the admin has as a real organizer.
+export async function leaveEventOrg(
+  adminId: number,
+  slug: string,
+): Promise<void> {
+  await q().exec(sql`
+    DELETE FROM org_members m USING events e
+    WHERE e.slug = ${slug} AND m.org_id = e.org_id
+      AND m.user_id = ${adminId} AND m.role = 'admin'`);
+}
+
+export type DeleteEventResult = "ok" | "not_found" | "cloudflare_error";
+
+// Deletes the event and, by cascade, its RSVPs, API keys and domain rows.
+// The custom domain comes off Cloudflare first; if that fails nothing is
+// deleted, so no hostname is left serving a missing event.
+export async function deleteEventForever(
+  slug: string,
+  remove: typeof removeDomain = removeDomain,
+): Promise<DeleteEventResult> {
+  const event = await q().maybe<{ id: string }>(sql`
+    SELECT id FROM events WHERE slug = ${slug}`);
+  if (!event) return "not_found";
+  const domain = await remove(Number(event.id));
+  if (!domain.ok && domain.reason === "cloudflare_error")
+    return "cloudflare_error";
+  await q().exec(sql`DELETE FROM events WHERE id = ${event.id}`);
+  return "ok";
+}
+
+// Banning signs the user out everywhere (sessions check banned_at), blocks
+// new sign-ins, and gives up their seats so the waitlists move.
+export async function setUserBanned(
+  userId: number,
+  banned: boolean,
+): Promise<void> {
+  await q().exec(sql`
+    UPDATE users
+    SET banned_at = CASE WHEN ${banned}::boolean THEN coalesce(banned_at, now()) END
+    WHERE id = ${userId}`);
+  if (!banned) return;
+  const live = await q().many<{ event_id: string }>(sql`
+    SELECT event_id FROM rsvps WHERE user_id = ${userId} AND status <> 'cancelled'`);
+  for (const row of live) await cancelRsvp(Number(row.event_id), userId);
 }

@@ -9,6 +9,8 @@ import {
 } from "@/lib/roster-filter";
 import buttons from "@/components/buttons.module.css";
 import { Chip, type ChipTone } from "@/components/Chip";
+import { ConfirmButton } from "@/components/ConfirmButton";
+import { deleteRsvpAction } from "../actions";
 import dash from "../../../page.module.css";
 import styles from "../roster.module.css";
 import { RosterSearch } from "./RosterSearch";
@@ -70,12 +72,19 @@ function Avatar({ entry }: { entry: RosterEntry }) {
 function RosterRow({
   entry,
   timeZone,
+  deleteFrom,
 }: {
   entry: RosterEntry;
   timeZone: string;
+  // The event slug, when the viewer is a site admin who may delete RSVPs.
+  deleteFrom: string | null;
 }) {
   return (
-    <li className={styles.row} data-status={entry.status}>
+    <li
+      className={styles.row}
+      data-status={entry.status}
+      data-admin={deleteFrom ? "" : undefined}
+    >
       <Avatar entry={entry} />
       <div className={styles.person}>
         <span className={styles.name}>{entry.name ?? entry.email}</span>
@@ -100,6 +109,20 @@ function RosterRow({
           day: "numeric",
         })}
       </time>
+      {deleteFrom && (
+        <form
+          action={deleteRsvpAction.bind(null, deleteFrom)}
+          className={styles.delete}
+        >
+          <input type="hidden" name="rsvpId" value={entry.rsvpId} />
+          <ConfirmButton
+            label="Delete"
+            confirmLabel="Delete forever"
+            pendingLabel="Deleting…"
+            ariaLabel={`Delete ${entry.name ?? entry.email}'s RSVP`}
+          />
+        </form>
+      )}
     </li>
   );
 }
@@ -134,9 +157,16 @@ type Props = {
   filter: RosterFilter;
   roster: RosterEntry[];
   counts: RosterCounts;
+  canDelete?: boolean;
 };
 
-export function RosterView({ event, filter, roster, counts }: Props) {
+export function RosterView({
+  event,
+  filter,
+  roster,
+  counts,
+  canDelete = false,
+}: Props) {
   const base = `/dashboard/events/${event.slug}/roster`;
   const statuses: RosterStatus[] = ["confirmed", "waitlisted"];
   if (counts.cancelled > 0 || filter.status === "cancelled")
@@ -188,6 +218,7 @@ export function RosterView({ event, filter, roster, counts }: Props) {
               key={entry.rsvpId}
               entry={entry}
               timeZone={event.timezone}
+              deleteFrom={canDelete ? event.slug : null}
             />
           ))}
         </ul>

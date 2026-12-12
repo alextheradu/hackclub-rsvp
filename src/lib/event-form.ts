@@ -1,5 +1,6 @@
 import { parseLocalDateTime, toLocalDateTime } from "@/lib/datetime";
 import type { EventChanges, PublicEvent } from "@/lib/events";
+import { containsProfanity, PROFANITY_MESSAGE } from "@/lib/profanity";
 import { parseSlackChannel } from "@/lib/slack-channel";
 import type { EventKind } from "@/lib/slug";
 import { parseOptionalHttpUrl } from "@/lib/url";
@@ -14,7 +15,9 @@ export type EventField =
   | "capacity"
   | "website"
   | "onlineUrl"
-  | "slackChannel";
+  | "slackChannel"
+  | "description"
+  | "locationDisplay";
 
 export type ParsedEventChanges =
   | { ok: true; changes: EventChanges }
@@ -53,6 +56,10 @@ export function parseEventChanges(
 
   const title = get("title");
   if (!title) return fail("title", "Give the event a title.");
+
+  for (const field of ["title", "description", "locationDisplay"] as const) {
+    if (containsProfanity(get(field))) return fail(field, PROFANITY_MESSAGE);
+  }
 
   const timezone = get("timezone") || "UTC";
   // Draft YSWS programs often have no start date yet; IRL events need one.

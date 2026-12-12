@@ -8,6 +8,7 @@ import {
   MAX_KEYS_PER_EVENT,
   revokeApiKey,
 } from "@/lib/api-keys";
+import { isAdminEmail } from "@/lib/admin";
 import { getCurrentUser } from "@/lib/auth";
 import { reinviteEvent } from "@/lib/channel-invites";
 import { getPool } from "@/lib/db";
@@ -26,10 +27,28 @@ import {
   updateEventTheme,
   type UpdateEventResult,
 } from "@/lib/events";
+import { containsProfanity, PROFANITY_MESSAGE } from "@/lib/profanity";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
+import { deleteRsvp } from "@/lib/rsvps";
 import { CHANNEL_CHECK_MESSAGES, checkSlackChannel } from "@/lib/slack-channel";
 import { validateSlug } from "@/lib/slug";
 import { parseThemeForm } from "@/lib/theme";
+
+// Site admins only: organizers can't delete RSVPs, so this checks the admin
+// list rather than org membership.
+export async function deleteRsvpAction(
+  slug: string,
+  formData: FormData,
+): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user || !isAdminEmail(user.email)) return;
+  const rsvpId = Number(formData.get("rsvpId"));
+  if (!Number.isSafeInteger(rsvpId) || rsvpId <= 0) return;
+  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  if (!event || !(await deleteRsvp(event.id, rsvpId))) return;
+  revalidatePath(`/dashboard/events/${slug}`, "layout");
+  revalidatePath("/dashboard");
+}
 
 export type CancelEventState = { error: string | null };
 
@@ -206,6 +225,8 @@ export async function updateThemeAction(
   );
   const parsed = parseThemeForm(values);
   if (!parsed.ok) return fail(parsed.error, parsed.field);
+  if (containsProfanity(parsed.theme.buttonLabel ?? ""))
+    return fail(PROFANITY_MESSAGE, "buttonLabel");
 
   const result = await updateEventTheme(user.id, event.id, parsed.theme);
   if (result === "not_member")

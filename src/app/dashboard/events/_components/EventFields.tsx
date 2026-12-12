@@ -191,7 +191,9 @@ export function EventFields({
               defaultValue={values.locationDisplay}
               placeholder="Brooklyn, NY"
               maxLength={160}
+              {...invalidProps("locationDisplay", error)}
             />
+            <ErrorText name="locationDisplay" error={error} />
           </div>
           <div className={styles.field}>
             <label className={styles.label} htmlFor="onlineUrl">
@@ -222,7 +224,9 @@ export function EventFields({
           defaultValue={values.description}
           rows={4}
           maxLength={4000}
+          {...invalidProps("description", error)}
         />
+        <ErrorText name="description" error={error} />
       </div>
     </div>
   );

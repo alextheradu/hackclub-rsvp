@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { isAdminEmail } from "@/lib/admin";
 import { getRoster, getRosterCounts } from "@/lib/roster";
 import { parseRosterFilter } from "@/lib/roster-filter";
 import { RosterSkeleton, RosterView } from "../_components/RosterView";
@@ -25,7 +26,13 @@ async function Roster({
   if (!roster || !counts) notFound();
 
   return (
-    <RosterView event={event} filter={filter} roster={roster} counts={counts} />
+    <RosterView
+      event={event}
+      filter={filter}
+      roster={roster}
+      counts={counts}
+      canDelete={isAdminEmail(user.email)}
+    />
   );
 }
 

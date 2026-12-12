@@ -33,7 +33,7 @@ export async function userFromSessionToken(
   }>(sql`
     SELECT id, hca_id, email, name, slack_id, avatar_url, ysws_eligible
     FROM users
-    WHERE id = ${session.uid}`);
+    WHERE id = ${session.uid} AND banned_at IS NULL`);
   if (!row) return null;
   return {
     id: Number(row.id),

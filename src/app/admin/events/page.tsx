@@ -4,7 +4,13 @@ import { listAllEvents } from "@/lib/admin";
 import { formatEventWhen } from "@/lib/format";
 import buttons from "@/components/buttons.module.css";
 import { Chip } from "@/components/Chip";
-import { manageEventAction } from "../actions";
+import { ConfirmButton } from "@/components/ConfirmButton";
+import {
+  cancelEventAdminAction,
+  deleteEventAction,
+  leaveEventAction,
+  manageEventAction,
+} from "../actions";
 import styles from "../admin.module.css";
 import { requireAdmin } from "../data";
 
@@ -54,23 +60,68 @@ async function EventRows({ searchParams }: Pick<Props, "searchParams">) {
                 {event.kind === "irl" ? "IRL" : "YSWS"}
               </Chip>
               {event.cancelled && <Chip tone="red">Cancelled</Chip>}
-              <form action={manageEventAction}>
-                <input type="hidden" name="slug" value={event.slug} />
-                <button
-                  type="submit"
+              <div className={styles.actions}>
+                <a
                   className={`${buttons.btn} ${buttons.ghost}`}
-                  aria-label={`${event.member ? "Open" : "Manage"} ${event.title}`}
+                  href={`/${event.slug}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`View ${event.title}'s public page`}
                 >
-                  {event.member ? "Open" : "Manage"}
-                </button>
-              </form>
+                  View
+                </a>
+                <form action={manageEventAction}>
+                  <input type="hidden" name="slug" value={event.slug} />
+                  <button
+                    type="submit"
+                    className={`${buttons.btn} ${buttons.ghost}`}
+                    aria-label={`${event.member ? "Open" : "Manage"} ${event.title}`}
+                  >
+                    {event.member ? "Open" : "Manage"}
+                  </button>
+                </form>
+                {event.joined && (
+                  <form action={leaveEventAction}>
+                    <input type="hidden" name="slug" value={event.slug} />
+                    <button
+                      type="submit"
+                      className={`${buttons.btn} ${buttons.ghost}`}
+                      aria-label={`Leave ${event.title}'s org`}
+                    >
+                      Leave
+                    </button>
+                  </form>
+                )}
+                {!event.cancelled && (
+                  <form action={cancelEventAdminAction}>
+                    <input type="hidden" name="slug" value={event.slug} />
+                    <ConfirmButton
+                      label="Cancel"
+                      confirmLabel="Cancel & notify"
+                      pendingLabel="Cancelling…"
+                      ariaLabel={`Cancel ${event.title}`}
+                    />
+                  </form>
+                )}
+                <form action={deleteEventAction}>
+                  <input type="hidden" name="slug" value={event.slug} />
+                  <ConfirmButton
+                    label="Delete"
+                    confirmLabel="Delete forever"
+                    pendingLabel="Deleting…"
+                    ariaLabel={`Delete ${event.title} and all its RSVPs`}
+                  />
+                </form>
+              </div>
             </li>
           ))}
         </ul>
       )}
       <p className={styles.note}>
         Manage adds you to the event&apos;s org as an admin, so its dashboard,
-        roster and settings open as usual. Shows the newest 200.
+        roster and settings open as usual; Leave undoes that. Cancel emails
+        everyone going. Delete removes the event, its RSVPs and its custom
+        domain for good. Shows the newest 200.
       </p>
     </>
   );

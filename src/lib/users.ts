@@ -4,8 +4,8 @@ import { HcaProfile } from "./hca";
 export async function upsertUser(
   profile: HcaProfile,
   avatarUrl: string | null = null,
-): Promise<{ id: number; isNew: boolean }> {
-  const row = await q().one<{ id: string; is_new: boolean }>(sql`
+): Promise<{ id: number; isNew: boolean; banned: boolean }> {
+  const row = await q().one<{ id: string; is_new: boolean; banned: boolean }>(sql`
     INSERT INTO users
         (hca_id, email, email_verified, name, given_name, family_name, nickname, slack_id, avatar_url, verification_status, ysws_eligible, last_login_at)
         VALUES (${profile.sub}, ${profile.email}, ${profile.email_verified}, ${profile.name},
@@ -25,6 +25,6 @@ export async function upsertUser(
           ysws_eligible = EXCLUDED.ysws_eligible,
           last_login_at = NOW(),
           updated_at = NOW()
-        RETURNING id, (xmax = 0) AS is_new`);
-  return { id: Number(row.id), isNew: row.is_new };
+        RETURNING id, (xmax = 0) AS is_new, banned_at IS NOT NULL AS banned`);
+  return { id: Number(row.id), isNew: row.is_new, banned: row.banned };
 }

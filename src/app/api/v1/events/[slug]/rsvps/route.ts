@@ -77,6 +77,7 @@ const CREATE_ERRORS = {
   cancelled: [409, "event_cancelled"],
   own_event: [403, "own_event"],
   not_eligible: [403, "not_eligible"],
+  banned: [403, "attendee_banned"],
 } as const;
 
 export async function POST(request: Request, ctx: Ctx) {

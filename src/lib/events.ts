@@ -1,6 +1,7 @@
 import type { EventKind } from "@/lib/slug";
 import { queueChannelInvites } from "@/lib/channel-invites";
 import { q, sql, withTx } from "@/lib/db";
+import { inviteOrganizers } from "@/lib/organizer-invite";
 import { promoteWaitlist } from "@/lib/rsvps";
 import { validateSlug } from "@/lib/slug";
 import { parseTheme, type EventTheme } from "@/lib/theme";
@@ -96,6 +97,7 @@ export async function createOrg(
       const id = Number(created.id);
       await db.exec(sql`
         INSERT INTO org_members (org_id, user_id, role) VALUES (${id}, ${userId}, 'owner')`);
+      await inviteOrganizers({ userId, db: client });
       return { ok: true as const, id };
     });
   } catch (error) {
@@ -172,7 +174,9 @@ export async function listEventsForUser(
       FROM rsvps r
       WHERE r.event_id = e.id
     ) c
-    WHERE m.user_id = ${userId}
+    -- role 'admin' is a site admin who joined via the admin panel; those
+    -- events aren't theirs, so they stay out of "Your events".
+    WHERE m.user_id = ${userId} AND m.role <> 'admin'
     ORDER BY e.starts_at ASC, e.id ASC`);
   return rows.map((row) => ({
     id: Number(row.id),
@@ -195,7 +199,7 @@ export async function listOrgsForUser(userId: number): Promise<OrgSummary[]> {
     SELECT o.id, o.name, o.slug
     FROM orgs o
     JOIN org_members m ON m.org_id = o.id
-    WHERE m.user_id = ${userId}
+    WHERE m.user_id = ${userId} AND m.role <> 'admin'
     ORDER BY lower(o.name), o.id`);
   return rows.map((row) => ({
     id: Number(row.id),
@@ -279,17 +283,20 @@ export async function canManageEvent(
 
 export type CancelEventResult = "ok" | "not_member" | "already_cancelled";
 
+// userId null is a site admin, who needs no membership.
 export async function cancelEvent(
-  userId: number,
+  userId: number | null,
   eventId: number,
 ): Promise<CancelEventResult> {
   return withTx(async (client) => {
     const db = q(client);
     const event = await db.maybe<{ cancelled_at: Date | null }>(sql`
       SELECT e.cancelled_at FROM events e
-      JOIN org_members m ON m.org_id = e.org_id
-      WHERE e.id = ${eventId} AND m.user_id = ${userId}
-      FOR UPDATE OF e`);
+      WHERE e.id = ${eventId}
+        AND (${userId}::bigint IS NULL OR EXISTS (
+          SELECT 1 FROM org_members m
+          WHERE m.org_id = e.org_id AND m.user_id = ${userId}::bigint))
+      FOR UPDATE`);
     if (!event) return "not_member";
     if (event.cancelled_at !== null) return "already_cancelled";
     await db.exec(

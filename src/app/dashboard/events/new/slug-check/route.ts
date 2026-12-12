@@ -1,5 +1,6 @@
 import { getCurrentUser } from "@/lib/auth";
 import { isEventSlugTaken } from "@/lib/events";
+import { containsProfanity } from "@/lib/profanity";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { validateSlug, type SlugStatus } from "@/lib/slug";
 
@@ -14,6 +15,7 @@ export async function GET(request: Request) {
   const check = validateSlug(slug);
   let status: SlugStatus;
   if (!check.ok) status = check.reason;
+  else if (containsProfanity(slug)) status = "reserved";
   else status = (await isEventSlugTaken(slug)) ? "taken" : "ok";
 
   return Response.json(

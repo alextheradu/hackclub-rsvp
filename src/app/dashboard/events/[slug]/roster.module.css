@@ -198,6 +198,15 @@
   white-space: nowrap;
 }
 
+.row[data-admin] {
+  grid-template-columns: 32px minmax(0, 1fr) minmax(0, 120px) 88px 56px auto;
+  grid-template-areas: "avatar person slack status date delete";
+}
+
+.delete {
+  grid-area: delete;
+}
+
 .row[data-status="cancelled"] .avatar,
 .row[data-status="cancelled"] .person,
 .row[data-status="cancelled"] .slack {
@@ -248,6 +257,14 @@
     row-gap: 8px;
     column-gap: 12px;
     padding: 14px 16px 14px 12px;
+  }
+
+  .row[data-admin] {
+    grid-template-columns: 32px auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "avatar person person date"
+      "avatar status slack slack"
+      "avatar delete delete delete";
   }
 
   .avatar {

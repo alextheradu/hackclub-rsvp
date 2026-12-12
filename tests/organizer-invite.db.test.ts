@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
-import { inviteExistingUsers, onFirstLogin } from "@/lib/organizer-invite";
+import { createOrg } from "@/lib/events";
+import { inviteOrganizers } from "@/lib/organizer-invite";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -20,130 +22,140 @@ afterAll(async () => {
   await closePool();
 });
 
-async function makeUser(slackId: string | null): Promise<number> {
+async function makeUsers(slackIds: (string | null)[]): Promise<number[]> {
+  const ids: number[] = [];
+  for (const [i, slackId] of slackIds.entries()) {
+    const { rows } = await getPool().query(
+      "INSERT INTO users (hca_id, email, slack_id) VALUES ($1, $2, $3) RETURNING id",
+      [`ident!${i}`, `user${i}@example.com`, slackId],
+    );
+    ids.push(Number(rows[0].id));
+  }
+  return ids;
+}
+
+let orgCount = 0;
+async function makeOrganizer(userId: number): Promise<void> {
+  orgCount++;
   const { rows } = await getPool().query(
-    "INSERT INTO users (hca_id, email, slack_id) VALUES ('ident!a', 'ada@example.com', $1) RETURNING id",
-    [slackId],
+    "INSERT INTO orgs (name, slug) VALUES ('Club', $1) RETURNING id",
+    [`club-${orgCount}`],
   );
-  return Number(rows[0].id);
+  await getPool().query(
+    "INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'owner')",
+    [rows[0].id, userId],
+  );
 }
 
 async function outboxRows() {
   const { rows } = await getPool().query(
-    "SELECT channel, kind, payload, dedupe_key FROM outbox ORDER BY id",
+    "SELECT channel, kind, payload, dedupe_key, status FROM outbox ORDER BY id",
   );
   return rows;
 }
 
-describe("onFirstLogin", () => {
-  it("queues one organizer channel invite for a new user with a Slack ID", async () => {
-    const id = await makeUser("U0ADA");
-    expect(await onFirstLogin({ id, isNew: true }, "U0ADA", CHANNEL)).toBe(
-      true,
-    );
+describe("inviteOrganizers", () => {
+  it("invites organizers with a Slack ID, and never attendees", async () => {
+    // The middle user never joins an org: an attendee.
+    const [organizer, , noSlack] = await makeUsers(["U0ORG", "U0ATT", null]);
+    await makeOrganizer(organizer);
+    await makeOrganizer(noSlack);
+
+    expect(await inviteOrganizers({ channelId: CHANNEL })).toBe(1);
     expect(await outboxRows()).toEqual([
       {
         channel: "slack",
         kind: "organizer_invite",
-        payload: { userId: id, channelId: CHANNEL },
-        dedupe_key: `organizer_invite:${id}`,
+        payload: { userId: organizer, channelId: CHANNEL },
+        dedupe_key: `organizer_channel:${organizer}`,
+        status: "pending",
       },
     ]);
   });
 
-  it("does nothing for a returning user", async () => {
-    const id = await makeUser("U0ADA");
-    expect(await onFirstLogin({ id, isNew: false }, "U0ADA", CHANNEL)).toBe(
-      false,
-    );
-    expect(await outboxRows()).toEqual([]);
+  it("with a userId, queues only that person", async () => {
+    const [a, b] = await makeUsers(["U0A", "U0B"]);
+    await makeOrganizer(a);
+    await makeOrganizer(b);
+    expect(await inviteOrganizers({ userId: b, channelId: CHANNEL })).toBe(1);
+    expect((await outboxRows()).map((row) => row.payload.userId)).toEqual([b]);
   });
 
-  it("does nothing for a user without a Slack ID", async () => {
-    const id = await makeUser(null);
-    expect(await onFirstLogin({ id, isNew: true }, null, CHANNEL)).toBe(false);
-    expect(await outboxRows()).toEqual([]);
-  });
-
-  it("does nothing when no organizer channel is configured", async () => {
-    const id = await makeUser("U0ADA");
-    expect(await onFirstLogin({ id, isNew: true }, "U0ADA", undefined)).toBe(
-      false,
-    );
-    expect(await onFirstLogin({ id, isNew: true }, "U0ADA", "")).toBe(false);
-    expect(await outboxRows()).toEqual([]);
-  });
-
-  it("never queues a second invite for the same user", async () => {
-    const id = await makeUser("U0ADA");
-    await onFirstLogin({ id, isNew: true }, "U0ADA", CHANNEL);
-    expect(await onFirstLogin({ id, isNew: true }, "U0ADA", CHANNEL)).toBe(
-      false,
-    );
+  it("is safe to run on every startup and every login", async () => {
+    const [a] = await makeUsers(["U0A"]);
+    await makeOrganizer(a);
+    expect(await inviteOrganizers({ channelId: CHANNEL })).toBe(1);
+    expect(await inviteOrganizers({ channelId: CHANNEL })).toBe(0);
+    expect(await inviteOrganizers({ userId: a, channelId: CHANNEL })).toBe(0);
     expect(await outboxRows()).toHaveLength(1);
   });
-});
 
-describe("inviteExistingUsers", () => {
-  async function makeUsers(slackIds: (string | null)[]): Promise<number[]> {
-    const ids: number[] = [];
-    for (const [i, slackId] of slackIds.entries()) {
-      const { rows } = await getPool().query(
-        "INSERT INTO users (hca_id, email, slack_id) VALUES ($1, $2, $3) RETURNING id",
-        [`ident!${i}`, `user${i}@example.com`, slackId],
-      );
-      ids.push(Number(rows[0].id));
-    }
-    return ids;
-  }
-
-  it("queues an invite for every existing user with a Slack ID", async () => {
-    const [a, , c] = await makeUsers(["U0A", null, "U0C"]);
-    expect(await inviteExistingUsers(CHANNEL)).toBe(2);
-    expect(await outboxRows()).toEqual([
-      {
-        channel: "slack",
-        kind: "organizer_invite",
-        payload: { userId: a, channelId: CHANNEL },
-        dedupe_key: `organizer_invite:${a}`,
-      },
-      {
-        channel: "slack",
-        kind: "organizer_invite",
-        payload: { userId: c, channelId: CHANNEL },
-        dedupe_key: `organizer_invite:${c}`,
-      },
-    ]);
-  });
-
-  it("skips people already invited at first login", async () => {
-    const [a, b] = await makeUsers(["U0A", "U0B"]);
-    await onFirstLogin({ id: a, isNew: true }, "U0A", CHANNEL);
-    expect(await inviteExistingUsers(CHANNEL)).toBe(1);
-    const keys = (await outboxRows()).map((row) => row.dedupe_key);
-    expect(keys).toEqual([`organizer_invite:${a}`, `organizer_invite:${b}`]);
-  });
-
-  it("is safe to run on every startup", async () => {
-    await makeUsers(["U0A", "U0B"]);
-    expect(await inviteExistingUsers(CHANNEL)).toBe(2);
-    expect(await inviteExistingUsers(CHANNEL)).toBe(0);
-    expect(await outboxRows()).toHaveLength(2);
-  });
-
-  it("picks up someone who added a Slack ID after their first login", async () => {
+  it("picks up an organizer who added a Slack ID later", async () => {
     const [a] = await makeUsers([null]);
-    expect(await inviteExistingUsers(CHANNEL)).toBe(0);
+    await makeOrganizer(a);
+    expect(await inviteOrganizers({ channelId: CHANNEL })).toBe(0);
     await getPool().query("UPDATE users SET slack_id = 'U0A' WHERE id = $1", [
       a,
     ]);
-    expect(await inviteExistingUsers(CHANNEL)).toBe(1);
+    expect(await inviteOrganizers({ channelId: CHANNEL })).toBe(1);
   });
 
   it("does nothing when no organizer channel is configured", async () => {
-    await makeUsers(["U0A"]);
-    expect(await inviteExistingUsers(undefined)).toBe(0);
-    expect(await inviteExistingUsers("")).toBe(0);
+    const [a] = await makeUsers(["U0A"]);
+    await makeOrganizer(a);
+    const saved = process.env.SLACK_ORGANIZER_CHANNEL_ID;
+    delete process.env.SLACK_ORGANIZER_CHANNEL_ID;
+    try {
+      expect(await inviteOrganizers()).toBe(0);
+      expect(await inviteOrganizers({ channelId: "" })).toBe(0);
+    } finally {
+      if (saved !== undefined) process.env.SLACK_ORGANIZER_CHANNEL_ID = saved;
+    }
     expect(await outboxRows()).toEqual([]);
+  });
+});
+
+describe("createOrg", () => {
+  it("queues an organizer channel invite for whoever creates the org", async () => {
+    const [a] = await makeUsers(["U0A"]);
+    const saved = process.env.SLACK_ORGANIZER_CHANNEL_ID;
+    process.env.SLACK_ORGANIZER_CHANNEL_ID = CHANNEL;
+    try {
+      expect(await createOrg(a, { name: "Club", slug: "club" })).toMatchObject({
+        ok: true,
+      });
+    } finally {
+      if (saved === undefined) delete process.env.SLACK_ORGANIZER_CHANNEL_ID;
+      else process.env.SLACK_ORGANIZER_CHANNEL_ID = saved;
+    }
+    expect(await outboxRows()).toMatchObject([
+      { payload: { userId: a }, dedupe_key: `organizer_channel:${a}` },
+    ]);
+  });
+});
+
+describe("migration 012", () => {
+  it("drops old undelivered invites but keeps sent ones", async () => {
+    const [a, b, c] = await makeUsers(["U0A", "U0B", "U0C"]);
+    await getPool().query(
+      `INSERT INTO outbox (channel, kind, payload, status, dedupe_key) VALUES
+         ('slack', 'organizer_invite', '{}', 'pending', $1),
+         ('slack', 'organizer_invite', '{}', 'failed', $2),
+         ('slack', 'organizer_invite', '{}', 'sent', $3)`,
+      [
+        `organizer_invite:${a}`,
+        `organizer_invite:${b}`,
+        `organizer_invite:${c}`,
+      ],
+    );
+    await getPool().query(
+      readFileSync(
+        resolve(__dirname, "../migrations/012_organizer_invites_only.sql"),
+        "utf8",
+      ),
+    );
+    expect((await outboxRows()).map((row) => row.dedupe_key)).toEqual([
+      `organizer_invite:${c}`,
+    ]);
   });
 });

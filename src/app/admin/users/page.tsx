@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { listUsers } from "@/lib/admin";
+import { isAdminEmail, listUsers } from "@/lib/admin";
 import { timeAgo } from "@/lib/format";
 import buttons from "@/components/buttons.module.css";
+import { Chip } from "@/components/Chip";
+import { ConfirmButton } from "@/components/ConfirmButton";
+import { banUserAction, unbanUserAction } from "../actions";
 import styles from "../admin.module.css";
 import { requireAdmin } from "../data";
 
@@ -11,7 +14,7 @@ export const metadata: Metadata = { title: "Users" };
 type Props = PageProps<"/admin/users">;
 
 async function UserRows({ searchParams }: Pick<Props, "searchParams">) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const { q } = await searchParams;
   const search = typeof q === "string" ? q : "";
   const users = await listUsers(search);
@@ -61,11 +64,43 @@ async function UserRows({ searchParams }: Pick<Props, "searchParams">) {
                   ? `seen ${timeAgo(user.lastLoginAt, now)}`
                   : `joined ${timeAgo(user.createdAt, now)}`}
               </span>
+              {user.banned && <Chip tone="red">Banned</Chip>}
+              {isAdminEmail(user.email) ? (
+                <Chip tone="green">Admin</Chip>
+              ) : user.banned ? (
+                <form action={unbanUserAction}>
+                  <input type="hidden" name="userId" value={user.id} />
+                  <button
+                    type="submit"
+                    className={`${buttons.btn} ${buttons.ghost}`}
+                    aria-label={`Unban ${user.name ?? user.email}`}
+                  >
+                    Unban
+                  </button>
+                </form>
+              ) : (
+                user.id !== admin.id && (
+                  <form action={banUserAction}>
+                    <input type="hidden" name="userId" value={user.id} />
+                    <ConfirmButton
+                      label="Ban"
+                      confirmLabel="Ban user"
+                      pendingLabel="Banning…"
+                      ariaLabel={`Ban ${user.name ?? user.email}`}
+                    />
+                  </form>
+                )
+              )}
             </li>
           ))}
         </ul>
       )}
-      <p className={styles.note}>Shows the newest 200.</p>
+      <p className={styles.note}>
+        Ban signs the person out everywhere, blocks sign-in and cancels their
+        RSVPs, so waitlists move up. Unban doesn&apos;t restore RSVPs. Admins
+        come from ADMIN_EMAILS and can&apos;t be banned here. Shows the newest
+        200.
+      </p>
     </>
   );
 }

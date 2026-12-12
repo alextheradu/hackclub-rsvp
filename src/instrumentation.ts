@@ -39,8 +39,8 @@ export async function register() {
     );
   }
   try {
-    const { inviteExistingUsers } = await import("@/lib/organizer-invite");
-    const queued = await inviteExistingUsers();
+    const { inviteOrganizers } = await import("@/lib/organizer-invite");
+    const queued = await inviteOrganizers();
     if (queued)
       console.log(`slack: queued ${queued} organizer channel invites`);
   } catch (error) {

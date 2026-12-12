@@ -5,13 +5,16 @@ import { decideStatus, promotionCount } from "@/lib/waitlist";
 
 export type CreateRsvpResult =
   | { id: number; status: "confirmed" | "waitlisted" }
-  | { error: "closed" | "cancelled" | "own_event" | "not_eligible" };
+  | {
+      error: "closed" | "cancelled" | "own_event" | "not_eligible" | "banned";
+    };
 
 export const RSVP_ERROR_MESSAGES = {
   closed: "RSVPs are closed for this event.",
   cancelled: "This event was cancelled.",
   own_event: "You cannot RSVP to your own event.",
   not_eligible: "This event is only for HCA verified people.",
+  banned: "This account is suspended.",
 } as const satisfies Record<
   Extract<CreateRsvpResult, { error: string }>["error"],
   string
@@ -74,10 +77,15 @@ export async function createRsvp(
       SELECT 1 FROM org_members WHERE org_id = ${event.org_id} AND user_id = ${userId}`);
     if (isOrganizer) return { error: "own_event" };
 
-    if (event.requires_verification) {
-      const user = await db.maybe<{ ysws_eligible: boolean | null }>(sql`
-        SELECT ysws_eligible FROM users WHERE id = ${userId}`);
-      if (user?.ysws_eligible !== true) return { error: "not_eligible" };
+    const user = await db.maybe<{
+      ysws_eligible: boolean | null;
+      banned: boolean;
+    }>(sql`
+      SELECT ysws_eligible, banned_at IS NOT NULL AS banned
+      FROM users WHERE id = ${userId}`);
+    if (user?.banned) return { error: "banned" };
+    if (event.requires_verification && user?.ysws_eligible !== true) {
+      return { error: "not_eligible" };
     }
 
     const counts = await db.one<{ confirmed: number }>(sql`
@@ -256,4 +264,24 @@ export async function cancelRsvpById(
   if (!row) return false;
   await cancelRsvp(eventId, Number(row.user_id));
   return true;
+}
+
+// Site admins only: removes the row for good, unlike cancelling, which keeps
+// it as history. A freed seat goes to the waitlist. Returns false when the
+// event has no such RSVP.
+export async function deleteRsvp(
+  eventId: number,
+  rsvpId: number,
+): Promise<boolean> {
+  return withTx(async (client) => {
+    const db = q(client);
+    const event = await db.maybe<{ capacity: number | null }>(sql`
+      SELECT capacity FROM events WHERE id = ${eventId} FOR UPDATE`);
+    if (!event) return false;
+    const deleted = await db.exec(sql`
+      DELETE FROM rsvps WHERE id = ${rsvpId} AND event_id = ${eventId}`);
+    if (!deleted) return false;
+    await promoteWaitlist(client, eventId, event.capacity);
+    return true;
+  });
 }

@@ -11,6 +11,7 @@ import {
   listOrgsForUser,
   type CreateEventResult,
 } from "@/lib/events";
+import { containsProfanity, PROFANITY_MESSAGE } from "@/lib/profanity";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { slugify, validateSlug, type EventKind } from "@/lib/slug";
 
@@ -96,6 +97,7 @@ export async function createEventAction(
   const slug = get("slug") || slugify(parsed.changes.title);
   const slugCheck = validateSlug(slug);
   if (!slugCheck.ok) return fail(EVENT_ERRORS[slugCheck.reason], "slug");
+  if (containsProfanity(slug)) return fail(PROFANITY_MESSAGE, "slug");
   if (await isEventSlugTaken(slug)) return fail(EVENT_ERRORS.taken, "slug");
 
   const orgs = await listOrgsForUser(user.id);
@@ -107,6 +109,7 @@ export async function createEventAction(
       return fail(EVENT_ERRORS.not_member, "org");
   } else {
     const orgName = get("orgName") || user.name || user.email;
+    if (containsProfanity(orgName)) return fail(PROFANITY_MESSAGE, "orgName");
     const createdId = await createOrgForUser(user.id, orgName);
     if (createdId === null)
       return fail(

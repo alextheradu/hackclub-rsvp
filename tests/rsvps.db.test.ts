@@ -1,7 +1,12 @@
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
-import { cancelRsvp, createRsvp, getRsvpSummary } from "@/lib/rsvps";
+import {
+  cancelRsvp,
+  createRsvp,
+  deleteRsvp,
+  getRsvpSummary,
+} from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -185,6 +190,32 @@ describe("createRsvp", () => {
     expect(await createRsvp(eventId, no)).toMatchObject({
       status: "confirmed",
     });
+  });
+});
+
+describe("deleteRsvp", () => {
+  it("removes the row for good and promotes the waitlist", async () => {
+    const { eventId } = await makeEvent({ capacity: 1 });
+    const [a, b] = await makeUsers(2);
+    const first = await createRsvp(eventId, a);
+    await createRsvp(eventId, b);
+    if (!("id" in first)) throw new Error("rsvp setup failed");
+    expect(await deleteRsvp(eventId, first.id)).toBe(true);
+    const { rows } = await getPool().query(
+      "SELECT user_id FROM rsvps WHERE event_id = $1",
+      [eventId],
+    );
+    expect(rows.map((r) => Number(r.user_id))).toEqual([b]);
+    expect(await statusOf(eventId, b)).toBe("confirmed");
+  });
+
+  it("returns false for an RSVP of another event", async () => {
+    const { eventId } = await makeEvent();
+    const [a] = await makeUsers(1);
+    const rsvp = await createRsvp(eventId, a);
+    if (!("id" in rsvp)) throw new Error("rsvp setup failed");
+    expect(await deleteRsvp(eventId + 1, rsvp.id)).toBe(false);
+    expect(await statusOf(eventId, a)).toBe("confirmed");
   });
 });
 

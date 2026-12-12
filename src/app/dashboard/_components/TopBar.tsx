@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { isAdminEmail } from "@/lib/admin";
 import type { CurrentUser } from "@/lib/auth";
 import styles from "./TopBar.module.css";
 
@@ -93,6 +94,11 @@ export function TopBar({ user, crumbs = [] }: Props) {
               <Link className={styles.menuItem} href="/dashboard">
                 Your events
               </Link>
+              {isAdminEmail(user.email) && (
+                <Link className={styles.menuItem} href="/admin">
+                  Admin panel
+                </Link>
+              )}
               <form method="POST" action="/logout">
                 <button type="submit" className={styles.menuItem}>
                   Sign out

@@ -316,6 +316,19 @@ describe("listEventsForUser", () => {
     const userId = await makeUser();
     expect(await listEventsForUser(userId)).toEqual([]);
   });
+
+  it("leaves out orgs a site admin joined from the admin panel", async () => {
+    const ada = await makeUser();
+    const admin = await makeUser("ident!admin", "admin@example.com");
+    const orgId = await makeOrg(ada);
+    await createEvent(ada, eventInput(orgId));
+    await getPool().query(
+      "INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'admin')",
+      [orgId, admin],
+    );
+    expect(await listEventsForUser(admin)).toEqual([]);
+    expect(await listOrgsForUser(admin)).toEqual([]);
+  });
 });
 
 describe("listOrgsForUser", () => {

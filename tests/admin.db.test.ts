@@ -2,12 +2,17 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   adminStats,
+  deleteEventForever,
   isAdminEmail,
   joinEventOrg,
+  leaveEventOrg,
   listAllEvents,
   listUsers,
   outboxCounts,
+  setUserBanned,
 } from "@/lib/admin";
+import { userFromSessionToken } from "@/lib/auth";
+import { signSession } from "@/lib/session";
 import { canManageEvent } from "@/lib/events";
 import { closePool, getPool } from "@/lib/db";
 import { runMigrations } from "../scripts/migrate.mjs";
@@ -152,5 +157,87 @@ describe("adminStats and outboxCounts", () => {
       { channel: "email", pending: 0, failed: 1 },
       { channel: "slack", pending: 1, failed: 0 },
     ]);
+  });
+});
+
+describe("leaveEventOrg", () => {
+  it("drops a membership from Manage but never a real organizer's", async () => {
+    const admin = await makeUser("admin");
+    const eventId = await makeEvent("hack", "Hack");
+    await joinEventOrg(admin, "hack");
+    expect((await listAllEvents(admin))[0]).toMatchObject({
+      member: true,
+      joined: true,
+    });
+    await leaveEventOrg(admin, "hack");
+    expect(await canManageEvent(admin, eventId)).toBe(false);
+
+    await getPool().query(
+      `INSERT INTO org_members (org_id, user_id, role)
+       SELECT org_id, $1, 'owner' FROM events WHERE id = $2`,
+      [admin, eventId],
+    );
+    await leaveEventOrg(admin, "hack");
+    expect(await canManageEvent(admin, eventId)).toBe(true);
+  });
+});
+
+describe("deleteEventForever", () => {
+  it("deletes the event and its RSVPs", async () => {
+    const eventId = await makeEvent("hack", "Hack");
+    const guest = await makeUser("guest");
+    await getPool().query(
+      "INSERT INTO rsvps (event_id, user_id, status) VALUES ($1, $2, 'confirmed')",
+      [eventId, guest],
+    );
+    const remove = async () => ({ ok: false, reason: "no_domain" }) as const;
+    expect(await deleteEventForever("hack", remove)).toBe("ok");
+    const { rows } = await getPool().query(
+      "SELECT (SELECT count(*) FROM events)::int AS events, (SELECT count(*) FROM rsvps)::int AS rsvps",
+    );
+    expect(rows[0]).toEqual({ events: 0, rsvps: 0 });
+  });
+
+  it("keeps the event when Cloudflare refuses to drop its domain", async () => {
+    await makeEvent("hack", "Hack");
+    const remove = async () =>
+      ({ ok: false, reason: "cloudflare_error" }) as const;
+    expect(await deleteEventForever("hack", remove)).toBe("cloudflare_error");
+    expect(await deleteEventForever("nope", remove)).toBe("not_found");
+    const { rows } = await getPool().query("SELECT slug FROM events");
+    expect(rows).toEqual([{ slug: "hack" }]);
+  });
+});
+
+describe("setUserBanned", () => {
+  it("ends sessions, frees seats, and can be undone", async () => {
+    const secret = "test-secret-test-secret-test-secret";
+    const eventId = await makeEvent("hack", "Hack");
+    await getPool().query("UPDATE events SET capacity = 1 WHERE id = $1", [
+      eventId,
+    ]);
+    const bad = await makeUser("bad");
+    const next = await makeUser("next");
+    await getPool().query(
+      `INSERT INTO rsvps (event_id, user_id, status, created_at)
+       VALUES ($1, $2, 'confirmed', now() - interval '1 minute'),
+              ($1, $3, 'waitlisted', now())`,
+      [eventId, bad, next],
+    );
+    const token = signSession({ uid: bad }, secret);
+
+    await setUserBanned(bad, true);
+    expect(await userFromSessionToken(token, secret)).toBeNull();
+    expect((await listUsers("bad"))[0].banned).toBe(true);
+    const { rows } = await getPool().query(
+      "SELECT user_id, status FROM rsvps ORDER BY user_id",
+    );
+    expect(rows.map((r) => [Number(r.user_id), r.status])).toEqual([
+      [bad, "cancelled"],
+      [next, "confirmed"],
+    ]);
+
+    await setUserBanned(bad, false);
+    expect((await userFromSessionToken(token, secret))?.id).toBe(bad);
   });
 });

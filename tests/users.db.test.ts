@@ -65,7 +65,7 @@ describe("upsertUser", () => {
       name: "Ada L.",
       ysws_eligible: false,
     });
-    expect(second).toEqual({ id: first.id, isNew: false });
+    expect(second).toEqual({ id: first.id, isNew: false, banned: false });
 
     const { rows } = await getPool().query("SELECT * FROM users");
     expect(rows).toHaveLength(1);

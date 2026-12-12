@@ -47,6 +47,7 @@ const ERRORS: [number, string, string][] = [
     "The event needs Hack Club verification and the attendee lacks it.",
   ],
   [403, "own_event", "Organizers can't RSVP to their own event."],
+  [403, "attendee_banned", "The attendee's account is suspended."],
   [404, "not_found", "No such event, or the event has no RSVP with that id."],
   [409, "event_cancelled", "The event was cancelled."],
   [409, "rsvps_closed", "The event is over."],
