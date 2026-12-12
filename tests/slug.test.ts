@@ -74,18 +74,18 @@ describe("eventUrl: custom domain", () => {
       eventUrl({
         kind: "irl",
         slug: "my-meetup",
-        customHost: "rsvp.theirclub.org",
+        customHost: "rsvp.theirysws.org",
       }),
-    ).toBe("https://rsvp.theirclub.org");
+    ).toBe("https://rsvp.theirysws.org");
   });
 
   it("wins over a custom root domain", () => {
     expect(
       eventUrl(
-        { kind: "irl", slug: "my-meetup", customHost: "rsvp.theirclub.org" },
+        { kind: "irl", slug: "my-meetup", customHost: "rsvp.theirysws.org" },
         "dev.hackclub.rsvp",
       ),
-    ).toBe("https://rsvp.theirclub.org");
+    ).toBe("https://rsvp.theirysws.org");
   });
 
   it.each([[null], [undefined], [""]])(
@@ -101,10 +101,10 @@ describe("eventUrl: custom domain", () => {
     const url = eventUrl({
       kind: "irl",
       slug: "my-meetup",
-      customHost: "rsvp.theirclub.org",
+      customHost: "rsvp.theirysws.org",
     });
     expect(`${url}/calendar.ics`).toBe(
-      "https://rsvp.theirclub.org/calendar.ics",
+      "https://rsvp.theirysws.org/calendar.ics",
     );
   });
 });

@@ -82,7 +82,7 @@ async function makeDomain(
      RETURNING id`,
     [
       event.rows[0].id,
-      opts.host ?? `rsvp${eventCount}.club.org`,
+      opts.host ?? `rsvp${eventCount}.ysws.org`,
       cfId,
       opts.status ?? "pending",
       createdAt,
@@ -441,7 +441,7 @@ function listingCloudflare(hostnames: ListedHostname[]) {
 
 describe("reconcile", () => {
   it("deletes a Cloudflare hostname no row points at", async () => {
-    const orphan = listed("gone.club.org");
+    const orphan = listed("gone.ysws.org");
     const cf = listingCloudflare([orphan]);
     const result = await reconcile(NOW, cf);
     expect(cf.deleteHostname).toHaveBeenCalledWith(orphan.id);
@@ -459,8 +459,8 @@ describe("reconcile", () => {
     const pending = await makeDomain();
     const active = await makeDomain({ status: "active" });
     const cf = listingCloudflare([
-      listed("rsvp-a.club.org", { id: pending.cfId! }),
-      listed("rsvp-b.club.org", { id: active.cfId! }),
+      listed("rsvp-a.ysws.org", { id: pending.cfId! }),
+      listed("rsvp-b.ysws.org", { id: active.cfId! }),
     ]);
     const result = await reconcile(NOW, cf);
     expect(cf.deleteHostname).not.toHaveBeenCalled();
@@ -471,8 +471,8 @@ describe("reconcile", () => {
     const failed = await makeDomain({ status: "failed" });
     const removed = await makeDomain({ status: "removed" });
     const cf = listingCloudflare([
-      listed("failed.club.org", { id: failed.cfId! }),
-      listed("removed.club.org", { id: removed.cfId! }),
+      listed("failed.ysws.org", { id: failed.cfId! }),
+      listed("removed.ysws.org", { id: removed.cfId! }),
     ]);
     const result = await reconcile(NOW, cf);
     expect(cf.deleteHostname).toHaveBeenCalledTimes(2);
@@ -483,8 +483,8 @@ describe("reconcile", () => {
   });
 
   it("leaves an orphan younger than 10 minutes, and deletes one at exactly 10", async () => {
-    const fresh = listed("fresh.club.org", { ageMinutes: 9 });
-    const ready = listed("ready.club.org", { ageMinutes: 10 });
+    const fresh = listed("fresh.ysws.org", { ageMinutes: 9 });
+    const ready = listed("ready.ysws.org", { ageMinutes: 10 });
     const cf = listingCloudflare([fresh, ready]);
     const result = await reconcile(NOW, cf);
     expect(cf.deleteHostname).toHaveBeenCalledTimes(1);
@@ -493,8 +493,8 @@ describe("reconcile", () => {
   });
 
   it("keeps a hostname whose host matches a live row even if the id differs", async () => {
-    await makeDomain({ status: "active", host: "rsvp.club.org" });
-    const cf = listingCloudflare([listed("RSVP.club.org")]);
+    await makeDomain({ status: "active", host: "rsvp.ysws.org" });
+    const cf = listingCloudflare([listed("RSVP.ysws.org")]);
     const result = await reconcile(NOW, cf);
     expect(cf.deleteHostname).not.toHaveBeenCalled();
     expect(result.kept).toBe(1);
@@ -502,7 +502,7 @@ describe("reconcile", () => {
 
   it("keeps a hostname with an unreadable creation date", async () => {
     const cf = listingCloudflare([
-      { id: randomUUID(), host: "odd.club.org", createdAt: new Date("nope") },
+      { id: randomUUID(), host: "odd.ysws.org", createdAt: new Date("nope") },
     ]);
     const result = await reconcile(NOW, cf);
     expect(cf.deleteHostname).not.toHaveBeenCalled();
@@ -510,8 +510,8 @@ describe("reconcile", () => {
   });
 
   it("carries on after one delete fails", async () => {
-    const first = listed("one.club.org");
-    const second = listed("two.club.org");
+    const first = listed("one.ysws.org");
+    const second = listed("two.ysws.org");
     const cf = listingCloudflare([first, second]);
     cf.deleteHostname.mockRejectedValueOnce(serverError());
     const result = await reconcile(NOW, cf);

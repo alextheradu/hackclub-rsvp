@@ -237,8 +237,8 @@ type RemoveDomainFailure = Extract<RemoveDomainResult, { ok: false }>["reason"];
 // Shown to the organizer in the dashboard.
 export const ADD_DOMAIN_MESSAGES: Record<AddDomainFailure, string> = {
   format:
-    "That doesn't look like a domain. Try something like rsvp.yourclub.org.",
-  apex: "Use a subdomain, like rsvp.yourclub.org. A bare domain can't be pointed here.",
+    "That doesn't look like a domain. Try something like rsvp.yourysws.org.",
+  apex: "Use a subdomain, like rsvp.yourysws.org. A bare domain can't be pointed here.",
   ip: "Enter a domain name, not an IP address.",
   reserved: "That domain belongs to this site. Use one of your own.",
   not_found: "Event not found.",

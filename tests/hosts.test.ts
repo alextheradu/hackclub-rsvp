@@ -95,32 +95,32 @@ describe("rewriteTarget: other app hosts", () => {
 
 describe("rewriteTarget: custom domains", () => {
   it("sends the root to the custom domain route", () => {
-    expect(rewriteTarget("rsvp.theirclub.org", "/")).toBe(
-      "/cd/rsvp.theirclub.org",
+    expect(rewriteTarget("rsvp.theirysws.org", "/")).toBe(
+      "/cd/rsvp.theirysws.org",
     );
   });
 
   it("keeps the rest of the path", () => {
-    expect(rewriteTarget("rsvp.theirclub.org", "/calendar.ics")).toBe(
-      "/cd/rsvp.theirclub.org/calendar.ics",
+    expect(rewriteTarget("rsvp.theirysws.org", "/calendar.ics")).toBe(
+      "/cd/rsvp.theirysws.org/calendar.ics",
     );
   });
 
   it("ignores case and a port", () => {
-    expect(rewriteTarget("RSVP.TheirClub.org:8080", "/")).toBe(
-      "/cd/rsvp.theirclub.org",
+    expect(rewriteTarget("RSVP.Theirysws.org:8080", "/")).toBe(
+      "/cd/rsvp.theirysws.org",
     );
   });
 
   it("puts login and the dashboard out of reach", () => {
-    expect(rewriteTarget("rsvp.theirclub.org", "/login")).toBe(
-      "/cd/rsvp.theirclub.org/login",
+    expect(rewriteTarget("rsvp.theirysws.org", "/login")).toBe(
+      "/cd/rsvp.theirysws.org/login",
     );
-    expect(rewriteTarget("rsvp.theirclub.org", "/dashboard/events/new")).toBe(
-      "/cd/rsvp.theirclub.org/dashboard/events/new",
+    expect(rewriteTarget("rsvp.theirysws.org", "/dashboard/events/new")).toBe(
+      "/cd/rsvp.theirysws.org/dashboard/events/new",
     );
-    expect(rewriteTarget("rsvp.theirclub.org", "/api/v1/events/x")).toBe(
-      "/cd/rsvp.theirclub.org/api/v1/events/x",
+    expect(rewriteTarget("rsvp.theirysws.org", "/api/v1/events/x")).toBe(
+      "/cd/rsvp.theirysws.org/api/v1/events/x",
     );
   });
 
@@ -181,7 +181,7 @@ describe("isAppHost", () => {
   });
 
   it.each([
-    ["rsvp.theirclub.org"],
+    ["rsvp.theirysws.org"],
     ["rsvp.alexradu.co"],
     ["nothackclub.rsvp"],
     ["hackclub.rsvp.evil.com"],
@@ -209,14 +209,14 @@ describe("rewriteTarget: /cd is internal", () => {
     ["localhost:3001"],
     ["xl6qqg42-3001.use.devtunnels.ms"],
   ])("404s a direct /cd request on %s", (host) => {
-    expect(rewriteTarget(host, "/cd/rsvp.theirclub.org")).toBe("/cd/unknown");
-    expect(rewriteTarget(host, "/cd/rsvp.theirclub.org/x")).toBe("/cd/unknown");
+    expect(rewriteTarget(host, "/cd/rsvp.theirysws.org")).toBe("/cd/unknown");
+    expect(rewriteTarget(host, "/cd/rsvp.theirysws.org/x")).toBe("/cd/unknown");
     expect(rewriteTarget(host, "/cd")).toBe("/cd/unknown");
   });
 
   it.each([
-    ["/CD/rsvp.theirclub.org"],
-    ["/%63d/rsvp.theirclub.org"],
+    ["/CD/rsvp.theirysws.org"],
+    ["/%63d/rsvp.theirysws.org"],
     ["/c%64"],
   ])("catches the disguised path %s", (pathname) => {
     expect(rewriteTarget("hackclub.rsvp", pathname)).toBe("/cd/unknown");
@@ -229,8 +229,8 @@ describe("rewriteTarget: /cd is internal", () => {
   });
 
   it("nests a /cd path on a custom domain like any other path", () => {
-    expect(rewriteTarget("rsvp.theirclub.org", "/cd/other.org")).toBe(
-      "/cd/rsvp.theirclub.org/cd/other.org",
+    expect(rewriteTarget("rsvp.theirysws.org", "/cd/other.org")).toBe(
+      "/cd/rsvp.theirysws.org/cd/other.org",
     );
   });
 });

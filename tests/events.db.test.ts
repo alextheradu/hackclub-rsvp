@@ -430,7 +430,7 @@ describe("getEventBySlug", () => {
   ) {
     await getPool().query(
       `INSERT INTO custom_domains (event_id, host, status, expires_at)
-       SELECT id, 'rsvp.theirclub.org', $1, ${expires} FROM events`,
+       SELECT id, 'rsvp.theirysws.org', $1, ${expires} FROM events`,
       [status],
     );
   }
@@ -441,7 +441,7 @@ describe("getEventBySlug", () => {
     await createEvent(userId, eventInput(orgId));
     await attachDomain("active");
     expect((await getEventBySlug("my-event"))?.customHost).toBe(
-      "rsvp.theirclub.org",
+      "rsvp.theirysws.org",
     );
   });
 
@@ -470,12 +470,12 @@ describe("getEventBySlug", () => {
     await createEvent(userId, eventInput(orgId));
     await getPool().query(
       `INSERT INTO custom_domains (event_id, host, status, expires_at)
-       SELECT id, 'old.theirclub.org', 'removed', now() + interval '30 days'
+       SELECT id, 'old.theirysws.org', 'removed', now() + interval '30 days'
        FROM events`,
     );
     await attachDomain("active");
     expect((await getEventBySlug("my-event"))?.customHost).toBe(
-      "rsvp.theirclub.org",
+      "rsvp.theirysws.org",
     );
   });
 

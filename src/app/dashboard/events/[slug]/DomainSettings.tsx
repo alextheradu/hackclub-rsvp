@@ -105,7 +105,7 @@ export function DomainSettings({
             <input
               name="host"
               className={form.input}
-              placeholder="rsvp.yourclub.org"
+              placeholder="rsvp.yourysws.org"
               maxLength={253}
               required
               autoComplete="off"

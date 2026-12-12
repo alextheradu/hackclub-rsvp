@@ -61,7 +61,7 @@ export type PublicEvent = {
   slackChannelId: string | null;
   requiresVerification: boolean;
   theme: EventTheme;
-  // The event's active custom domain, e.g. "rsvp.theirclub.org", if any.
+  // The event's active custom domain, e.g. "rsvp.theirysws.org", if any.
   customHost: string | null;
 };
 
@@ -335,7 +335,11 @@ export async function updateEvent(
 ): Promise<UpdateEventResult> {
   const title = changes.title.trim();
   if (!title) return { ok: false, reason: "title" };
-  if (changes.endsAt && changes.startsAt && changes.endsAt <= changes.startsAt) {
+  if (
+    changes.endsAt &&
+    changes.startsAt &&
+    changes.endsAt <= changes.startsAt
+  ) {
     return { ok: false, reason: "dates" };
   }
 

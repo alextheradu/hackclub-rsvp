@@ -16,7 +16,7 @@ this platform is intended as a replacement (or a step up, if you will) for some 
 - cancelling events (everyone who rsvp'd gets an email)
 - a public api with per-event api keys, documented at `/docs`
 - slack: confirmation dms, link previews with an rsvp button, and auto-inviting attendees to an event's channel
-- custom domains: organizers can point their own subdomain (like `rsvp.theirclub.org`) at an event
+- custom domains: organizers can point their own subdomain (like `rsvp.theirysws.org`) at an event
 
 ### coming soon
 

@@ -83,13 +83,13 @@ describe("addDomain", () => {
   it("validates the host, registers it with Cloudflare and stores it pending", async () => {
     const [eventId] = await makeEvents(1);
     const cf = fakeCloudflare();
-    const result = await addDomain(eventId, "  RSVP.Club.ORG. ", cf);
+    const result = await addDomain(eventId, "  RSVP.Ysws.ORG. ", cf);
     expect(result).toEqual({
       ok: true,
       id: expect.any(Number),
-      host: "rsvp.club.org",
+      host: "rsvp.ysws.org",
     });
-    expect(cf.created).toEqual(["rsvp.club.org"]);
+    expect(cf.created).toEqual(["rsvp.ysws.org"]);
     const { rows } = await getPool().query(
       `SELECT event_id, host, status, cf_hostname_id,
               expires_at - created_at AS ttl
@@ -98,7 +98,7 @@ describe("addDomain", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       event_id: String(eventId),
-      host: "rsvp.club.org",
+      host: "rsvp.ysws.org",
       status: "pending",
     });
     expect(rows[0].cf_hostname_id).toMatch(/^[0-9a-f-]{36}$/);
@@ -107,7 +107,7 @@ describe("addDomain", () => {
 
   it("uses the configured TTL", async () => {
     const [eventId] = await makeEvents(1);
-    await addDomain(eventId, "rsvp.club.org", {
+    await addDomain(eventId, "rsvp.ysws.org", {
       ...fakeCloudflare(),
       ttlDays: 30,
     });
@@ -118,10 +118,10 @@ describe("addDomain", () => {
   });
 
   it.each([
-    ["club.org", "apex"],
+    ["ysws.org", "apex"],
     ["1.2.3.4", "ip"],
     ["foo.hackclub.rsvp", "reserved"],
-    ["https://rsvp.club.org", "format"],
+    ["https://rsvp.ysws.org", "format"],
   ])("rejects %j as %s without calling Cloudflare", async (raw, reason) => {
     const [eventId] = await makeEvents(1);
     const cf = fakeCloudflare();
@@ -132,7 +132,7 @@ describe("addDomain", () => {
 
   it("rejects an unknown event", async () => {
     const cf = fakeCloudflare();
-    expect(await addDomain(999999, "rsvp.club.org", cf)).toEqual({
+    expect(await addDomain(999999, "rsvp.ysws.org", cf)).toEqual({
       ok: false,
       reason: "not_found",
     });
@@ -142,34 +142,34 @@ describe("addDomain", () => {
   it("rejects a second live domain for the same event", async () => {
     const [eventId] = await makeEvents(1);
     const cf = fakeCloudflare();
-    await addDomain(eventId, "rsvp.club.org", cf);
-    expect(await addDomain(eventId, "rsvp2.club.org", cf)).toEqual({
+    await addDomain(eventId, "rsvp.ysws.org", cf);
+    expect(await addDomain(eventId, "rsvp2.ysws.org", cf)).toEqual({
       ok: false,
       reason: "event_has_domain",
     });
-    expect(cf.created).toEqual(["rsvp.club.org"]);
+    expect(cf.created).toEqual(["rsvp.ysws.org"]);
   });
 
   it("rejects a host another event is already using", async () => {
     const [a, b] = await makeEvents(2);
     const cf = fakeCloudflare();
-    await addDomain(a, "rsvp.club.org", cf);
-    expect(await addDomain(b, "RSVP.club.org", cf)).toEqual({
+    await addDomain(a, "rsvp.ysws.org", cf);
+    expect(await addDomain(b, "RSVP.ysws.org", cf)).toEqual({
       ok: false,
       reason: "host_taken",
     });
-    expect(cf.created).toEqual(["rsvp.club.org"]);
+    expect(cf.created).toEqual(["rsvp.ysws.org"]);
   });
 
   it("lets a removed domain be added again", async () => {
     const [a, b] = await makeEvents(2);
     const cf = fakeCloudflare();
-    await addDomain(a, "rsvp.club.org", cf);
+    await addDomain(a, "rsvp.ysws.org", cf);
     await getPool().query("UPDATE custom_domains SET status = 'removed'");
-    expect(await addDomain(b, "rsvp.club.org", cf)).toMatchObject({
+    expect(await addDomain(b, "rsvp.ysws.org", cf)).toMatchObject({
       ok: true,
     });
-    expect(await addDomain(a, "rsvp2.club.org", cf)).toMatchObject({
+    expect(await addDomain(a, "rsvp2.ysws.org", cf)).toMatchObject({
       ok: true,
     });
   });
@@ -179,7 +179,7 @@ describe("addDomain", () => {
       const events = await makeEvents(91);
       await fillLive(events, 90);
       const cf = fakeCloudflare();
-      expect(await addDomain(events[0], "rsvp.club.org", cf)).toEqual({
+      expect(await addDomain(events[0], "rsvp.ysws.org", cf)).toEqual({
         ok: false,
         reason: "cap_reached",
       });
@@ -191,7 +191,7 @@ describe("addDomain", () => {
       const events = await makeEvents(90);
       await fillLive(events, 89);
       expect(
-        await addDomain(events[0], "rsvp.club.org", fakeCloudflare()),
+        await addDomain(events[0], "rsvp.ysws.org", fakeCloudflare()),
       ).toMatchObject({ ok: true });
       expect(await liveCount()).toBe(90);
     });
@@ -200,7 +200,7 @@ describe("addDomain", () => {
       const events = await makeEvents(3);
       await fillLive(events, 2);
       expect(
-        await addDomain(events[0], "rsvp.club.org", {
+        await addDomain(events[0], "rsvp.ysws.org", {
           ...fakeCloudflare(),
           maxDomains: 2,
         }),
@@ -217,7 +217,7 @@ describe("addDomain", () => {
           [status, events[90]],
         );
         expect(
-          await addDomain(events[0], "rsvp.club.org", fakeCloudflare()),
+          await addDomain(events[0], "rsvp.ysws.org", fakeCloudflare()),
         ).toMatchObject({ ok: true });
       },
     );
@@ -229,7 +229,7 @@ describe("addDomain", () => {
       const results = await Promise.all(
         events
           .slice(0, 20)
-          .map((eventId, i) => addDomain(eventId, `rsvp${i}.club.org`, cf)),
+          .map((eventId, i) => addDomain(eventId, `rsvp${i}.ysws.org`, cf)),
       );
       expect(results.filter((r) => r.ok)).toHaveLength(1);
       expect(
@@ -247,7 +247,7 @@ describe("addDomain", () => {
         throw new CloudflareError("POST failed with HTTP 500", 500, [], true);
       });
       expect(
-        await addDomain(eventId, "rsvp.club.org", {
+        await addDomain(eventId, "rsvp.ysws.org", {
           cloudflare: { createHostname },
         }),
       ).toEqual({ ok: false, reason: "cloudflare_error" });
@@ -263,11 +263,11 @@ describe("addDomain", () => {
       const failing = vi.fn(async () => {
         throw new CloudflareError("POST failed with HTTP 500", 500, [], true);
       });
-      await addDomain(events[0], "rsvp.club.org", {
+      await addDomain(events[0], "rsvp.ysws.org", {
         cloudflare: { createHostname: failing },
       });
       expect(
-        await addDomain(events[0], "rsvp.club.org", fakeCloudflare()),
+        await addDomain(events[0], "rsvp.ysws.org", fakeCloudflare()),
       ).toMatchObject({ ok: true });
     });
 
@@ -277,7 +277,7 @@ describe("addDomain", () => {
         throw new TypeError("bug");
       });
       await expect(
-        addDomain(eventId, "rsvp.club.org", {
+        addDomain(eventId, "rsvp.ysws.org", {
           cloudflare: { createHostname },
         }),
       ).rejects.toThrow("bug");
@@ -311,8 +311,8 @@ describe("lookupActiveHost", () => {
 
   it("ignores case and surrounding spaces", async () => {
     const [eventId] = await makeEvents(1);
-    await insertDomain(eventId, "rsvp.club.org", "active");
-    expect(await lookupActiveHost(" RSVP.Club.org ")).toMatchObject({
+    await insertDomain(eventId, "rsvp.ysws.org", "active");
+    expect(await lookupActiveHost(" RSVP.Ysws.org ")).toMatchObject({
       eventId,
     });
   });
@@ -327,8 +327,8 @@ describe("lookupActiveHost", () => {
     "returns null for a %s domain",
     async (status) => {
       const [eventId] = await makeEvents(1);
-      await insertDomain(eventId, "rsvp.club.org", status);
-      expect(await lookupActiveHost("rsvp.club.org")).toBeNull();
+      await insertDomain(eventId, "rsvp.ysws.org", status);
+      expect(await lookupActiveHost("rsvp.ysws.org")).toBeNull();
     },
   );
 
@@ -336,18 +336,18 @@ describe("lookupActiveHost", () => {
     const [eventId] = await makeEvents(1);
     await insertDomain(
       eventId,
-      "rsvp.club.org",
+      "rsvp.ysws.org",
       "active",
       "now() - interval '1 minute'",
     );
-    expect(await lookupActiveHost("rsvp.club.org")).toBeNull();
+    expect(await lookupActiveHost("rsvp.ysws.org")).toBeNull();
   });
 
   it("finds the new row after a removed domain is added again", async () => {
     const [first, second] = await makeEvents(2);
-    await insertDomain(first, "rsvp.club.org", "removed");
-    await insertDomain(second, "rsvp.club.org", "active");
-    expect(await lookupActiveHost("rsvp.club.org")).toMatchObject({
+    await insertDomain(first, "rsvp.ysws.org", "removed");
+    await insertDomain(second, "rsvp.ysws.org", "active");
+    expect(await lookupActiveHost("rsvp.ysws.org")).toMatchObject({
       eventId: second,
     });
   });
@@ -378,10 +378,10 @@ describe("getEventDomain", () => {
     async (status) => {
       const [eventId, other] = await makeEvents(2);
       await insertDomain(other, "rsvp.other.org", "active");
-      await insertDomain(eventId, "rsvp.club.org", status);
+      await insertDomain(eventId, "rsvp.ysws.org", status);
       expect(await getEventDomain(eventId)).toEqual({
         id: expect.any(Number),
-        host: "rsvp.club.org",
+        host: "rsvp.ysws.org",
         status,
         failureReason: null,
         createdAt: expect.any(Date),
@@ -392,7 +392,7 @@ describe("getEventDomain", () => {
 
   it("returns a failed attempt with its reason", async () => {
     const [eventId] = await makeEvents(1);
-    await insertDomain(eventId, "rsvp.club.org", "failed", "not validated");
+    await insertDomain(eventId, "rsvp.ysws.org", "failed", "not validated");
     expect(await getEventDomain(eventId)).toMatchObject({
       status: "failed",
       failureReason: "not validated",
@@ -401,18 +401,18 @@ describe("getEventDomain", () => {
 
   it("returns null once the latest domain was removed", async () => {
     const [eventId] = await makeEvents(1);
-    await insertDomain(eventId, "old.club.org", "failed", "not validated");
-    await insertDomain(eventId, "rsvp.club.org", "removed");
+    await insertDomain(eventId, "old.ysws.org", "failed", "not validated");
+    await insertDomain(eventId, "rsvp.ysws.org", "removed");
     expect(await getEventDomain(eventId)).toBeNull();
   });
 
   it("returns the newest attempt, not an older failed or removed one", async () => {
     const [eventId] = await makeEvents(1);
-    await insertDomain(eventId, "old.club.org", "removed");
-    await insertDomain(eventId, "older.club.org", "failed", "not validated");
-    await insertDomain(eventId, "rsvp.club.org", "pending");
+    await insertDomain(eventId, "old.ysws.org", "removed");
+    await insertDomain(eventId, "older.ysws.org", "failed", "not validated");
+    await insertDomain(eventId, "rsvp.ysws.org", "pending");
     expect(await getEventDomain(eventId)).toMatchObject({
-      host: "rsvp.club.org",
+      host: "rsvp.ysws.org",
       status: "pending",
     });
   });
@@ -423,7 +423,7 @@ describe("removeDomain", () => {
     eventId: number,
     status: string,
     cfId: string | null = randomUUID(),
-    host = "rsvp.club.org",
+    host = "rsvp.ysws.org",
   ) {
     await getPool().query(
       `INSERT INTO custom_domains
@@ -459,7 +459,7 @@ describe("removeDomain", () => {
       const cloudflare = deleting();
       expect(await removeDomain(eventId, { cloudflare })).toEqual({
         ok: true,
-        host: "rsvp.club.org",
+        host: "rsvp.ysws.org",
       });
       expect(cloudflare.deleteHostname).toHaveBeenCalledWith(cfId);
       expect(await statuses(eventId)).toEqual(["removed"]);
@@ -492,7 +492,7 @@ describe("removeDomain", () => {
     await insertDomain(eventId, "failed");
     expect(await removeDomain(eventId, { cloudflare: deleting() })).toEqual({
       ok: true,
-      host: "rsvp.club.org",
+      host: "rsvp.ysws.org",
     });
     expect(await getEventDomain(eventId)).toBeNull();
   });
@@ -511,7 +511,7 @@ describe("removeDomain", () => {
   it("reports no domain when there is nothing to remove", async () => {
     const [eventId, other] = await makeEvents(2);
     await insertDomain(other, "active");
-    await insertDomain(eventId, "removed", randomUUID(), "old.club.org");
+    await insertDomain(eventId, "removed", randomUUID(), "old.ysws.org");
     const cloudflare = deleting();
     expect(await removeDomain(eventId, { cloudflare })).toEqual({
       ok: false,
@@ -526,7 +526,7 @@ describe("removeDomain", () => {
     await insertDomain(eventId, "active");
     await removeDomain(eventId, { cloudflare: deleting() });
     expect(
-      await addDomain(eventId, "rsvp.club.org", fakeCloudflare()),
+      await addDomain(eventId, "rsvp.ysws.org", fakeCloudflare()),
     ).toMatchObject({ ok: true });
     expect(await statuses(eventId)).toEqual(["removed", "pending"]);
   });

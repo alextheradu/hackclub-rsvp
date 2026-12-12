@@ -50,7 +50,7 @@ export function verifyHandoff(
 
 export type CustomReturnTo = { host: string; path: string };
 
-// "https://rsvp.theirclub.org/x" -> { host: "rsvp.theirclub.org", path: "/x" }.
+// "https://rsvp.theirysws.org/x" -> { host: "rsvp.theirysws.org", path: "/x" }.
 // Null for app hosts, non-https URLs, ports and credentials. The caller still
 // has to check that the host is an active custom domain.
 export function parseCustomReturnTo(raw: string | null): CustomReturnTo | null {

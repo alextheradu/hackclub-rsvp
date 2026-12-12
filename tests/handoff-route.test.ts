@@ -9,11 +9,11 @@ vi.mock("@/lib/ratelimit", async (original) => ({
 }));
 
 const SECRET = "test-session-secret";
-const HOST = "rsvp.theirclub.org";
+const HOST = "rsvp.theirysws.org";
 
 vi.mock("@/lib/host-cache", () => ({
   cachedActiveHost: async (host: string) =>
-    host === "rsvp.theirclub.org" ? { slug: "my-ysws" } : null,
+    host === "rsvp.theirysws.org" ? { slug: "my-ysws" } : null,
 }));
 let saved: string | undefined;
 
@@ -52,7 +52,7 @@ describe("GET /auth/handoff on a custom domain", () => {
   });
 
   it("does not sign in with a token made for another host", async () => {
-    const token = signHandoff(42, "rsvp.otherclub.org", SECRET);
+    const token = signHandoff(42, "rsvp.otherysws.org", SECRET);
     const response = await call(`token=${encodeURIComponent(token)}&next=/`);
     expect(response.headers.get("location")).toBe(`https://${HOST}/`);
     expect(sessionUid(response)).toBeNull();
@@ -64,7 +64,7 @@ describe("GET /auth/handoff on a custom domain", () => {
   });
 
   it("404s on a host that is not an active custom domain", async () => {
-    const response = await call("next=/", "rsvp.unknown-club.org");
+    const response = await call("next=/", "rsvp.unknown-ysws.org");
     expect(response.status).toBe(404);
   });
 

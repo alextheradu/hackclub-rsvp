@@ -49,7 +49,7 @@ function insertDomain(
 describe("custom_domains schema", () => {
   it("stores a domain with the columns from AGENTS.md", async () => {
     const [eventId] = await makeEvents(1);
-    await insertDomain(eventId, "rsvp.club.org");
+    await insertDomain(eventId, "rsvp.ysws.org");
     const { rows } = await getPool().query("SELECT * FROM custom_domains");
     expect(Object.keys(rows[0]).sort()).toEqual(
       [
@@ -72,7 +72,7 @@ describe("custom_domains schema", () => {
   it("rejects an unknown status", async () => {
     const [eventId] = await makeEvents(1);
     await expect(
-      insertDomain(eventId, "rsvp.club.org", "verifying"),
+      insertDomain(eventId, "rsvp.ysws.org", "verifying"),
     ).rejects.toThrow(/check/i);
   });
 
@@ -80,15 +80,15 @@ describe("custom_domains schema", () => {
     "allows only one live domain per host (%s)",
     async (status) => {
       const [a, b] = await makeEvents(2);
-      await insertDomain(a, "rsvp.club.org", status);
-      await expect(insertDomain(b, "rsvp.club.org")).rejects.toThrow(/unique/i);
+      await insertDomain(a, "rsvp.ysws.org", status);
+      await expect(insertDomain(b, "rsvp.ysws.org")).rejects.toThrow(/unique/i);
     },
   );
 
   it("allows only one live domain per event", async () => {
     const [eventId] = await makeEvents(1);
-    await insertDomain(eventId, "rsvp.club.org", "active");
-    await expect(insertDomain(eventId, "rsvp2.club.org")).rejects.toThrow(
+    await insertDomain(eventId, "rsvp.ysws.org", "active");
+    await expect(insertDomain(eventId, "rsvp2.ysws.org")).rejects.toThrow(
       /unique/i,
     );
   });
@@ -97,14 +97,14 @@ describe("custom_domains schema", () => {
     "lets a %s domain be added again, to the same or another event",
     async (status) => {
       const [a, b] = await makeEvents(2);
-      await insertDomain(a, "rsvp.club.org", status);
-      await insertDomain(a, "rsvp.club.org");
+      await insertDomain(a, "rsvp.ysws.org", status);
+      await insertDomain(a, "rsvp.ysws.org");
       await getPool().query(
         "UPDATE custom_domains SET status = 'removed' WHERE status = 'pending'",
       );
-      await insertDomain(b, "rsvp.club.org");
+      await insertDomain(b, "rsvp.ysws.org");
       const { rows } = await getPool().query(
-        "SELECT count(*)::int AS n FROM custom_domains WHERE host = 'rsvp.club.org'",
+        "SELECT count(*)::int AS n FROM custom_domains WHERE host = 'rsvp.ysws.org'",
       );
       expect(rows[0].n).toBe(3);
     },
@@ -114,13 +114,13 @@ describe("custom_domains schema", () => {
     const [a, b] = await makeEvents(2);
     await getPool().query(
       `INSERT INTO custom_domains (event_id, host, cf_hostname_id, expires_at)
-       VALUES ($1, 'rsvp.club.org', 'cf-1', now() + interval '90 days')`,
+       VALUES ($1, 'rsvp.ysws.org', 'cf-1', now() + interval '90 days')`,
       [a],
     );
     await expect(
       getPool().query(
         `INSERT INTO custom_domains (event_id, host, cf_hostname_id, status, expires_at)
-         VALUES ($1, 'old.club.org', 'cf-1', 'removed', now() + interval '90 days')`,
+         VALUES ($1, 'old.ysws.org', 'cf-1', 'removed', now() + interval '90 days')`,
         [b],
       ),
     ).rejects.toThrow(/unique/i);
@@ -128,7 +128,7 @@ describe("custom_domains schema", () => {
 
   it("removes an event's domains when the event is deleted", async () => {
     const [eventId] = await makeEvents(1);
-    await insertDomain(eventId, "rsvp.club.org");
+    await insertDomain(eventId, "rsvp.ysws.org");
     await getPool().query("DELETE FROM events WHERE id = $1", [eventId]);
     const { rowCount } = await getPool().query("SELECT 1 FROM custom_domains");
     expect(rowCount).toBe(0);

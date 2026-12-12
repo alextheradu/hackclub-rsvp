@@ -9,20 +9,20 @@ function check(raw: string) {
 
 describe("validateCustomHost", () => {
   it.each([
-    ["rsvp.theirclub.org", "rsvp.theirclub.org"],
-    ["rsvp.theirclub.co.uk", "rsvp.theirclub.co.uk"],
-    ["events.rsvp.theirclub.org", "events.rsvp.theirclub.org"],
-    ["www.theirclub.org", "www.theirclub.org"],
-    ["RSVP.TheirClub.ORG", "rsvp.theirclub.org"],
-    ["  rsvp.theirclub.org  ", "rsvp.theirclub.org"],
-    ["rsvp.theirclub.org.", "rsvp.theirclub.org"],
+    ["rsvp.theirysws.org", "rsvp.theirysws.org"],
+    ["rsvp.theirysws.co.uk", "rsvp.theirysws.co.uk"],
+    ["events.rsvp.theirysws.org", "events.rsvp.theirysws.org"],
+    ["www.theirysws.org", "www.theirysws.org"],
+    ["RSVP.Theirysws.ORG", "rsvp.theirysws.org"],
+    ["  rsvp.theirysws.org  ", "rsvp.theirysws.org"],
+    ["rsvp.theirysws.org.", "rsvp.theirysws.org"],
     ["rsvp.bücher.de", "rsvp.xn--bcher-kva.de"],
-    ["my-club.theirclub.org", "my-club.theirclub.org"],
+    ["my-club.theirysws.org", "my-club.theirysws.org"],
   ])("accepts %j as %j", (raw, host) => {
     expect(check(raw)).toEqual({ ok: true, host });
   });
 
-  it.each(["theirclub.org", "theirclub.co.uk", "THEIRCLUB.ORG."])(
+  it.each(["theirysws.org", "theirysws.co.uk", "THEIRYSWS.ORG."])(
     "rejects the apex domain %j",
     (raw) => {
       expect(check(raw)).toEqual({ ok: false, reason: "apex" });
@@ -50,23 +50,23 @@ describe("validateCustomHost", () => {
   it.each([
     "",
     "   ",
-    "https://rsvp.theirclub.org",
-    "rsvp.theirclub.org/path",
-    "rsvp.theirclub.org:8443",
-    "user@rsvp.theirclub.org",
-    "rsvp theirclub.org",
-    "rsvp..theirclub.org",
-    "-rsvp.theirclub.org",
-    "rsvp-.theirclub.org",
-    "rsvp_x.theirclub.org",
-    "*.theirclub.org",
+    "https://rsvp.theirysws.org",
+    "rsvp.theirysws.org/path",
+    "rsvp.theirysws.org:8443",
+    "user@rsvp.theirysws.org",
+    "rsvp theirysws.org",
+    "rsvp..theirysws.org",
+    "-rsvp.theirysws.org",
+    "rsvp-.theirysws.org",
+    "rsvp_x.theirysws.org",
+    "*.theirysws.org",
     "localhost",
     "rsvp.localhost",
-    "rsvp.theirclub.local",
-    "rsvp.theirclub.example",
-    "rsvp.theirclub.notarealtld",
-    `${"a".repeat(64)}.theirclub.org`,
-    `${"a.".repeat(130)}theirclub.org`,
+    "rsvp.theirysws.local",
+    "rsvp.theirysws.example",
+    "rsvp.theirysws.notarealtld",
+    `${"a".repeat(64)}.theirysws.org`,
+    `${"a.".repeat(130)}theirysws.org`,
   ])("rejects the malformed host %j", (raw) => {
     expect(check(raw)).toEqual({ ok: false, reason: "format" });
   });

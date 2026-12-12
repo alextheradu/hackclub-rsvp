@@ -113,7 +113,7 @@ describe("slackSender DMs", () => {
     const { ada, eventId } = await setup();
     await getPool().query(
       `INSERT INTO custom_domains (event_id, host, status, expires_at)
-       VALUES ($1, 'rsvp.theirclub.org', 'active', now() + interval '30 days')`,
+       VALUES ($1, 'rsvp.theirysws.org', 'active', now() + interval '30 days')`,
       [eventId],
     );
     const rsvpId = await rsvp(eventId, ada);
@@ -121,7 +121,7 @@ describe("slackSender DMs", () => {
     await slackSender(slack.deps)(job("rsvp_confirmed", rsvpId));
 
     expect(slack.dms[0].text).toContain("/hack-night");
-    expect(slack.dms[0].text).not.toContain("theirclub.org");
+    expect(slack.dms[0].text).not.toContain("theirysws.org");
   });
 
   it("escapes &, < and > in the title so it can't ping or link in Slack", async () => {

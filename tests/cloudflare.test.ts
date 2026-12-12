@@ -53,22 +53,22 @@ afterEach(() => {
 
 describe("createHostname", () => {
   it("POSTs the hostname with HTTP DV validation and returns the id", async () => {
-    const { cf, fetchFn } = setup(ok({ id: ID, hostname: "rsvp.club.org" }));
-    expect(await cf.createHostname("rsvp.club.org")).toEqual({ id: ID });
+    const { cf, fetchFn } = setup(ok({ id: ID, hostname: "rsvp.ysws.org" }));
+    expect(await cf.createHostname("rsvp.ysws.org")).toEqual({ id: ID });
     const { url, init } = call(fetchFn);
     expect(url).toBe(BASE);
     expect(init.method).toBe("POST");
     expect(header(init, "Authorization")).toBe(`Bearer ${TOKEN}`);
     expect(header(init, "Content-Type")).toMatch(/^application\/json/);
     expect(JSON.parse(String(init.body))).toEqual({
-      hostname: "rsvp.club.org",
+      hostname: "rsvp.ysws.org",
       ssl: { method: "http", type: "dv" },
     });
   });
 
   it("throws Cloudflare's code and message when creation fails", async () => {
     const { cf } = setup(failed(409, 1406, "Duplicate custom hostname found."));
-    const error = await cf.createHostname("rsvp.club.org").catch((e) => e);
+    const error = await cf.createHostname("rsvp.ysws.org").catch((e) => e);
     expect(error).toBeInstanceOf(CloudflareError);
     expect(error).toMatchObject({ status: 409, codes: [1406] });
     expect(error.message).toContain("1406");
@@ -78,7 +78,7 @@ describe("createHostname", () => {
 
   it("treats a 200 with success: false as a failure", async () => {
     const { cf } = setup(failed(200, 1407, "Invalid custom hostname."));
-    await expect(cf.createHostname("rsvp.club.org")).rejects.toMatchObject({
+    await expect(cf.createHostname("rsvp.ysws.org")).rejects.toMatchObject({
       codes: [1407],
     });
   });
@@ -89,7 +89,7 @@ describe("getHostname", () => {
     const { cf, fetchFn } = setup(
       ok({
         id: ID,
-        hostname: "rsvp.club.org",
+        hostname: "rsvp.ysws.org",
         status: "active",
         ssl: { status: "pending_validation" },
       }),
@@ -207,7 +207,7 @@ describe("listHostnames", () => {
         [
           {
             id: ID,
-            hostname: "rsvp.club.org",
+            hostname: "rsvp.ysws.org",
             created_at: "2026-11-01T10:00:00Z",
           },
         ],
@@ -227,7 +227,7 @@ describe("listHostnames", () => {
     expect(await cf.listHostnames()).toEqual([
       {
         id: ID,
-        host: "rsvp.club.org",
+        host: "rsvp.ysws.org",
         createdAt: new Date("2026-11-01T10:00:00Z"),
       },
       {
@@ -293,7 +293,7 @@ describe("errors", () => {
       new Response("<html>oops</html>", { status: 500 }),
     );
     const errors = [
-      await cf.createHostname("rsvp.club.org").catch((e) => e),
+      await cf.createHostname("rsvp.ysws.org").catch((e) => e),
       await cf.getHostname(ID).catch((e) => e),
       await cf.deleteHostname(ID).catch((e) => e),
     ];

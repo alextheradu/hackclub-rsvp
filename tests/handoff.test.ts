@@ -9,7 +9,7 @@ import {
 import { signSession } from "@/lib/session";
 
 const SECRET = "test-secret";
-const HOST = "rsvp.theirclub.org";
+const HOST = "rsvp.theirysws.org";
 const NOW = 1_800_000_000_000;
 
 describe("signHandoff / verifyHandoff", () => {
@@ -20,7 +20,7 @@ describe("signHandoff / verifyHandoff", () => {
 
   it("only works on the host it was made for", () => {
     const token = signHandoff(42, HOST, SECRET, NOW);
-    expect(verifyHandoff(token, "rsvp.otherclub.org", SECRET, NOW)).toBeNull();
+    expect(verifyHandoff(token, "rsvp.otherysws.org", SECRET, NOW)).toBeNull();
   });
 
   it("expires after 60 seconds", () => {
@@ -64,8 +64,8 @@ describe("signHandoff / verifyHandoff", () => {
 
 describe("parseCustomReturnTo", () => {
   it("splits an https custom-domain URL into host and path", () => {
-    expect(parseCustomReturnTo("https://RSVP.TheirClub.org/?x=1")).toEqual({
-      host: "rsvp.theirclub.org",
+    expect(parseCustomReturnTo("https://RSVP.Theirysws.org/?x=1")).toEqual({
+      host: "rsvp.theirysws.org",
       path: "/?x=1",
     });
   });
@@ -74,13 +74,13 @@ describe("parseCustomReturnTo", () => {
     for (const bad of [
       null,
       "/dashboard",
-      "http://rsvp.theirclub.org/",
+      "http://rsvp.theirysws.org/",
       "javascript:alert(1)",
       "https://hackclub.rsvp/dashboard",
       "https://my-ysws.hackclub.rsvp/",
       "https://localhost/",
-      "https://user:pw@rsvp.theirclub.org/",
-      "https://rsvp.theirclub.org:8443/",
+      "https://user:pw@rsvp.theirysws.org/",
+      "https://rsvp.theirysws.org:8443/",
       "https://",
     ]) {
       expect(parseCustomReturnTo(bad)).toBeNull();
@@ -88,8 +88,8 @@ describe("parseCustomReturnTo", () => {
   });
 
   it("falls back to / for a path that would leave the host", () => {
-    expect(parseCustomReturnTo("https://rsvp.theirclub.org//evil.com")).toEqual(
-      { host: "rsvp.theirclub.org", path: "/" },
+    expect(parseCustomReturnTo("https://rsvp.theirysws.org//evil.com")).toEqual(
+      { host: "rsvp.theirysws.org", path: "/" },
     );
   });
 });
@@ -120,15 +120,15 @@ describe("signInUrl", () => {
 
   it("sends custom-domain visitors to hackclub.rsvp and back", () => {
     const url = new URL(
-      signInUrl("RSVP.TheirClub.org", "my-ysws", "hackclub.rsvp"),
+      signInUrl("RSVP.Theirysws.org", "my-ysws", "hackclub.rsvp"),
     );
     expect(url.origin).toBe("https://hackclub.rsvp");
     expect(url.pathname).toBe("/login");
     expect(url.searchParams.get("returnTo")).toBe(
-      "https://rsvp.theirclub.org/",
+      "https://rsvp.theirysws.org/",
     );
     expect(parseCustomReturnTo(url.searchParams.get("returnTo"))).toEqual({
-      host: "rsvp.theirclub.org",
+      host: "rsvp.theirysws.org",
       path: "/",
     });
   });

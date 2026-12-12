@@ -75,7 +75,7 @@ describe("emailSender", () => {
   ) {
     await getPool().query(
       `INSERT INTO custom_domains (event_id, host, status, expires_at)
-       VALUES ($1, 'rsvp.theirclub.org', $2, ${expires})`,
+       VALUES ($1, 'rsvp.theirysws.org', $2, ${expires})`,
       [eventId, status],
     );
   }
@@ -92,7 +92,7 @@ describe("emailSender", () => {
     const { ada, eventId } = await setup();
     await attachDomain(eventId, "active");
     const text = await confirmationText(eventId, ada);
-    expect(text).toContain("https://rsvp.theirclub.org");
+    expect(text).toContain("https://rsvp.theirysws.org");
     expect(text).not.toContain("/hack-night");
   });
 
@@ -103,7 +103,7 @@ describe("emailSender", () => {
       await attachDomain(eventId, status);
       const text = await confirmationText(eventId, ada);
       expect(text).toContain("/hack-night");
-      expect(text).not.toContain("theirclub.org");
+      expect(text).not.toContain("theirysws.org");
     },
   );
 
@@ -112,7 +112,7 @@ describe("emailSender", () => {
     await attachDomain(eventId, "active", "now() - interval '1 minute'");
     const text = await confirmationText(eventId, ada);
     expect(text).toContain("/hack-night");
-    expect(text).not.toContain("theirclub.org");
+    expect(text).not.toContain("theirysws.org");
   });
 
   it("sends the waitlist email while the person is still waitlisted", async () => {
@@ -209,7 +209,7 @@ describe("emailSender", () => {
     );
     const { rows } = await pool.query(
       `INSERT INTO custom_domains (event_id, host, status, expires_at)
-       VALUES ($1, 'rsvp.club.org', $2, '2027-01-15T12:00:00Z') RETURNING id`,
+       VALUES ($1, 'rsvp.ysws.org', $2, '2027-01-15T12:00:00Z') RETURNING id`,
       [eventId, status],
     );
     await pool.query(
@@ -229,7 +229,7 @@ describe("emailSender", () => {
     expect(transport.sent).toHaveLength(1);
     expect(transport.sent[0]).toMatchObject({
       to: "ada@example.com",
-      subject: "rsvp.club.org expires on January 15, 2027",
+      subject: "rsvp.ysws.org expires on January 15, 2027",
     });
     expect(transport.sent[0].text).toContain("Hack Night");
     expect(transport.sent[0].text).toContain("/hack-night");
