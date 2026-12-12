@@ -1,0 +1,79 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { listUsers } from "@/lib/admin";
+import { timeAgo } from "@/lib/format";
+import buttons from "@/components/buttons.module.css";
+import styles from "../admin.module.css";
+import { requireAdmin } from "../data";
+
+export const metadata: Metadata = { title: "Users" };
+
+type Props = PageProps<"/admin/users">;
+
+async function UserRows({ searchParams }: Pick<Props, "searchParams">) {
+  await requireAdmin();
+  const { q } = await searchParams;
+  const search = typeof q === "string" ? q : "";
+  const users = await listUsers(search);
+  const now = new Date();
+
+  return (
+    <>
+      <form className={styles.search} role="search">
+        <input
+          type="search"
+          name="q"
+          defaultValue={search}
+          placeholder="Search name, email or Slack ID"
+          aria-label="Search users"
+        />
+        <button type="submit" className={`${buttons.btn} ${buttons.ghost}`}>
+          Search
+        </button>
+      </form>
+
+      {users.length === 0 ? (
+        <p className={styles.empty}>No users match.</p>
+      ) : (
+        <ul className={styles.list}>
+          {users.map((user) => (
+            <li key={user.id} className={styles.row}>
+              <div className={styles.main}>
+                <span className={styles.name}>{user.name ?? user.email}</span>
+                <span className={styles.meta}>
+                  {user.email}
+                  {user.slackId && (
+                    <>
+                      {" "}
+                      · <span className={styles.mono}>{user.slackId}</span>
+                    </>
+                  )}
+                </span>
+                <span className={styles.meta}>
+                  {user.orgs.length > 0
+                    ? `Organizer of ${user.orgs.join(", ")}`
+                    : "Not an organizer"}{" "}
+                  · <span className={styles.mono}>{user.rsvps}</span> RSVPs
+                </span>
+              </div>
+              <span className={`${styles.meta} ${styles.mono}`}>
+                {user.lastLoginAt
+                  ? `seen ${timeAgo(user.lastLoginAt, now)}`
+                  : `joined ${timeAgo(user.createdAt, now)}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className={styles.note}>Shows the newest 200.</p>
+    </>
+  );
+}
+
+export default function AdminUsersPage({ searchParams }: Props) {
+  return (
+    <Suspense fallback={<p className={styles.empty}>Loading…</p>}>
+      <UserRows searchParams={searchParams} />
+    </Suspense>
+  );
+}

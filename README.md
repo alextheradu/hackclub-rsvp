@@ -58,6 +58,7 @@ and open [localhost:3000](http://localhost:3000)!
 | `DATABASE_URL`                                                  | yes                | postgres connection string                                                                                               |
 | `SESSION_SECRET`                                                | yes                | signs login cookies, make it long and random (`openssl rand -hex 32`)                                                    |
 | `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET`                            | yes                | your Hack Club Auth app                                                                                                  |
+| `ADMIN_EMAILS`                                                  | no                 | comma-separated emails that can open the admin panel at `/admin`                                                         |
 | `HCA_REDIRECT_URI`                                              | yes                | `http://localhost:3000/oauth/callback` locally                                                                           |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | for emails         | smtp relay from your mail provider. if these are blank, emails just wait in the queue until you fill them in             |
 | `CF_TOKEN`, `CF_ZONE_ID`                                        | for custom domains | cloudflare for saas (see [custom domains](#custom-domains)). if blank, the domain jobs just stay off                     |
