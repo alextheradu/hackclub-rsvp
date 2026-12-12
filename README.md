@@ -4,22 +4,22 @@ the one Hack Club rsvp platform to rule them all!
 
 ## what is this for?
 
-this platform is intended as a replacement for some other rsvp platforms that Hack Club ysws organizers would use to gauge interest for their programs. it supports (as of now) both online ysws events and in-person meetups (like stardance expeditions). i'm working on being able to add custom domains through cloudflare and some other cool stuff.
+this platform is intended as a replacement for some other rsvp platforms that Hack Club ysws organizers would use to gauge interest for their programs. it supports (as of now) both online ysws events and in-person meetups (like stardance expeditions).
 
 ### what works right now
 
 - log in with Hack Club Auth
-- create events, each with its own page at `slug.hackclub.rsvp`
+- create events, each with its own page at `slug.hackclub.rsvp` (ysws programs can skip the start date while they're still drafts)
 - rsvps with capacity limits and a waitlist that auto-promotes people when spots open up
 - confirmation + reminder emails (with a calendar `.ics` file)
 - an organizer roster with filtering and csv export
 - cancelling events (everyone who rsvp'd gets an email)
 - a public api with per-event api keys, documented at `/docs`
+- slack: confirmation dms, link previews with an rsvp button, and auto-inviting attendees to an event's channel
+- custom domains: organizers can point their own subdomain (like `rsvp.theirclub.org`) at an event
 
 ### coming soon
 
-- slack notifications
-- custom domains (like `customrsvp.hackclub.rsvp`)
 - webhooks and an embeddable widget for ysws sites
 
 ## local development
@@ -52,16 +52,20 @@ and open [localhost:3000](http://localhost:3000)!
 
 ## env vars
 
-| var                                                                     | needed?    | what it's for                                                                                                |
-| ----------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
-| `ROOT_DOMAIN`                                                           | yes        | the main domain, `hackclub.rsvp` in prod (or `localhost` locally)                                            |
-| `DATABASE_URL`                                                          | yes        | postgres connection string                                                                                   |
-| `SESSION_SECRET`                                                        | yes        | signs login cookies, make it long and random (`openssl rand -hex 32`)                                        |
-| `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET`                                    | yes        | your Hack Club Auth app                                                                                      |
-| `HCA_REDIRECT_URI`                                                      | yes        | `http://localhost:3000/oauth/callback` locally                                                               |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`         | for emails | smtp relay from your mail provider. if these are blank, emails just wait in the queue until you fill them in |
-| `CF_TOKEN`, `CF_ZONE_ID`, `CF_MAX_DOMAINS`, `CF_DOMAIN_TTL_DAYS`        | not yet    | cloudflare stuff for custom domains (coming soon)                                                            |
-| `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_ORGANIZER_CHANNEL_ID` | not yet    | slack notifications (coming soon)                                                                            |
+| var                                                             | needed?            | what it's for                                                                                                            |
+| --------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `ROOT_DOMAIN`                                                   | yes                | the main domain, `hackclub.rsvp` in prod (or `localhost` locally)                                                        |
+| `DATABASE_URL`                                                  | yes                | postgres connection string                                                                                               |
+| `SESSION_SECRET`                                                | yes                | signs login cookies, make it long and random (`openssl rand -hex 32`)                                                    |
+| `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET`                            | yes                | your Hack Club Auth app                                                                                                  |
+| `HCA_REDIRECT_URI`                                              | yes                | `http://localhost:3000/oauth/callback` locally                                                                           |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | for emails         | smtp relay from your mail provider. if these are blank, emails just wait in the queue until you fill them in             |
+| `CF_TOKEN`, `CF_ZONE_ID`                                        | for custom domains | cloudflare for saas (see [custom domains](#custom-domains)). if blank, the domain jobs just stay off                     |
+| `CF_MAX_DOMAINS`, `CF_DOMAIN_TTL_DAYS`                          | no                 | cap on live custom domains and how many days each one lasts (both default to 90)                                         |
+| `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`                       | for slack          | your slack app (see [slack app setup](#slack-app-setup)). if blank, slack messages wait in the queue                     |
+| `SLACK_ORGANIZER_CHANNEL_ID`                                    | no                 | channel new organizers get invited to on their first login                                                               |
+| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`                            | for docker         | a docker **build arg**, not a runtime var. make it once (`openssl rand -base64 32`) and keep it the same for every build |
+| `OUTBOX_RETRY_FAILED`                                           | no                 | one-off: set to `slack` or `email,slack` to retry dead outbox jobs on the next start, then remove it                     |
 
 > [!WARNING]
 > never commit your `.env`! it's already gitignored, so just don't force-add it :)
@@ -90,17 +94,38 @@ npm run test
 
 ## project layout
 
-| folder         | what's in it                                                |
-| -------------- | ----------------------------------------------------------- |
-| `src/app`      | pages and routes (dashboard, event pages, login)            |
-| `src/lib`      | the actual logic (rsvps, waitlist, emails, auth, csv, etc.) |
-| `src/proxy.ts` | routes `slug.hackclub.rsvp` to the right event page         |
-| `migrations/`  | sql migrations, run in order by `npm run migrate`           |
-| `scripts/`     | the migration runner                                        |
-| `tests/`       | all of the tests                                            |
-| `docs/`        | plans and docs (like the api)                               |
+| folder         | what's in it                                                           |
+| -------------- | ---------------------------------------------------------------------- |
+| `src/app`      | pages and routes (dashboard, event pages, login)                       |
+| `src/lib`      | the actual logic (rsvps, waitlist, emails, auth, csv, etc.)            |
+| `src/proxy.ts` | routes `slug.hackclub.rsvp` and custom domains to the right event page |
+| `src/jobs/`    | background jobs for custom domains (check, expire, clean up)           |
+| `migrations/`  | sql migrations, run in order by `npm run migrate`                      |
+| `scripts/`     | the migration runner                                                   |
+| `tests/`       | all of the tests                                                       |
+| `docs/`        | plans and docs (like the api)                                          |
 
 (yes yes i know this is a sign of an ai readme but i believe its useful for ppl who wanna make changes to this app)
+
+## slack app setup
+
+make an app at [api.slack.com/apps](https://api.slack.com/apps) and install it in the workspace:
+
+1. **bot token scopes:** `chat:write`, `im:write`, `users:read`, `links:read`, `links:write`, `channels:read`, `groups:read`, `channels:manage`, `groups:write`
+2. **event subscriptions:** turn it on, set the request url to `https://hackclub.rsvp/api/slack/events`, and subscribe to the `link_shared` bot event
+3. **app unfurl domains** (also under event subscriptions): add `hackclub.rsvp`. that covers every `slug.hackclub.rsvp` too
+4. **interactivity:** turn it on and set the request url to `https://hackclub.rsvp/api/slack/interactivity` (this is what the rsvp buttons in link previews hit)
+5. install it, then copy the **bot user oauth token** into `SLACK_BOT_TOKEN` and the **signing secret** (under basic information) into `SLACK_SIGNING_SECRET`
+
+for an event's channel invites to work, the bot has to be in that channel (`/invite @your-bot`).
+
+## custom domains
+
+organizers can attach their own subdomain to an event from its settings. they add a CNAME from it to `domains.hackclub.rsvp`, and cloudflare issues the certificate. this needs [cloudflare for saas](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/) turned on for the zone and an api token that can edit custom hostnames (`CF_TOKEN`, `CF_ZONE_ID`).
+
+- at most 90 domains are live at once (cloudflare starts charging after 100), one per event
+- every domain expires after 90 days; the organizer gets an email 10 days before, and the event keeps working at `slug.hackclub.rsvp` afterwards
+- login only happens on `hackclub.rsvp`. someone rsvp'ing on a custom domain signs in there and gets handed back with a short-lived token
 
 ## api
 
@@ -109,6 +134,8 @@ there's a small api at `/api/v1` for ysws sites that want their own signup page:
 ## deployment
 
 this runs on [dokploy](https://dokploy.com) using the `Dockerfile` in this repo. when the container starts, it automatically runs any new migrations and then starts the server, so you don't have to manually run the migrations. set all the env vars from `.env.example` in dokploy, and make sure `HCA_REDIRECT_URI` points to `https://hackclub.rsvp/oauth/callback` (or your local link).
+
+`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` goes in as a build arg, and the build fails without it. keep it the same between deploys, or forms on pages people already have open break when the next replica answers.
 
 ## contributing
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   handoffUrl,
   parseCustomReturnTo,
+  signInUrl,
   signHandoff,
   verifyHandoff,
 } from "@/lib/handoff";
@@ -104,5 +105,31 @@ describe("handoffUrl", () => {
     expect(
       verifyHandoff(url.searchParams.get("token")!, HOST, SECRET, NOW),
     ).toBe(42);
+  });
+});
+
+describe("signInUrl", () => {
+  it("uses the local login page on the app's own hosts", () => {
+    expect(signInUrl("hackclub.rsvp", "my-ysws", "hackclub.rsvp")).toBe(
+      "/login?returnTo=/e/my-ysws",
+    );
+    expect(signInUrl("localhost:3000", "my-ysws", "hackclub.rsvp")).toBe(
+      "/login?returnTo=/e/my-ysws",
+    );
+  });
+
+  it("sends custom-domain visitors to hackclub.rsvp and back", () => {
+    const url = new URL(
+      signInUrl("RSVP.TheirClub.org", "my-ysws", "hackclub.rsvp"),
+    );
+    expect(url.origin).toBe("https://hackclub.rsvp");
+    expect(url.pathname).toBe("/login");
+    expect(url.searchParams.get("returnTo")).toBe(
+      "https://rsvp.theirclub.org/",
+    );
+    expect(parseCustomReturnTo(url.searchParams.get("returnTo"))).toEqual({
+      host: "rsvp.theirclub.org",
+      path: "/",
+    });
   });
 });

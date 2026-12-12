@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyHandoff } from "@/lib/handoff";
 import { safeReturnTo } from "@/lib/hca";
+import { cachedActiveHost } from "@/lib/host-cache";
 import { clientIp, hit, tooManyRequests } from "@/lib/ratelimit";
 import { SESSION_TTL_MS, signSession } from "@/lib/session";
 
@@ -19,6 +20,9 @@ export async function GET(
 
   // [host] comes from the request's Host header via src/proxy.ts.
   const { host } = await ctx.params;
+  if (!(await cachedActiveHost(host))) {
+    return new Response("Not found", { status: 404 });
+  }
   const params = new URL(request.url).searchParams;
   const next = safeReturnTo(params.get("next"), "/");
   const uid = verifyHandoff(params.get("token") ?? "", host, secret);

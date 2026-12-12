@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { safeReturnTo } from "@/lib/hca";
-import { isAppHost } from "@/lib/hosts";
+import { rootDomain } from "@/lib/domain";
+import { hostnameOf, isAppHost } from "@/lib/hosts";
 
 const HANDOFF_TTL_MS = 60_000;
 
@@ -78,4 +79,18 @@ export function handoffUrl(
   url.searchParams.set("token", signHandoff(uid, target.host, secret, now));
   url.searchParams.set("next", target.path);
   return url.toString();
+}
+
+// Where a signed-out visitor to an event page on `host` goes to sign in.
+// Login only works on the app's own hosts, so on an organizer's custom domain
+// that is hackclub.rsvp, which hands them back here afterwards.
+export function signInUrl(
+  host: string,
+  slug: string,
+  root: string = rootDomain(),
+): string {
+  const hostname = hostnameOf(host);
+  if (isAppHost(hostname, root)) return `/login?returnTo=/e/${slug}`;
+  const back = encodeURIComponent(`https://${hostname}/`);
+  return `https://${root}/login?returnTo=${back}`;
 }

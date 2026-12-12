@@ -10,6 +10,11 @@ vi.mock("@/lib/ratelimit", async (original) => ({
 
 const SECRET = "test-session-secret";
 const HOST = "rsvp.theirclub.org";
+
+vi.mock("@/lib/host-cache", () => ({
+  cachedActiveHost: async (host: string) =>
+    host === "rsvp.theirclub.org" ? { slug: "my-ysws" } : null,
+}));
 let saved: string | undefined;
 
 beforeEach(() => {
@@ -56,6 +61,11 @@ describe("GET /auth/handoff on a custom domain", () => {
   it("does not sign in without a token", async () => {
     const response = await call("next=/");
     expect(sessionUid(response)).toBeNull();
+  });
+
+  it("404s on a host that is not an active custom domain", async () => {
+    const response = await call("next=/", "rsvp.unknown-club.org");
+    expect(response.status).toBe(404);
   });
 
   it("never redirects off the custom domain", async () => {

@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getEventBySlug } from "@/lib/events";
+import { signInUrl } from "@/lib/handoff";
 import { cancelRsvp, createRsvp, RSVP_ERROR_MESSAGES } from "@/lib/rsvps";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { validateSlug } from "@/lib/slug";
@@ -13,7 +15,7 @@ async function resolve(slug: string) {
   const event = await getEventBySlug(slug);
   if (!event) return null;
   const user = await getCurrentUser();
-  if (!user) redirect(`/login?returnTo=/e/${slug}`);
+  if (!user) redirect(signInUrl((await headers()).get("host") ?? "", slug));
   return { event, user };
 }
 
