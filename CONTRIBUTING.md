@@ -34,4 +34,4 @@ also please get screenshots of your changes.
 
 ## license
 
-by contributing, you agree that your contributions are licensed under the [MIT license](LICENSE).
+by contributing, you agree that your contributions are licensed under the [MIT license with Commons Clause v1.0](LICENSE).

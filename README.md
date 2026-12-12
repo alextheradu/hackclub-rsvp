@@ -152,4 +152,4 @@ found a security problem? please report it privately, see [SECURITY.md](SECURITY
 
 ## license
 
-[MIT](LICENSE) © Alex Radu
+[MIT with Commons Clause v1.0](LICENSE) © Alex Radu. You can use, modify, and share the code under these terms. Selling the software or charging for a hosted version of it requires separate permission.
