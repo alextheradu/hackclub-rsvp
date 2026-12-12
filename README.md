@@ -4,7 +4,7 @@ the one Hack Club rsvp platform to rule them all!
 
 ## what is this for?
 
-this platform is intended as a replacement for some other rsvp platforms that Hack Club ysws organizers would use to gauge interest for their programs. it supports (as of now) both online ysws events and in-person meetups (like stardance expeditions).
+this platform is intended as a replacement (or a step up, if you will) for some other rsvp platforms that Hack Club ysws organizers would use to gauge interest for their programs. it supports (as of now) both online ysws events and in-person meetups (like stardance expeditions).
 
 ### what works right now
 
@@ -69,7 +69,7 @@ and open [localhost:3000](http://localhost:3000)!
 | `OUTBOX_RETRY_FAILED`                                           | no                 | one-off: set to `slack` or `email,slack` to retry dead outbox jobs on the next start, then remove it                     |
 
 > [!WARNING]
-> never commit your `.env`! it's already gitignored, so just don't force-add it :)
+> never commit your `.env`! it's already gitignored, so just don't force-add it pretty please :)
 
 ## scripts
 
@@ -140,10 +140,16 @@ this runs on [dokploy](https://dokploy.com) using the `Dockerfile` in this repo.
 
 ## contributing
 
-prs are welcome! before you open one, make sure these all pass:
+prs are welcome! read [CONTRIBUTING.md](CONTRIBUTING.md) first. before you open one, make sure these all pass:
 
 ```bash
 npm run lint
 npm run typecheck
 npm run test
 ```
+
+found a security problem? please report it privately, see [SECURITY.md](SECURITY.md).
+
+## license
+
+[MIT](LICENSE) © Alex Radu

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/alextheradu/hackclub-rsvp/security/advisories/new
+    about: Please report security problems privately, not as an issue.
+  - name: API docs
+    url: https://hackclub.rsvp/docs
+    about: How to read events and create RSVPs from your own site.

@@ -23,7 +23,7 @@ export type DomainView = {
 function statusLine(domain: DomainView): string {
   switch (domain.status) {
     case "active":
-      return `Live · expires ${domain.expires}`;
+      return `Hostname and certificate verified · expires ${domain.expires}`;
     case "pending":
       return "Waiting for DNS · checked every 5 minutes for 24 hours";
     case "failed":
@@ -58,7 +58,18 @@ export function DomainSettings({
       {domain && (
         <div className={styles.keyRow}>
           <div className={styles.keyInfo}>
-            <span className={styles.keyName}>{domain.host}</span>
+            {domain.status === "active" ? (
+              <a
+                className={styles.keyName}
+                href={`https://${domain.host}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {domain.host} <span aria-hidden="true">↗</span>
+              </a>
+            ) : (
+              <span className={styles.keyName}>{domain.host}</span>
+            )}
             <span className={styles.keyMeta}>{statusLine(domain)}</span>
           </div>
           <form action={removeAction} aria-busy={removing}>
@@ -75,11 +86,13 @@ export function DomainSettings({
         </div>
       )}
 
-      {domain?.status === "pending" && (
-        <div className={styles.newKey} role="status">
+      {domain && domain.status !== "failed" && (
+        <div
+          className={styles.newKey}
+          role={domain.status === "pending" ? "status" : undefined}
+        >
           <p>
-            At your DNS provider, add a CNAME record for{" "}
-            <strong>{domain.host}</strong> pointing to:
+            Point the CNAME record for <strong>{domain.host}</strong> to
           </p>
           <code className={styles.keyValue}>{cnameTarget}</code>
         </div>
