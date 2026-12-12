@@ -75,6 +75,12 @@ export async function register() {
   } else if (process.env.CF_TOKEN && process.env.CF_ZONE_ID) {
     const { cloudflareFromEnv } = await import("@/lib/cloudflare");
     const { startDomainJobs } = await import("@/jobs/schedule");
+    // A zone ID is 32 hex characters; anything else fails every API call.
+    if (!/^[0-9a-f]{32}$/.test(process.env.CF_ZONE_ID)) {
+      console.warn(
+        "domains: CF_ZONE_ID doesn't look like a zone ID (32 hex characters)",
+      );
+    }
     startDomainJobs(cloudflareFromEnv());
   } else {
     console.warn(

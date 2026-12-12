@@ -1,5 +1,6 @@
 import type { Cloudflare } from "@/lib/cloudflare";
 import { q, sql } from "@/lib/db";
+import { isAppHost } from "@/lib/hosts";
 
 // AGENTS.md: leave anything younger than 10 minutes alone. addDomain creates
 // the Cloudflare hostname before its transaction commits, so a brand new
@@ -43,8 +44,11 @@ export async function reconcile(
     const age = now.getTime() - hostname.createdAt.getTime();
     // An unreadable creation date makes age NaN, which also keeps it.
     const oldEnough = age >= MIN_AGE_MS;
+    // Hostnames under the app's own domain (like domains.hackclub.rsvp) are
+    // set up by hand; addDomain never creates them, so they're never orphans.
     if (
       !oldEnough ||
+      isAppHost(hostname.host) ||
       liveIds.has(hostname.id) ||
       liveHosts.has(hostname.host.toLowerCase())
     ) {

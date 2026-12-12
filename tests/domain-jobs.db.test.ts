@@ -448,6 +448,13 @@ describe("reconcile", () => {
     expect(result).toEqual({ kept: 0, deleted: 1, errors: 0 });
   });
 
+  it("never deletes hostnames under the app's own domain", async () => {
+    const cf = listingCloudflare([listed("domains.hackclub.rsvp")]);
+    const result = await reconcile(NOW, cf);
+    expect(cf.deleteHostname).not.toHaveBeenCalled();
+    expect(result).toEqual({ kept: 1, deleted: 0, errors: 0 });
+  });
+
   it("keeps hostnames that pending and active domains use", async () => {
     const pending = await makeDomain();
     const active = await makeDomain({ status: "active" });
