@@ -1,13 +1,15 @@
 import { queueChannelInvites } from "@/lib/channel-invites";
 import { q, sql, withTx, type Queryable } from "@/lib/db";
 import { enqueue } from "@/lib/outbox";
+import { parseQuestions, validateAnswers } from "@/lib/questions";
 import { decideStatus, promotionCount } from "@/lib/waitlist";
 
 export type CreateRsvpResult =
   | { id: number; status: "confirmed" | "waitlisted" }
   | {
       error: "closed" | "cancelled" | "own_event" | "not_eligible" | "banned";
-    };
+    }
+  | { error: "invalid_answers"; fieldErrors: Record<string, string> };
 
 export const RSVP_ERROR_MESSAGES = {
   closed: "RSVPs are closed for this event.",
@@ -15,6 +17,7 @@ export const RSVP_ERROR_MESSAGES = {
   own_event: "You cannot RSVP to your own event.",
   not_eligible: "This event is only for HCA verified people.",
   banned: "This account is suspended.",
+  invalid_answers: "Answer the event's questions to RSVP.",
 } as const satisfies Record<
   Extract<CreateRsvpResult, { error: string }>["error"],
   string
@@ -45,9 +48,12 @@ async function enqueueNotices(
   }
 }
 
+// values are the raw form answers keyed by question id; an event without
+// required questions accepts none.
 export async function createRsvp(
   eventId: number,
   userId: number,
+  values: Record<string, string | undefined> = {},
 ): Promise<CreateRsvpResult> {
   return withTx(async (client) => {
     const db = q(client);
@@ -56,9 +62,10 @@ export async function createRsvp(
       capacity: number | null;
       cancelled_at: Date | null;
       requires_verification: boolean;
+      questions: unknown;
       ended: boolean;
     }>(sql`
-      SELECT org_id, capacity, cancelled_at, requires_verification,
+      SELECT org_id, capacity, cancelled_at, requires_verification, questions,
              coalesce(ends_at, starts_at) < now() AS ended
       FROM events WHERE id = ${eventId} FOR UPDATE`);
     if (!event) return { error: "closed" };
@@ -88,6 +95,11 @@ export async function createRsvp(
       return { error: "not_eligible" };
     }
 
+    const checked = validateAnswers(parseQuestions(event.questions), values);
+    if (!checked.ok) {
+      return { error: "invalid_answers", fieldErrors: checked.errors };
+    }
+
     const counts = await db.one<{ confirmed: number }>(sql`
       SELECT count(*)::int AS confirmed FROM rsvps
       WHERE event_id = ${eventId} AND status = 'confirmed'`);
@@ -96,7 +108,8 @@ export async function createRsvp(
       confirmedCount: counts.confirmed,
     });
     const inserted = await db.one<{ id: string }>(sql`
-      INSERT INTO rsvps (event_id, user_id, status) VALUES (${eventId}, ${userId}, ${status})
+      INSERT INTO rsvps (event_id, user_id, status, answers)
+      VALUES (${eventId}, ${userId}, ${status}, ${JSON.stringify(checked.answers)}::jsonb)
       RETURNING id`);
     const id = Number(inserted.id);
     const kind = status === "confirmed" ? "rsvp_confirmed" : "rsvp_waitlisted";

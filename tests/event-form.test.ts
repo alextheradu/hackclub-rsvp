@@ -22,6 +22,7 @@ const event: PublicEvent = {
   requiresVerification: false,
   feedbackEnabled: true,
   theme: DEFAULT_THEME,
+  questions: [],
   customHost: null,
 };
 

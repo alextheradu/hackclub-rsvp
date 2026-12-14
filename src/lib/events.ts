@@ -8,6 +8,7 @@ import { changedFields } from "@/lib/event-changes";
 import { inviteOrganizers } from "@/lib/organizer-invite";
 import { promoteWaitlist } from "@/lib/rsvps";
 import { validateSlug } from "@/lib/slug";
+import { parseQuestions, type Question } from "@/lib/questions";
 import { parseTheme, type EventTheme } from "@/lib/theme";
 
 export type NewOrg = {
@@ -67,6 +68,7 @@ export type PublicEvent = {
   requiresVerification: boolean;
   feedbackEnabled: boolean;
   theme: EventTheme;
+  questions: Question[];
   // The event's active custom domain, e.g. "rsvp.theirysws.org", if any.
   customHost: string | null;
 };
@@ -239,13 +241,14 @@ export async function getEventBySlug(
     requires_verification: boolean;
     feedback_enabled: boolean;
     theme: unknown;
+    questions: unknown;
     custom_host: string | null;
   }>(sql`
     SELECT e.id, e.slug, e.title, e.kind, e.description, e.starts_at, e.ends_at,
            e.timezone, e.location_display, e.online_url, e.website, e.capacity,
            e.cancelled_at IS NOT NULL AS cancelled, o.name AS org_name,
            e.slack_channel_id, e.requires_verification, e.feedback_enabled,
-           e.theme,
+           e.theme, e.questions,
            -- Same rule as lookupActiveHost: active and not past its expiry.
            -- At most one row, since an event has one live domain.
            (SELECT d.host FROM custom_domains d
@@ -274,6 +277,7 @@ export async function getEventBySlug(
     requiresVerification: row.requires_verification,
     feedbackEnabled: row.feedback_enabled,
     theme: parseTheme(row.theme),
+    questions: parseQuestions(row.questions),
     customHost: row.custom_host,
   };
 }

@@ -81,6 +81,7 @@ async function RsvpSection({
       }
       verifiedOnly={event.requiresVerification}
       muted={summary.muted}
+      questions={event.questions}
     />
   );
 }

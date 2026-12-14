@@ -45,20 +45,22 @@ async function makeEvent(
     cancelled?: boolean;
     requiresVerification?: boolean;
     channel?: string | null;
+    questions?: unknown[];
   } = {},
 ) {
   const org = await getPool().query(
     "INSERT INTO orgs (name, slug) VALUES ('Club', 'club') RETURNING id",
   );
   const event = await getPool().query(
-    `INSERT INTO events (org_id, slug, title, starts_at, kind, capacity, cancelled_at, requires_verification, slack_channel_id)
-     VALUES ($1, 'my-event', 'My Event', now() + interval '7 days', 'ysws', $2, $3, $4, $5) RETURNING id`,
+    `INSERT INTO events (org_id, slug, title, starts_at, kind, capacity, cancelled_at, requires_verification, slack_channel_id, questions)
+     VALUES ($1, 'my-event', 'My Event', now() + interval '7 days', 'ysws', $2, $3, $4, $5, $6) RETURNING id`,
     [
       org.rows[0].id,
       opts.capacity ?? null,
       opts.cancelled ? new Date() : null,
       opts.requiresVerification ?? false,
       opts.channel ?? null,
+      JSON.stringify(opts.questions ?? []),
     ],
   );
   return { eventId: Number(event.rows[0].id), orgId: Number(org.rows[0].id) };
@@ -191,6 +193,47 @@ describe("createRsvp", () => {
     expect(await createRsvp(eventId, no)).toMatchObject({
       status: "confirmed",
     });
+  });
+});
+
+describe("createRsvp with questions", () => {
+  const questions = [
+    { id: "gh", label: "GitHub", type: "text", required: true },
+    { id: "coc", label: "I agree", type: "checkbox", required: false },
+  ];
+
+  async function answersOf(id: number): Promise<unknown> {
+    const { rows } = await getPool().query(
+      "SELECT answers FROM rsvps WHERE id = $1",
+      [id],
+    );
+    return rows[0].answers;
+  }
+
+  it("saves the cleaned answers", async () => {
+    const { eventId } = await makeEvent({ questions });
+    const [a] = await makeUsers(1);
+    const result = await createRsvp(eventId, a, { gh: " octocat ", coc: "on" });
+    if ("error" in result) throw new Error(result.error);
+    expect(await answersOf(result.id)).toEqual({ gh: "octocat", coc: true });
+  });
+
+  it("rejects missing required answers and saves nothing", async () => {
+    const { eventId } = await makeEvent({ questions });
+    const [a] = await makeUsers(1);
+    expect(await createRsvp(eventId, a)).toEqual({
+      error: "invalid_answers",
+      fieldErrors: { gh: "This question is required." },
+    });
+    expect(await statuses(eventId)).toEqual({});
+  });
+
+  it("stores {} when the event has no questions", async () => {
+    const { eventId } = await makeEvent();
+    const [a] = await makeUsers(1);
+    const result = await createRsvp(eventId, a, { stray: "x" });
+    if ("error" in result) throw new Error(result.error);
+    expect(await answersOf(result.id)).toEqual({});
   });
 });
 

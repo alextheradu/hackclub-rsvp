@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import buttons from "@/components/buttons.module.css";
+import { ANSWER_MAX, type Question } from "@/lib/questions";
 import type { RsvpButtonState } from "@/lib/rsvp-state";
 import {
   cancelAction,
@@ -23,6 +24,7 @@ type Props = {
   countdown: string | null;
   verifiedOnly: boolean;
   muted: boolean;
+  questions: Question[];
 };
 
 const STATUS: Partial<Record<RsvpButtonState, string>> = {
@@ -61,6 +63,83 @@ function SubmitButton({
   );
 }
 
+function QuestionField({
+  question,
+  value,
+  error,
+}: {
+  question: Question;
+  value: string | undefined;
+  error: string | undefined;
+}) {
+  const name = `q_${question.id}`;
+  const errorId = `${name}-error`;
+  const common = {
+    id: name,
+    name,
+    required: question.required,
+    "aria-invalid": error ? true : undefined,
+    "aria-describedby": error ? errorId : undefined,
+  };
+
+  return (
+    <div className={styles.question} data-type={question.type}>
+      {question.type === "checkbox" ? (
+        <label className={styles.questionCheck}>
+          <input type="checkbox" defaultChecked={value === "on"} {...common} />
+          <span>{question.label}</span>
+        </label>
+      ) : (
+        <>
+          <label htmlFor={name} className={styles.questionLabel}>
+            {question.label}
+            {!question.required && (
+              <span className={styles.questionOptional}> (optional)</span>
+            )}
+          </label>
+          {question.type === "select" ? (
+            <select
+              className={styles.questionInput}
+              defaultValue={value ?? ""}
+              {...common}
+            >
+              <option value="" disabled>
+                Choose one
+              </option>
+              {question.options.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          ) : question.type === "long_text" ? (
+            <textarea
+              className={styles.questionInput}
+              rows={3}
+              maxLength={ANSWER_MAX.long_text}
+              defaultValue={value}
+              {...common}
+            />
+          ) : (
+            <input
+              className={styles.questionInput}
+              type="text"
+              maxLength={ANSWER_MAX.text}
+              defaultValue={value}
+              {...common}
+            />
+          )}
+        </>
+      )}
+      {error && (
+        <p id={errorId} className={styles.formError}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function MuteButton({ muted }: { muted: boolean }) {
   const status = useFormStatus();
   return (
@@ -88,6 +167,7 @@ export function RsvpAction({
   countdown,
   verifiedOnly,
   muted,
+  questions,
 }: Props) {
   const [form, formAction] = useActionState(rsvpAction.bind(null, slug), {
     message: null,
@@ -144,7 +224,16 @@ export function RsvpAction({
       )}
 
       {canRsvp && (
-        <form action={formAction}>
+        <form action={formAction} className={styles.rsvpForm}>
+          {state !== "signed_out" &&
+            questions.map((question) => (
+              <QuestionField
+                key={question.id}
+                question={question}
+                value={form.values?.[question.id]}
+                error={form.fieldErrors?.[question.id]}
+              />
+            ))}
           <SubmitButton
             idle={state === "full" ? "Join waitlist" : (buttonLabel ?? "RSVP")}
             pending="One sec…"

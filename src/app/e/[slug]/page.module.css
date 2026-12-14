@@ -233,6 +233,69 @@
   font-weight: 500;
 }
 
+.rsvpForm {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.questionLabel {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.questionOptional {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.questionInput {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 15px;
+}
+
+textarea.questionInput {
+  resize: vertical;
+}
+
+.questionInput:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.questionInput[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.questionCheck {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.questionCheck input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+
 .panelFoot {
   display: flex;
   justify-content: space-between;

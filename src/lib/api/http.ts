@@ -18,6 +18,7 @@ export type ApiErrorCode =
   | "attendee_email_missing"
   | "not_eligible"
   | "attendee_banned"
+  | "invalid_answers"
   | "own_event"
   | "event_cancelled"
   | "rsvps_closed"
