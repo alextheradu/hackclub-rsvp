@@ -305,4 +305,18 @@ describe("getRsvpDays", () => {
     await rsvpAt(eventId, "a", "2026-11-03T15:00:00Z");
     expect(await getRsvpDays(outsider, eventId)).toEqual([]);
   });
+
+  // Regression: "+0530" passes the Intl check on the event form, but Postgres
+  // AT TIME ZONE throws on it, which broke the Overview tab.
+  it("handles timezones Postgres does not recognize", async () => {
+    const { organizer, eventId } = await setup();
+    await getPool().query(
+      "UPDATE events SET timezone = '+0530' WHERE id = $1",
+      [eventId],
+    );
+    await rsvpAt(eventId, "a", "2026-11-03T20:00:00Z"); // 1:30am Nov 4 in India
+    expect(await getRsvpDays(organizer, eventId)).toEqual([
+      { day: "2026-11-04", count: 1 },
+    ]);
+  });
 });

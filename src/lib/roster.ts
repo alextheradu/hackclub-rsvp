@@ -1,3 +1,4 @@
+import { toLocalDateTime } from "@/lib/datetime";
 import { q, sql } from "@/lib/db";
 import {
   likePattern,
@@ -115,13 +116,22 @@ export async function getRsvpDays(
   userId: number,
   eventId: number,
 ): Promise<DayCount[]> {
-  return q().many<DayCount>(sql`
-    SELECT to_char(r.created_at AT TIME ZONE e.timezone, 'YYYY-MM-DD') AS day,
-           count(*)::int AS count
+  // Days are bucketed here, not with AT TIME ZONE: the timezone is free text
+  // that Intl accepts but Postgres can reject ("+0530") or read differently
+  // ("+05:30", "IST"), which broke the Overview tab.
+  const rows = await q().many<{ created_at: Date; timezone: string }>(sql`
+    SELECT r.created_at, e.timezone
     FROM rsvps r
     JOIN events e ON e.id = r.event_id
     JOIN org_members m ON m.org_id = e.org_id AND m.user_id = ${userId}
     WHERE r.event_id = ${eventId} AND r.status <> 'cancelled'
-    GROUP BY day
-    ORDER BY day`);
+    ORDER BY r.created_at`);
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const day = toLocalDateTime(row.created_at, row.timezone).slice(0, 10);
+    counts.set(day, (counts.get(day) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([day, count]) => ({ day, count }))
+    .sort((a, b) => a.day.localeCompare(b.day));
 }

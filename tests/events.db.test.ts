@@ -434,6 +434,7 @@ describe("getEventBySlug", () => {
       requiresVerification: false,
       feedbackEnabled: false,
       theme: DEFAULT_THEME,
+      questions: [],
       customHost: null,
     });
   });
