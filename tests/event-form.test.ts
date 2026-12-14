@@ -20,6 +20,7 @@ const event: PublicEvent = {
   orgName: "Hack Club",
   slackChannelId: "C0EVENTS1",
   requiresVerification: false,
+  feedbackEnabled: true,
   theme: DEFAULT_THEME,
   customHost: null,
 };
@@ -60,6 +61,7 @@ describe("eventFormValues", () => {
       description: "Game jam",
       slackChannel: "C0EVENTS1",
       requiresVerification: "",
+      feedbackEnabled: "on",
     });
   });
 
@@ -91,6 +93,7 @@ describe("eventFormValues", () => {
         locationDisplay: "Brooklyn, NY",
         slackChannelId: "C0EVENTS1",
         requiresVerification: false,
+        feedbackEnabled: true,
       },
     });
   });

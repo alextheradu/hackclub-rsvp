@@ -432,6 +432,7 @@ describe("getEventBySlug", () => {
       orgName: "Club",
       slackChannelId: null,
       requiresVerification: false,
+      feedbackEnabled: false,
       theme: DEFAULT_THEME,
       customHost: null,
     });

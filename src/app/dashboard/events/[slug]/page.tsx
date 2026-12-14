@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { toLocalDateTime } from "@/lib/datetime";
+import { getFeedbackSummary } from "@/lib/feedback";
 import { getRecentRsvps, getRsvpDays } from "@/lib/roster";
 import { buildTimeline } from "@/lib/rsvp-timeline";
 import { OverviewSkeleton, OverviewView } from "./_components/OverviewView";
@@ -10,10 +11,11 @@ type Props = PageProps<"/dashboard/events/[slug]">;
 async function Overview({ params }: Pick<Props, "params">) {
   const { slug } = await params;
   const { user, event } = await getManagedEvent(slug);
-  const [counts, recent, days] = await Promise.all([
+  const [counts, recent, days, feedback] = await Promise.all([
     getEventCounts(event.id),
     getRecentRsvps(user.id, event.id, 5),
     getRsvpDays(user.id, event.id),
+    getFeedbackSummary(event.id),
   ]);
 
   const now = new Date();
@@ -33,6 +35,7 @@ async function Overview({ params }: Pick<Props, "params">) {
       counts={counts}
       recent={recent}
       timeline={timeline}
+      feedback={feedback}
       now={now}
     />
   );

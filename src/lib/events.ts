@@ -65,6 +65,7 @@ export type PublicEvent = {
   orgName: string;
   slackChannelId: string | null;
   requiresVerification: boolean;
+  feedbackEnabled: boolean;
   theme: EventTheme;
   // The event's active custom domain, e.g. "rsvp.theirysws.org", if any.
   customHost: string | null;
@@ -236,13 +237,15 @@ export async function getEventBySlug(
     org_name: string;
     slack_channel_id: string | null;
     requires_verification: boolean;
+    feedback_enabled: boolean;
     theme: unknown;
     custom_host: string | null;
   }>(sql`
     SELECT e.id, e.slug, e.title, e.kind, e.description, e.starts_at, e.ends_at,
            e.timezone, e.location_display, e.online_url, e.website, e.capacity,
            e.cancelled_at IS NOT NULL AS cancelled, o.name AS org_name,
-           e.slack_channel_id, e.requires_verification, e.theme,
+           e.slack_channel_id, e.requires_verification, e.feedback_enabled,
+           e.theme,
            -- Same rule as lookupActiveHost: active and not past its expiry.
            -- At most one row, since an event has one live domain.
            (SELECT d.host FROM custom_domains d
@@ -269,6 +272,7 @@ export async function getEventBySlug(
     orgName: row.org_name,
     slackChannelId: row.slack_channel_id,
     requiresVerification: row.requires_verification,
+    feedbackEnabled: row.feedback_enabled,
     theme: parseTheme(row.theme),
     customHost: row.custom_host,
   };
@@ -424,6 +428,7 @@ export type EventChanges = {
   slackChannelId: string | null;
   // Left unchanged when omitted.
   requiresVerification?: boolean;
+  feedbackEnabled?: boolean;
 };
 
 export type UpdateEventResult =
@@ -491,7 +496,8 @@ export async function updateEvent(
         online_url = ${changes.onlineUrl},
         location_display = ${changes.locationDisplay},
         slack_channel_id = ${changes.slackChannelId},
-        requires_verification = COALESCE(${changes.requiresVerification ?? null}::boolean, requires_verification)
+        requires_verification = COALESCE(${changes.requiresVerification ?? null}::boolean, requires_verification),
+        feedback_enabled = COALESCE(${changes.feedbackEnabled ?? null}::boolean, feedback_enabled)
       WHERE id = ${eventId}`);
 
     const changed = changedFields(

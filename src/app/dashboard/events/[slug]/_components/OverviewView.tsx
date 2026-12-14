@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { capacityTone } from "@/lib/event-list";
 import type { PublicEvent } from "@/lib/events";
+import type { FeedbackSummary } from "@/lib/feedback";
 import { eventCountdown, formatEventWhen, timeAgo } from "@/lib/format";
 import type { RosterEntry } from "@/lib/roster";
 import type { TimelinePoint } from "@/lib/rsvp-timeline";
@@ -21,10 +22,18 @@ type Props = {
   counts: Pick<RsvpSummary, "confirmedCount" | "waitlistedCount">;
   recent: RosterEntry[];
   timeline: TimelinePoint[];
+  feedback: FeedbackSummary;
   now: Date;
 };
 
-export function OverviewView({ event, counts, recent, timeline, now }: Props) {
+export function OverviewView({
+  event,
+  counts,
+  recent,
+  timeline,
+  feedback,
+  now,
+}: Props) {
   const going = counts.confirmedCount;
   const total = going + counts.waitlistedCount;
   const left =
@@ -249,6 +258,52 @@ export function OverviewView({ event, counts, recent, timeline, now }: Props) {
           </dl>
         </section>
       </div>
+
+      {(event.feedbackEnabled || feedback.count > 0) && (
+        <section className={styles.panel} aria-labelledby="feedback-heading">
+          <div className={styles.recent}>
+            <h2 id="feedback-heading" className={styles.recentHeading}>
+              Feedback
+            </h2>
+            {feedback.count === 0 ? (
+              <p className={styles.recentEmpty}>
+                No answers yet. Confirmed attendees are asked once the event
+                ends.
+              </p>
+            ) : (
+              <>
+                <p className={styles.feedbackScore}>
+                  {feedback.average?.toFixed(1)}
+                  <span className={styles.statRest}>
+                    {" "}
+                    / 5 · {plural(feedback.count, "answer", "answers")}
+                  </span>
+                </p>
+                <ul className={styles.recentList}>
+                  {feedback.latest.map((entry) => (
+                    <li key={entry.rsvpId} className={styles.feedbackRow}>
+                      <span className={styles.recentName}>
+                        <Chip tone="green" tilt={false}>
+                          {entry.rating}/5
+                        </Chip>{" "}
+                        {entry.name ?? entry.email}
+                        <time
+                          className={styles.recentTime}
+                          dateTime={entry.at.toISOString()}
+                        >
+                          {" · "}
+                          {timeAgo(entry.at, now, event.timezone)}
+                        </time>
+                      </span>
+                      <p className={styles.feedbackComment}>{entry.comment}</p>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -91,6 +91,21 @@ export function EditEventForm({ slug, kind, initial }: Props) {
         </span>
       </label>
 
+      <label className={form.check}>
+        <input
+          type="checkbox"
+          name="feedbackEnabled"
+          defaultChecked={initial.feedbackEnabled === "on"}
+        />
+        <span>
+          Ask for feedback
+          <span className={form.checkHint}>
+            After it ends, confirmed attendees get a 1–5 rating and comment form
+            by email and Slack.
+          </span>
+        </span>
+      </label>
+
       {state.error && !state.field && (
         <p className={form.error} role="alert">
           {state.error}

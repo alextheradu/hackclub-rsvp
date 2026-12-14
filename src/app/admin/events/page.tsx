@@ -7,12 +7,12 @@ import { Chip } from "@/components/Chip";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import {
   cancelEventAdminAction,
-  deleteEventAction,
   leaveEventAction,
   manageEventAction,
 } from "../actions";
 import styles from "../admin.module.css";
 import { requireAdmin } from "../data";
+import { DeleteEventButton } from "./DeleteEventButton";
 
 export const metadata: Metadata = { title: "Events" };
 
@@ -103,15 +103,7 @@ async function EventRows({ searchParams }: Pick<Props, "searchParams">) {
                     />
                   </form>
                 )}
-                <form action={deleteEventAction}>
-                  <input type="hidden" name="slug" value={event.slug} />
-                  <ConfirmButton
-                    label="Delete"
-                    confirmLabel="Delete forever"
-                    pendingLabel="Deleting…"
-                    ariaLabel={`Delete ${event.title} and all its RSVPs`}
-                  />
-                </form>
+                <DeleteEventButton slug={event.slug} title={event.title} />
               </div>
             </li>
           ))}

@@ -487,3 +487,19 @@ describe("updateEvent change notices", () => {
     expect(await changeJobs()).toHaveLength(4);
   });
 });
+
+describe("updateEvent feedback setting", () => {
+  it("turns feedback on and off, and leaves it alone when omitted", async () => {
+    const { organizer, eventId } = await setup();
+    expect((await eventRow(eventId)).feedback_enabled).toBe(false);
+
+    await updateEvent(organizer, eventId, changes({ feedbackEnabled: true }));
+    expect((await eventRow(eventId)).feedback_enabled).toBe(true);
+
+    await updateEvent(organizer, eventId, changes());
+    expect((await eventRow(eventId)).feedback_enabled).toBe(true);
+
+    await updateEvent(organizer, eventId, changes({ feedbackEnabled: false }));
+    expect((await eventRow(eventId)).feedback_enabled).toBe(false);
+  });
+});

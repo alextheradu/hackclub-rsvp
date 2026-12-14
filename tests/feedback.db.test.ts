@@ -1,7 +1,11 @@
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
-import { FEEDBACK_COMMENT_MAX, saveFeedback } from "@/lib/feedback";
+import {
+  FEEDBACK_COMMENT_MAX,
+  getFeedbackSummary,
+  saveFeedback,
+} from "@/lib/feedback";
 import { cancelRsvp, createRsvp } from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
@@ -119,5 +123,40 @@ describe("saveFeedback", () => {
       ok: false,
       reason: "not_found",
     });
+  });
+});
+
+describe("getFeedbackSummary", () => {
+  it("is empty before anyone answers", async () => {
+    const eventId = await setup();
+    expect(await getFeedbackSummary(eventId)).toEqual({
+      count: 0,
+      average: null,
+      latest: [],
+    });
+  });
+
+  it("averages every rating and lists the newest comments first", async () => {
+    const eventId = await setup();
+    const a = await rsvp(eventId, "a");
+    const b = await rsvp(eventId, "b");
+    const c = await rsvp(eventId, "c");
+    await saveFeedback(a, 5, "Loved it");
+    await saveFeedback(b, 4, null);
+    await saveFeedback(c, 4, "Good snacks");
+
+    const summary = await getFeedbackSummary(eventId);
+    expect(summary.count).toBe(3);
+    expect(summary.average).toBe(4.3);
+    expect(summary.latest.map((x) => [x.rating, x.comment, x.email])).toEqual([
+      [4, "Good snacks", "c@example.com"],
+      [5, "Loved it", "a@example.com"],
+    ]);
+  });
+
+  it("only counts answers for that event", async () => {
+    const eventId = await setup();
+    await saveFeedback(await rsvp(eventId, "a"), 5, null);
+    expect((await getFeedbackSummary(eventId + 1)).count).toBe(0);
   });
 });

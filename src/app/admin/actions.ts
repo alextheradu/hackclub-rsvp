@@ -64,7 +64,9 @@ export async function leaveEventAction(formData: FormData): Promise<void> {
 
 // Same as an organizer cancelling: the event stays, everyone going or
 // waitlisted gets a cancellation email and DM.
-export async function cancelEventAdminAction(formData: FormData): Promise<void> {
+export async function cancelEventAdminAction(
+  formData: FormData,
+): Promise<void> {
   await requireAdmin();
   const slug = slugFrom(formData);
   const event = slug ? await getEventBySlug(slug) : null;
@@ -76,7 +78,9 @@ export async function cancelEventAdminAction(formData: FormData): Promise<void> 
 export async function deleteEventAction(formData: FormData): Promise<void> {
   await requireAdmin();
   const slug = slugFrom(formData);
-  if (!slug) return;
+  // The dialog makes the admin type the slug; checked here too so a request
+  // without it can't delete anything.
+  if (!slug || String(formData.get("confirm") ?? "").trim() !== slug) return;
   const result = await deleteEventForever(slug);
   if (result === "cloudflare_error")
     console.error(`admin: delete event ${slug}: custom domain removal failed`);
