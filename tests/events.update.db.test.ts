@@ -9,7 +9,7 @@ import {
   type EventChanges,
 } from "@/lib/events";
 import { DEFAULT_THEME } from "@/lib/theme";
-import { createRsvp } from "@/lib/rsvps";
+import { cancelRsvp, createRsvp } from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -395,5 +395,95 @@ describe("updateEventTheme", () => {
       [eventId],
     );
     expect((await getEventBySlug("my-event"))?.theme).toEqual(DEFAULT_THEME);
+  });
+});
+
+describe("updateEvent change notices", () => {
+  async function changeJobs() {
+    const { rows } = await getPool().query(
+      `SELECT channel, (payload->>'rsvpId')::int AS rsvp_id, attempts,
+              run_after > now() + interval '9 minutes' AS delayed
+       FROM outbox WHERE kind = 'event_changed' ORDER BY id`,
+    );
+    return rows;
+  }
+
+  // Saves once so the event row matches changes(), then clears the outbox.
+  async function settled(capacity: number | null = null) {
+    const ctx = await setup(capacity);
+    await updateEvent(ctx.organizer, ctx.eventId, changes({ capacity }));
+    await getPool().query("DELETE FROM outbox");
+    return ctx;
+  }
+
+  it("sends nothing when only the title or description changes", async () => {
+    const { organizer, eventId } = await settled();
+    await rsvpUsers(eventId, 2);
+    await getPool().query("DELETE FROM outbox");
+
+    await updateEvent(
+      organizer,
+      eventId,
+      changes({ title: "Another Name", description: "Other words" }),
+    );
+
+    expect(await changeJobs()).toEqual([]);
+  });
+
+  it("queues a delayed email and Slack notice for confirmed and waitlisted people", async () => {
+    const { organizer, eventId } = await settled(1);
+    const [confirmed, waitlisted, leaver] = await rsvpUsers(eventId, 3);
+    await cancelRsvp(eventId, leaver);
+    expect(await statusOf(eventId, confirmed)).toBe("confirmed");
+    expect(await statusOf(eventId, waitlisted)).toBe("waitlisted");
+    await getPool().query("DELETE FROM outbox");
+
+    await updateEvent(
+      organizer,
+      eventId,
+      changes({ capacity: 1, locationDisplay: "Gym" }),
+    );
+
+    const jobs = await changeJobs();
+    expect(jobs).toHaveLength(4);
+    expect(new Set(jobs.map((j) => j.channel))).toEqual(
+      new Set(["email", "slack"]),
+    );
+    expect(jobs.every((j) => j.delayed)).toBe(true);
+    const { rows } = await getPool().query(
+      "SELECT id FROM rsvps WHERE event_id = $1 AND user_id = $2",
+      [eventId, leaver],
+    );
+    expect(jobs.map((j) => j.rsvp_id)).not.toContain(Number(rows[0].id));
+  });
+
+  it("folds a burst of edits into one notice per person and channel", async () => {
+    const { organizer, eventId } = await settled();
+    await rsvpUsers(eventId, 1);
+    await getPool().query("DELETE FROM outbox");
+
+    await updateEvent(organizer, eventId, changes({ locationDisplay: "Gym" }));
+    await getPool().query(
+      "UPDATE outbox SET run_after = now() WHERE kind = 'event_changed'",
+    );
+    await updateEvent(organizer, eventId, changes({ locationDisplay: "Hall" }));
+
+    const jobs = await changeJobs();
+    expect(jobs).toHaveLength(2);
+    expect(jobs.every((j) => j.delayed)).toBe(true);
+  });
+
+  it("queues a fresh notice once the earlier one has been picked up", async () => {
+    const { organizer, eventId } = await settled();
+    await rsvpUsers(eventId, 1);
+    await getPool().query("DELETE FROM outbox");
+
+    await updateEvent(organizer, eventId, changes({ locationDisplay: "Gym" }));
+    await getPool().query(
+      "UPDATE outbox SET attempts = 1 WHERE kind = 'event_changed'",
+    );
+    await updateEvent(organizer, eventId, changes({ locationDisplay: "Hall" }));
+
+    expect(await changeJobs()).toHaveLength(4);
   });
 });

@@ -1,6 +1,7 @@
 import type { EventKind } from "@/lib/slug";
 import { queueChannelInvites } from "@/lib/channel-invites";
-import { q, sql, withTx } from "@/lib/db";
+import { q, sql, withTx, type Queryable } from "@/lib/db";
+import { changedFields } from "@/lib/event-changes";
 import { inviteOrganizers } from "@/lib/organizer-invite";
 import { promoteWaitlist } from "@/lib/rsvps";
 import { validateSlug } from "@/lib/slug";
@@ -315,6 +316,39 @@ export async function cancelEvent(
   });
 }
 
+// Debounced: a notice nobody has picked up yet (attempts = 0) is pushed back
+// instead of duplicated, so a burst of edits sends one message, rendered
+// with the final details when it goes out.
+async function queueChangeNotices(
+  client: Queryable,
+  eventId: number,
+): Promise<void> {
+  const db = q(client);
+  await db.exec(sql`
+    UPDATE outbox SET run_after = now() + ${CHANGE_NOTICE_DELAY}::interval
+    WHERE kind = 'event_changed' AND status = 'pending' AND attempts = 0
+      AND (payload->>'rsvpId')::bigint IN (
+        SELECT id FROM rsvps WHERE event_id = ${eventId})`);
+  await db.exec(sql`
+    INSERT INTO outbox (channel, kind, payload, dedupe_key, run_after)
+    SELECT c.channel, 'event_changed', json_build_object('rsvpId', r.id),
+           'event_changed:' || c.channel || ':' || r.id || ':' ||
+             (extract(epoch FROM clock_timestamp()) * 1000)::bigint,
+           now() + ${CHANGE_NOTICE_DELAY}::interval
+    FROM rsvps r
+    CROSS JOIN (VALUES ('email'), ('slack')) AS c(channel)
+    WHERE r.event_id = ${eventId} AND r.status IN ('confirmed', 'waitlisted')
+      AND NOT EXISTS (
+        SELECT 1 FROM outbox o
+        WHERE o.kind = 'event_changed' AND o.status = 'pending'
+          AND o.attempts = 0 AND o.channel = c.channel
+          AND (o.payload->>'rsvpId')::bigint = r.id)
+    ORDER BY r.id, c.channel
+    ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`);
+}
+
+const CHANGE_NOTICE_DELAY = "10 minutes";
+
 export type EventChanges = {
   title: string;
   description: string | null;
@@ -352,8 +386,17 @@ export async function updateEvent(
 
   return withTx(async (client) => {
     const db = q(client);
-    const event = await db.maybe<{ cancelled_at: Date | null }>(sql`
-      SELECT e.cancelled_at FROM events e
+    const event = await db.maybe<{
+      cancelled_at: Date | null;
+      starts_at: Date | null;
+      ends_at: Date | null;
+      timezone: string;
+      location_display: string | null;
+      online_url: string | null;
+    }>(sql`
+      SELECT e.cancelled_at, e.starts_at, e.ends_at, e.timezone,
+             e.location_display, e.online_url
+      FROM events e
       JOIN org_members m ON m.org_id = e.org_id
       WHERE e.id = ${eventId} AND m.user_id = ${userId}
       FOR UPDATE OF e`);
@@ -388,6 +431,18 @@ export async function updateEvent(
         slack_channel_id = ${changes.slackChannelId},
         requires_verification = COALESCE(${changes.requiresVerification ?? null}::boolean, requires_verification)
       WHERE id = ${eventId}`);
+
+    const changed = changedFields(
+      {
+        startsAt: event.starts_at,
+        endsAt: event.ends_at,
+        timezone: event.timezone,
+        locationDisplay: event.location_display,
+        onlineUrl: event.online_url,
+      },
+      changes,
+    );
+    if (changed.length > 0) await queueChangeNotices(client, eventId);
 
     // Promotions queue their own invites (to the new channel, since the row
     // is already updated), so backfill after promoting to avoid counting them.

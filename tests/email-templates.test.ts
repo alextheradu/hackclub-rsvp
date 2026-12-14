@@ -32,6 +32,16 @@ describe("renderEmail", () => {
     expect(renderEmail("rsvp_waitlisted", ctx).text).not.toContain("Cancel");
   });
 
+  it("shows the where line only when there is one", () => {
+    const mail = renderEmail("event_changed", { ...ctx, where: "Gym" });
+    expect(mail.subject).toBe("Updated: Hack Night");
+    expect(mail.text).toContain("Gym");
+    expect(mail.html).toContain("<br>Gym</p>");
+    expect(mail.text).toContain("Cancel");
+    expect(renderEmail("event_changed", ctx).html).not.toContain("<br>null");
+    expect(renderEmail("event_changed", ctx).text).not.toContain("null");
+  });
+
   it("falls back to a plain greeting without a name", () => {
     expect(renderEmail("rsvp_confirmed", { ...ctx, name: null }).text).toMatch(
       /^Hey,/,

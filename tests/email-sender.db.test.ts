@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import { emailSender } from "@/lib/email-sender";
 import type { Mail } from "@/lib/mail";
+import { enqueue } from "@/lib/outbox";
 import { runOutboxOnce } from "@/lib/outbox-worker";
 import { cancelRsvp, createRsvp } from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
@@ -243,5 +244,37 @@ describe("emailSender", () => {
     });
     expect(result.sent).toBe(1);
     expect(transport.sent).toHaveLength(0);
+  });
+
+  it("emails the latest time and place when the event changed, waitlist included", async () => {
+    const { ada, grace, eventId } = await setup(1);
+    const adaRsvp = await createRsvp(eventId, ada);
+    const graceRsvp = await createRsvp(eventId, grace);
+    if ("error" in adaRsvp || "error" in graceRsvp) throw new Error("rsvp");
+    await getPool().query("DELETE FROM outbox");
+    await getPool().query(
+      `UPDATE events SET location_display = 'Gym', online_url = 'https://meet.example.com/x'
+       WHERE id = $1`,
+      [eventId],
+    );
+    for (const rsvpId of [adaRsvp.id, graceRsvp.id]) {
+      await enqueue(getPool(), {
+        channel: "email",
+        kind: "event_changed",
+        payload: { rsvpId },
+      });
+    }
+
+    const transport = fakeTransport();
+    await runOutboxOnce({ email: emailSender(transport, "a@b.c") });
+
+    expect(transport.sent.map((m) => m.to).sort()).toEqual([
+      "ada@example.com",
+      "grace@example.com",
+    ]);
+    expect(transport.sent[0].subject).toBe("Updated: Hack Night");
+    expect(transport.sent[0].text).toContain(
+      "Gym · https://meet.example.com/x",
+    );
   });
 });

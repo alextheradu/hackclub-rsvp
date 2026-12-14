@@ -3,13 +3,15 @@ export type EmailKind =
   | "rsvp_waitlisted"
   | "waitlist_promoted"
   | "event_reminder"
-  | "event_cancelled";
+  | "event_cancelled"
+  | "event_changed";
 
 export type EmailContext = {
   name: string | null;
   eventTitle: string;
   orgName: string;
   when: string;
+  where?: string | null;
   url: string;
 };
 
@@ -19,15 +21,15 @@ const COPY: Record<
 > = {
   rsvp_confirmed: {
     subject: (title) => `You're going to ${title}`,
-    body: "You're on the list. See you there!",
+    body: "You're on the RSVP list. See you there!",
   },
   rsvp_waitlisted: {
     subject: (title) => `You're on the waitlist for ${title}`,
-    body: "The event is full right now. If a spot opens, we'll move you in automatically and email you.",
+    body: "The event is full as of now. If a spot opens, we'll let you know either via email or slack and move you into the RSVP list.",
   },
   waitlist_promoted: {
     subject: (title) => `A spot opened up: you're going to ${title}`,
-    body: "Someone dropped out, so you've been moved off the waitlist. You're going!",
+    body: "Someone dropped out, so you've been moved off the waitlist. You're going! Yippee!",
   },
   event_reminder: {
     subject: (title) => `Tomorrow: ${title}`,
@@ -36,6 +38,10 @@ const COPY: Record<
   event_cancelled: {
     subject: (title) => `Cancelled: ${title}`,
     body: "The organizers cancelled this event, so your RSVP no longer applies. Sorry about that!",
+  },
+  event_changed: {
+    subject: (title) => `Updated: ${title}`,
+    body: "Heads up: the organizers changed when or where this happens. Here are the latest details.",
   },
 };
 
@@ -66,6 +72,7 @@ export function renderEmail(kind: EmailKind, ctx: EmailContext) {
     "",
     `${ctx.eventTitle}`,
     `${ctx.orgName} · ${ctx.when}`,
+    ...(ctx.where ? [ctx.where] : []),
     ctx.url,
     ...(showCancel ? ["", cancel] : []),
   ].join("\n");
@@ -73,7 +80,7 @@ export function renderEmail(kind: EmailKind, ctx: EmailContext) {
   const html = [
     `<p>${escapeHtml(greeting)}</p>`,
     `<p>${escapeHtml(copy.body)}</p>`,
-    `<p><strong>${escapeHtml(ctx.eventTitle)}</strong><br>${escapeHtml(ctx.orgName)} · ${escapeHtml(ctx.when)}</p>`,
+    `<p><strong>${escapeHtml(ctx.eventTitle)}</strong><br>${escapeHtml(ctx.orgName)} · ${escapeHtml(ctx.when)}${ctx.where ? `<br>${escapeHtml(ctx.where)}` : ""}</p>`,
     `<p><a href="${escapeHtml(ctx.url)}">View event</a></p>`,
     ...(showCancel ? [`<p style="color:#666">${escapeHtml(cancel)}</p>`] : []),
   ].join("\n");

@@ -18,6 +18,7 @@ export const WANTED_STATUS: Record<EmailKind, readonly string[]> = {
   waitlist_promoted: ["confirmed"],
   event_reminder: ["confirmed"],
   event_cancelled: ["confirmed", "waitlisted"],
+  event_changed: ["confirmed", "waitlisted"],
 };
 
 // Skipped if the domain was removed (or failed) after the warning was queued.
@@ -72,12 +73,15 @@ export function emailSender(transport: MailTransport, from: string): Sender {
       starts_at: Date | null;
       ends_at: Date | null;
       timezone: string;
+      location_display: string | null;
+      online_url: string | null;
       cancelled_at: Date | null;
       org_name: string;
       custom_host: string | null;
     }>(sql`
       SELECT r.status, r.notifications_enabled, u.email, u.name,
              e.slug, e.kind, e.title, e.starts_at, e.ends_at, e.timezone, e.cancelled_at,
+             e.location_display, e.online_url,
              o.name AS org_name,
              -- Same rule as getEventBySlug: active and not past its expiry.
              (SELECT d.host FROM custom_domains d
@@ -98,6 +102,9 @@ export function emailSender(transport: MailTransport, from: string): Sender {
       eventTitle: row.title,
       orgName: row.org_name,
       when: formatEventWhen(row.starts_at, row.ends_at, row.timezone),
+      where:
+        [row.location_display, row.online_url].filter(Boolean).join(" · ") ||
+        null,
       url: eventUrl({ ...row, customHost: row.custom_host }, rootDomain()),
     });
     await transport.sendMail({ from, to: row.email, ...mail });

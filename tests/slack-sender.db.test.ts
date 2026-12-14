@@ -190,6 +190,17 @@ describe("slackSender DMs", () => {
     ).rejects.toMatchObject({ code: "ratelimited", retryable: true });
   });
 
+  it("DMs waitlisted people about an event change too", async () => {
+    const { ada, grace, eventId } = await setup({ capacity: 1 });
+    await rsvp(eventId, ada);
+    const graceRsvp = await rsvp(eventId, grace);
+    const slack = fakeSlack();
+    await slackSender(slack.deps)(job("event_changed", graceRsvp));
+    expect(slack.dms).toHaveLength(1);
+    expect(slack.dms[0].slackId).toBe("U0GRACE");
+    expect(slack.dms[0].text).toContain("Updated: Hack Night");
+  });
+
   it("rejects an unknown kind as permanent", async () => {
     const slack = fakeSlack();
     await expect(
