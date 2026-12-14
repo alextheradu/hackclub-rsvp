@@ -28,10 +28,12 @@ import {
   getEventBySlug,
   queueBroadcast,
   updateEvent,
+  updateEventQuestions,
   updateEventTheme,
   type UpdateEventResult,
 } from "@/lib/events";
 import { containsProfanity, PROFANITY_MESSAGE } from "@/lib/profanity";
+import { parseQuestionsForm } from "@/lib/questions";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { deleteRsvp } from "@/lib/rsvps";
 import { CHANNEL_CHECK_MESSAGES, checkSlackChannel } from "@/lib/slack-channel";
@@ -279,6 +281,50 @@ export async function updateThemeAction(
     return fail(PROFANITY_MESSAGE, "buttonLabel");
 
   const result = await updateEventTheme(user.id, event.id, parsed.theme);
+  if (result === "not_member")
+    return fail("You can't edit an event you don't organize.");
+
+  revalidatePath(`/dashboard/events/${slug}`, "layout");
+  revalidatePath(`/e/${slug}`);
+  return { error: null, saved: "Saved." };
+}
+
+export type UpdateQuestionsState = {
+  error: string | null;
+  saved: string | null;
+};
+
+// The editor posts the whole list as JSON in a "questions" field, so a save
+// replaces every question at once.
+export async function updateQuestionsAction(
+  slug: string,
+  _prev: UpdateQuestionsState,
+  formData: FormData,
+): Promise<UpdateQuestionsState> {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
+  const fail = (error: string): UpdateQuestionsState => ({
+    error,
+    saved: null,
+  });
+  if (!(await hit(`update-questions:user:${user.id}`, 30, 60)).allowed) {
+    return fail(RATE_LIMIT_MESSAGE);
+  }
+
+  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  if (!event) return fail("Event not found.");
+
+  const json = formData.get("questions");
+  const parsed = parseQuestionsForm(typeof json === "string" ? json : "");
+  if (!parsed.ok) return fail(parsed.error);
+  const text = parsed.questions.flatMap((q) => [q.label, ...q.options]);
+  if (text.some(containsProfanity)) return fail(PROFANITY_MESSAGE);
+
+  const result = await updateEventQuestions(
+    user.id,
+    event.id,
+    parsed.questions,
+  );
   if (result === "not_member")
     return fail("You can't edit an event you don't organize.");
 

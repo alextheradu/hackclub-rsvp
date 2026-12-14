@@ -2,6 +2,8 @@
 
 the one Hack Club rsvp platform to rule them all!
 
+[try it out at hackclub.rsvp](https://hackclub.rsvp)
+
 ## what is this for?
 
 this platform is intended as a replacement (or a step up, if you will) for some other rsvp platforms that Hack Club ysws organizers would use to gauge interest for their programs. it supports (as of now) both online ysws events and in-person meetups (like stardance expeditions).
@@ -21,6 +23,14 @@ this platform is intended as a replacement (or a step up, if you will) for some 
 ### coming soon
 
 - webhooks and an embeddable widget for ysws sites
+
+## tech stack
+
+- Next.js (App Router), React and TypeScript for the site and api
+- Postgres for the data, with `pg` to run sql queries from Node.js
+- Hack Club Auth for login, Nodemailer for email (im too broke for resend lmao) and the Slack api for dms and link previews
+- Docker and Dokploy for deployment, plus Cloudflare for custom domains
+
 
 ## local development
 
@@ -48,7 +58,7 @@ npm run dev
 and open [localhost:3000](http://localhost:3000)!
 
 > [!TIP]
-> if you set `ROOT_DOMAIN=localhost` in your `.env`, event pages work at `your-slug.localhost:3000`, just like `your-slug.hackclub.rsvp` in prod.
+> very cool fact i learned while making this project: if you set `ROOT_DOMAIN=localhost` in your `.env`, event pages work at `your-slug.localhost:3000`, just like `your-slug.hackclub.rsvp` in prod.
 
 ## env vars
 

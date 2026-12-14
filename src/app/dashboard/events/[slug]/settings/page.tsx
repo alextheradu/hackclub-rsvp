@@ -9,6 +9,7 @@ import { ApiKeys } from "../ApiKeys";
 import { BroadcastForm } from "../BroadcastForm";
 import { CancelEventButton } from "../CancelEventButton";
 import { DomainSettings } from "../DomainSettings";
+import { QuestionsEditor } from "../QuestionsEditor";
 import { ReinviteChannelButton } from "../ReinviteChannelButton";
 import { EditEventForm } from "../_components/EditEventForm";
 import { getEventCounts, getManagedEvent } from "../data";
@@ -73,6 +74,21 @@ async function Settings({ params }: Pick<Props, "params">) {
           />
         )}
       </section>
+
+      {!event.cancelled && (
+        <section className={styles.section} aria-labelledby="questions-heading">
+          <div>
+            <h2 id="questions-heading" className={styles.sectionTitle}>
+              RSVP questions
+            </h2>
+            <p className={styles.sectionText}>
+              Asked when someone RSVPs. Editing a question keeps the answers
+              people already gave.
+            </p>
+          </div>
+          <QuestionsEditor slug={event.slug} initial={event.questions} />
+        </section>
+      )}
 
       {!event.cancelled && (
         <section className={styles.section} aria-labelledby="broadcast-heading">
