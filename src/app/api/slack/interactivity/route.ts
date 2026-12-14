@@ -4,11 +4,19 @@ import {
   rsvpFromSlack,
   type InteractionPayload,
 } from "@/lib/slack-links";
+import {
+  FEEDBACK_CALLBACK_ID,
+  openFeedbackModal,
+  submitFeedbackView,
+} from "@/lib/slack-feedback";
+import { FEEDBACK_ACTION_ID } from "@/lib/slack-sender";
 import { verifySlackRequest } from "@/lib/slack-verify";
 
 type BlockActions = InteractionPayload & {
   type?: string;
+  trigger_id?: string;
   actions?: { action_id?: string; value?: unknown }[];
+  view?: Parameters<typeof submitFeedbackView>[1] & { callback_id?: string };
 };
 
 function errorMessage(error: unknown): string {
@@ -30,8 +38,42 @@ export async function POST(request: Request) {
     return new Response("Bad request", { status: 400 });
   }
 
-  const action = payload.actions?.find((a) => a.action_id === "rsvp");
   const slackUserId = payload.user?.id;
+
+  // Slack shows the returned errors in the modal; an empty 200 closes it.
+  if (
+    payload.type === "view_submission" &&
+    payload.view?.callback_id === FEEDBACK_CALLBACK_ID &&
+    slackUserId
+  ) {
+    const errors = await submitFeedbackView(slackUserId, payload.view);
+    return errors
+      ? Response.json({ response_action: "errors", errors })
+      : new Response(null, { status: 200 });
+  }
+
+  const feedback = payload.actions?.find(
+    (a) => a.action_id === FEEDBACK_ACTION_ID,
+  );
+  // The trigger_id is good for 3 seconds from the click, which after() fits.
+  if (
+    payload.type === "block_actions" &&
+    feedback &&
+    slackUserId &&
+    payload.trigger_id
+  ) {
+    const triggerId = payload.trigger_id;
+    after(async () => {
+      try {
+        await openFeedbackModal(slackUserId, feedback.value, triggerId);
+      } catch (error) {
+        console.error("slack feedback modal failed:", errorMessage(error));
+      }
+    });
+    return new Response(null, { status: 200 });
+  }
+
+  const action = payload.actions?.find((a) => a.action_id === "rsvp");
   // Slack wants a 200 within 3 seconds; RSVP and reply after responding.
   if (payload.type === "block_actions" && action && slackUserId) {
     after(async () => {

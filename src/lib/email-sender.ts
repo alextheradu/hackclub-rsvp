@@ -6,6 +6,7 @@ import {
   renderEmail,
   type EmailKind,
 } from "@/lib/email-templates";
+import { feedbackUrl } from "@/lib/feedback-token";
 import { formatEventWhen } from "@/lib/format";
 import type { MailTransport } from "@/lib/mail";
 import type { OutboxJob } from "@/lib/outbox";
@@ -20,6 +21,7 @@ export const WANTED_STATUS: Record<EmailKind, readonly string[]> = {
   event_cancelled: ["confirmed", "waitlisted"],
   event_changed: ["confirmed", "waitlisted"],
   event_broadcast: ["confirmed", "waitlisted"],
+  feedback_request: ["confirmed"],
 };
 
 // A broadcast without its text can never be sent, so fail it for good.
@@ -111,6 +113,10 @@ export function emailSender(transport: MailTransport, from: string): Sender {
 
     const mail = renderEmail(job.kind, {
       message: broadcastMessage(job.kind, job.payload),
+      feedbackUrl:
+        job.kind === "feedback_request"
+          ? feedbackUrl(Number(job.payload.rsvpId))
+          : undefined,
       name: row.name,
       eventTitle: row.title,
       orgName: row.org_name,

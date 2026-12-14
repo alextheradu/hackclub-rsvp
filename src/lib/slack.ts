@@ -110,9 +110,15 @@ export async function inviteToChannel(channelId: string, slackId: string) {
   }
 }
 
-export async function postDm(slackId: string, text: string): Promise<void> {
+// text is the notification and fallback; blocks, when given, are what shows.
+export async function postDm(
+  slackId: string,
+  text: string,
+  blocks?: unknown[],
+): Promise<void> {
   await slackApi("chat.postMessage", {
     channel: slackId,
     text,
+    ...(blocks ? { blocks } : {}),
   });
 }

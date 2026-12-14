@@ -13,7 +13,7 @@ import type { Eligibility } from "@/lib/eligibility";
 import type { OutboxJob } from "@/lib/outbox";
 import { cancelRsvp, createRsvp } from "@/lib/rsvps";
 import { SlackError } from "@/lib/slack";
-import { slackSender } from "@/lib/slack-sender";
+import { FEEDBACK_ACTION_ID, slackSender } from "@/lib/slack-sender";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -31,11 +31,11 @@ afterAll(async () => {
 });
 
 function fakeSlack(eligibility: Eligibility = "eligible") {
-  const dms: { slackId: string; text: string }[] = [];
+  const dms: { slackId: string; text: string; blocks?: unknown[] }[] = [];
   const invites: { channelId: string; slackId: string }[] = [];
   const deps = {
-    postDm: vi.fn(async (slackId: string, text: string) => {
-      dms.push({ slackId, text });
+    postDm: vi.fn(async (slackId: string, text: string, blocks?: unknown[]) => {
+      dms.push({ slackId, text, blocks });
     }),
     inviteToChannel: vi.fn(async (channelId: string, slackId: string) => {
       invites.push({ channelId, slackId });
@@ -228,6 +228,22 @@ describe("slackSender DMs", () => {
       payload: { rsvpId, message: "hi" },
     });
     expect(slack.dms).toHaveLength(0);
+  });
+
+  it("DMs a feedback request with a button and a web link", async () => {
+    vi.stubEnv("SESSION_SECRET", "test-secret");
+    const { ada, eventId } = await setup();
+    const rsvpId = await rsvp(eventId, ada);
+    const slack = fakeSlack();
+    await slackSender(slack.deps)(job("feedback_request", rsvpId));
+    vi.unstubAllEnvs();
+
+    expect(slack.dms).toHaveLength(1);
+    expect(slack.dms[0].text).toContain("How was Hack Night?");
+    expect(slack.dms[0].text).toContain("https://hackclub.rsvp/feedback?t=");
+    expect(JSON.stringify(slack.dms[0].blocks)).toContain(
+      `"action_id":"${FEEDBACK_ACTION_ID}","value":"${rsvpId}"`,
+    );
   });
 
   it("rejects an unknown kind as permanent", async () => {

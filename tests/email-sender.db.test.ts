@@ -1,7 +1,17 @@
 import { resolve } from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import { emailSender } from "@/lib/email-sender";
+import { verifyFeedbackToken } from "@/lib/feedback-token";
 import type { Mail } from "@/lib/mail";
 import { enqueue } from "@/lib/outbox";
 import { runOutboxOnce } from "@/lib/outbox-worker";
@@ -244,6 +254,33 @@ describe("emailSender", () => {
     });
     expect(result.sent).toBe(1);
     expect(transport.sent).toHaveLength(0);
+  });
+
+  describe("feedback requests", () => {
+    beforeEach(() => vi.stubEnv("SESSION_SECRET", "test-secret"));
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("emails a signed link that opens the form for that RSVP", async () => {
+      const { ada, eventId } = await setup();
+      const rsvp = await createRsvp(eventId, ada);
+      if ("error" in rsvp) throw new Error(rsvp.error);
+      await getPool().query("DELETE FROM outbox");
+      await enqueue(getPool(), {
+        channel: "email",
+        kind: "feedback_request",
+        payload: { rsvpId: rsvp.id },
+      });
+
+      const transport = fakeTransport();
+      await runOutboxOnce({ email: emailSender(transport, "a@b.c") });
+
+      expect(transport.sent).toHaveLength(1);
+      expect(transport.sent[0].subject).toBe("How was Hack Night?");
+      const token = transport.sent[0].text.match(
+        /https:\/\/hackclub\.rsvp\/feedback\?t=(\S+)/,
+      )?.[1];
+      expect(token && verifyFeedbackToken(token, "test-secret")).toBe(rsvp.id);
+    });
   });
 
   it("emails an organizer broadcast with its text", async () => {

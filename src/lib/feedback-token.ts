@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { rootDomain } from "@/lib/domain";
 
 export const FEEDBACK_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -39,4 +40,11 @@ export function verifyFeedbackToken(
     return null;
   }
   return rsvpId;
+}
+
+// Always on the root domain: the page is not served on custom domains.
+export function feedbackUrl(rsvpId: number, now = Date.now()): string {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error("SESSION_SECRET is not set");
+  return `https://${rootDomain()}/feedback?t=${signFeedbackToken(rsvpId, secret, now)}`;
 }

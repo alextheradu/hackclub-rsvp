@@ -5,7 +5,8 @@ export type EmailKind =
   | "event_reminder"
   | "event_cancelled"
   | "event_changed"
-  | "event_broadcast";
+  | "event_broadcast"
+  | "feedback_request";
 
 export type EmailContext = {
   name: string | null;
@@ -15,6 +16,8 @@ export type EmailContext = {
   where?: string | null;
   // The organizer's own text; replaces the stock body (event_broadcast).
   message?: string;
+  // Signed no-login link to the feedback form (feedback_request).
+  feedbackUrl?: string;
   url: string;
 };
 
@@ -50,6 +53,10 @@ const COPY: Record<
     subject: (title, org) => `Update from ${org}: ${title}`,
     body: "",
   },
+  feedback_request: {
+    subject: (title) => `How was ${title}?`,
+    body: "Thanks for coming! Tell the organizers how it went. It takes ten seconds.",
+  },
 };
 
 export function isEmailKind(kind: string): kind is EmailKind {
@@ -71,12 +78,16 @@ export function renderEmail(kind: EmailKind, ctx: EmailContext) {
   const greeting = ctx.name ? `Hey ${ctx.name},` : "Hey,";
   const cancel =
     "Can't make it? Cancel from the event page so someone else can have your spot.";
-  const showCancel = kind !== "rsvp_waitlisted" && kind !== "event_cancelled";
+  const showCancel =
+    kind !== "rsvp_waitlisted" &&
+    kind !== "event_cancelled" &&
+    kind !== "feedback_request";
 
   const text = [
     greeting,
     "",
     body,
+    ...(ctx.feedbackUrl ? ["", `Give feedback: ${ctx.feedbackUrl}`] : []),
     "",
     `${ctx.eventTitle}`,
     `${ctx.orgName} · ${ctx.when}`,
@@ -88,6 +99,11 @@ export function renderEmail(kind: EmailKind, ctx: EmailContext) {
   const html = [
     `<p>${escapeHtml(greeting)}</p>`,
     `<p>${escapeHtml(body).replace(/\n/g, "<br>")}</p>`,
+    ...(ctx.feedbackUrl
+      ? [
+          `<p><a href="${escapeHtml(ctx.feedbackUrl)}"><strong>Give feedback</strong></a></p>`,
+        ]
+      : []),
     `<p><strong>${escapeHtml(ctx.eventTitle)}</strong><br>${escapeHtml(ctx.orgName)} · ${escapeHtml(ctx.when)}${ctx.where ? `<br>${escapeHtml(ctx.where)}` : ""}</p>`,
     `<p><a href="${escapeHtml(ctx.url)}">View event</a></p>`,
     ...(showCancel ? [`<p style="color:#666">${escapeHtml(cancel)}</p>`] : []),

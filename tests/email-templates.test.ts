@@ -54,6 +54,21 @@ describe("renderEmail", () => {
     );
   });
 
+  it("links to the feedback form after the event, without the cancel line", () => {
+    const mail = renderEmail("feedback_request", {
+      ...ctx,
+      feedbackUrl: "https://hackclub.rsvp/feedback?t=1.2.abc",
+    });
+    expect(mail.subject).toBe("How was Hack Night?");
+    expect(mail.text).toContain(
+      "Give feedback: https://hackclub.rsvp/feedback?t=1.2.abc",
+    );
+    expect(mail.html).toContain(
+      'href="https://hackclub.rsvp/feedback?t=1.2.abc"',
+    );
+    expect(mail.text).not.toContain("Cancel");
+  });
+
   it("falls back to a plain greeting without a name", () => {
     expect(renderEmail("rsvp_confirmed", { ...ctx, name: null }).text).toMatch(
       /^Hey,/,

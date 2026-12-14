@@ -8,18 +8,22 @@ import {
   type EmailKind,
   isEmailKind,
 } from "@/lib/email-templates";
+import { feedbackUrl } from "@/lib/feedback-token";
 import { formatEventWhen } from "@/lib/format";
 import { eventUrl, type EventKind } from "@/lib/slug";
 import type { Sender } from "@/lib/outbox-worker";
 
 export type SlackDeps = {
-  postDm: (slackId: string, text: string) => Promise<void>;
+  postDm: (slackId: string, text: string, blocks?: unknown[]) => Promise<void>;
   inviteToChannel: (
     channelId: string,
     slackId: string,
   ) => Promise<"ok" | "already_in">;
   checkEligibility: (slackId: string) => Promise<Eligibility>;
 };
+
+// The interactivity route opens the feedback modal for this action.
+export const FEEDBACK_ACTION_ID = "feedback_open";
 
 const REAL: SlackDeps = { postDm, inviteToChannel, checkEligibility };
 
@@ -94,6 +98,30 @@ async function sendDm(
     when: formatEventWhen(row.starts_at, row.ends_at, row.timezone),
     url,
   });
+  if (kind === "feedback_request") {
+    const web = feedbackUrl(Number(payload.rsvpId));
+    const text = `*${mail.subject}*\nTell the organizers how it went.`;
+    return deps.postDm(row.slack_id, `${text}\n${web}`, [
+      { type: "section", text: { type: "mrkdwn", text } },
+      {
+        type: "actions",
+        elements: [
+          {
+            type: "button",
+            style: "primary",
+            text: { type: "plain_text", text: "Give feedback" },
+            action_id: FEEDBACK_ACTION_ID,
+            value: String(payload.rsvpId),
+          },
+        ],
+      },
+      {
+        type: "context",
+        elements: [{ type: "mrkdwn", text: `Or <${web}|answer on the web>.` }],
+      },
+    ]);
+  }
+
   const message = broadcastMessage(kind, payload);
   const body = message ? `${escapeSlack(message)}\n` : "";
   await deps.postDm(row.slack_id, `*${mail.subject}*\n${body}${url}`);
