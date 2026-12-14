@@ -1,0 +1,138 @@
+.page {
+  flex: 1;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 64px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.eyebrow {
+  color: var(--faint);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.title {
+  font-size: clamp(2rem, 6vw, 2.75rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+
+.sub {
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 17px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.legend {
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.optional {
+  color: var(--faint);
+  font-weight: 400;
+}
+
+.rating {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+
+.rating .legend {
+  grid-column: 1 / -1;
+}
+
+.star {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 4px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 150ms var(--ease-out);
+}
+
+.star input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.star:hover {
+  border-color: var(--line-strong);
+}
+
+.star:has(input:checked) {
+  border-color: var(--accent);
+}
+
+.star:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.starNum {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.starLabel {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.comment {
+  width: 100%;
+  padding: 10px 12px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.comment:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.error {
+  color: var(--danger-text);
+  font-size: 15px;
+}
+
+.thanks {
+  color: var(--green);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .star {
+    transition: none;
+  }
+}

@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
-import { queueReminders } from "@/lib/reminders";
+import { queueFeedbackRequests, queueReminders } from "@/lib/reminders";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -101,5 +101,79 @@ describe("queueReminders", () => {
   it("skips people who rsvped or got promoted within the last day before the event", async () => {
     await setup("12 hours", "1 hour");
     expect(await queueReminders()).toBe(0);
+  });
+});
+
+describe("queueFeedbackRequests", () => {
+  // startsIn is relative to now, so "-5 hours" means it started 5 hours ago.
+  async function ended(
+    startsIn: string,
+    opts: { endsIn?: string; enabled?: boolean; status?: string } = {},
+  ) {
+    const ctx = await setup(startsIn, "3 days", opts.status);
+    await getPool().query(
+      `UPDATE events SET feedback_enabled = $2,
+              ends_at = CASE WHEN $3::interval IS NULL THEN NULL ELSE now() + $3::interval END
+       WHERE id = $1`,
+      [ctx.eventId, opts.enabled ?? true, opts.endsIn ?? null],
+    );
+    return ctx;
+  }
+
+  it("queues one email and one Slack request once, after the event ends", async () => {
+    const { rsvpId } = await ended("-5 hours", { endsIn: "-1 hour" });
+    expect(await queueFeedbackRequests()).toBe(2);
+    expect(await queueFeedbackRequests()).toBe(0);
+    const { rows } = await getPool().query(
+      "SELECT channel, kind, payload FROM outbox ORDER BY channel",
+    );
+    expect(rows).toEqual([
+      { channel: "email", kind: "feedback_request", payload: { rsvpId } },
+      { channel: "slack", kind: "feedback_request", payload: { rsvpId } },
+    ]);
+  });
+
+  it("waits for the end time, not the start", async () => {
+    await ended("-5 hours", { endsIn: "1 hour" });
+    expect(await queueFeedbackRequests()).toBe(0);
+  });
+
+  it("treats an event with no end as over 3 hours after it starts", async () => {
+    await ended("-2 hours");
+    expect(await queueFeedbackRequests()).toBe(0);
+    await getPool().query(
+      "UPDATE events SET starts_at = now() - interval '4 hours'",
+    );
+    expect(await queueFeedbackRequests()).toBe(2);
+  });
+
+  it("skips events that ended more than 2 days ago", async () => {
+    await ended("-4 days", { endsIn: "-3 days" });
+    expect(await queueFeedbackRequests()).toBe(0);
+  });
+
+  it("skips events with feedback off, cancelled events and undated events", async () => {
+    const { eventId } = await ended("-5 hours", {
+      endsIn: "-1 hour",
+      enabled: false,
+    });
+    expect(await queueFeedbackRequests()).toBe(0);
+
+    await getPool().query(
+      "UPDATE events SET feedback_enabled = true, cancelled_at = now() WHERE id = $1",
+      [eventId],
+    );
+    expect(await queueFeedbackRequests()).toBe(0);
+
+    await getPool().query(
+      "UPDATE events SET cancelled_at = NULL, starts_at = NULL, ends_at = NULL WHERE id = $1",
+      [eventId],
+    );
+    expect(await queueFeedbackRequests()).toBe(0);
+  });
+
+  it("only asks confirmed attendees", async () => {
+    await ended("-5 hours", { endsIn: "-1 hour", status: "waitlisted" });
+    expect(await queueFeedbackRequests()).toBe(0);
   });
 });

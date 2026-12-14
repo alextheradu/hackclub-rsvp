@@ -24,6 +24,7 @@ const RESERVED = new Set([
   "dashboard",
   "oauth",
   "docs",
+  "feedback",
 ]);
 export function validateSlug(slug: string): SlugResult {
   if (!SLUG_FORMAT.test(slug)) {

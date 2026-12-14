@@ -5,7 +5,7 @@ import {
   type OutboxChannel,
   type OutboxJob,
 } from "@/lib/outbox";
-import { queueReminders } from "@/lib/reminders";
+import { queueFeedbackRequests, queueReminders } from "@/lib/reminders";
 
 export type Sender = (job: OutboxJob) => Promise<void>;
 export type Senders = Partial<Record<OutboxChannel, Sender>>;
@@ -75,6 +75,7 @@ export function startOutboxWorker(senders: Senders, intervalMs = 10_000): void {
     running = true;
     try {
       await queueReminders();
+      await queueFeedbackRequests();
       const { sent, retried, dead } = await runOutboxOnce(senders);
       if (retried || dead)
         console.warn(`outbox: ${sent} sent, ${retried} retrying, ${dead} dead`);
