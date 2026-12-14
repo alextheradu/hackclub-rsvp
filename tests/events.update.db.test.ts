@@ -5,9 +5,11 @@ import {
   cancelEvent,
   getEventBySlug,
   updateEvent,
+  updateEventQuestions,
   updateEventTheme,
   type EventChanges,
 } from "@/lib/events";
+import type { Question } from "@/lib/questions";
 import { DEFAULT_THEME } from "@/lib/theme";
 import { cancelRsvp, createRsvp } from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
@@ -501,5 +503,39 @@ describe("updateEvent feedback setting", () => {
 
     await updateEvent(organizer, eventId, changes({ feedbackEnabled: false }));
     expect((await eventRow(eventId)).feedback_enabled).toBe(false);
+  });
+});
+
+describe("updateEventQuestions", () => {
+  const questions: Question[] = [
+    { id: "gh", label: "GitHub", type: "text", required: true, options: [] },
+    {
+      id: "size",
+      label: "Shirt size",
+      type: "select",
+      required: false,
+      options: ["S", "M"],
+    },
+  ];
+
+  it("starts with no questions", async () => {
+    await setup();
+    expect((await getEventBySlug("my-event"))?.questions).toEqual([]);
+  });
+
+  it("saves the questions for an org member", async () => {
+    const { organizer, eventId } = await setup();
+    expect(await updateEventQuestions(organizer, eventId, questions)).toBe(
+      "ok",
+    );
+    expect((await getEventBySlug("my-event"))?.questions).toEqual(questions);
+  });
+
+  it("rejects someone outside the org and changes nothing", async () => {
+    const { outsider, eventId } = await setup();
+    expect(await updateEventQuestions(outsider, eventId, questions)).toBe(
+      "not_member",
+    );
+    expect((await eventRow(eventId)).questions).toEqual([]);
   });
 });

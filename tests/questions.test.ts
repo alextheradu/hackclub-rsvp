@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_QUESTIONS,
   parseQuestions,
+  parseQuestionsForm,
   validateAnswers,
   type Question,
 } from "@/lib/questions";
@@ -26,7 +27,13 @@ describe("parseQuestions", () => {
         },
       ]),
     ).toEqual([
-      { id: "a1", label: "Your GitHub", type: "text", required: true, options: [] },
+      {
+        id: "a1",
+        label: "Your GitHub",
+        type: "text",
+        required: true,
+        options: [],
+      },
       {
         id: "b2",
         label: "Shirt size",
@@ -70,7 +77,13 @@ const QUESTIONS: Question[] = [
     required: true,
     options: ["S", "M"],
   },
-  { id: "coc", label: "I agree", type: "checkbox", required: true, options: [] },
+  {
+    id: "coc",
+    label: "I agree",
+    type: "checkbox",
+    required: true,
+    options: [],
+  },
   { id: "news", label: "News", type: "checkbox", required: false, options: [] },
 ];
 
@@ -108,7 +121,11 @@ describe("validateAnswers", () => {
   });
 
   it("rejects an option that is not on the list", () => {
-    const result = validateAnswers(QUESTIONS, { gh: "x", size: "XL", coc: "on" });
+    const result = validateAnswers(QUESTIONS, {
+      gh: "x",
+      size: "XL",
+      coc: "on",
+    });
     expect(result).toEqual({
       ok: false,
       errors: { size: "Pick one of the options." },
@@ -131,5 +148,78 @@ describe("validateAnswers", () => {
       ok: true,
       answers: {},
     });
+  });
+});
+
+describe("parseQuestionsForm", () => {
+  const form = (items: unknown) => parseQuestionsForm(JSON.stringify(items));
+  const text = { id: "a", label: "GitHub", type: "text", required: true };
+
+  it("accepts a valid list and cleans it", () => {
+    expect(
+      form([
+        { ...text, label: "  Your   GitHub " },
+        { id: "b", label: "Size", type: "select", options: [" S ", "M", ""] },
+      ]),
+    ).toEqual({
+      ok: true,
+      questions: [
+        {
+          id: "a",
+          label: "Your GitHub",
+          type: "text",
+          required: true,
+          options: [],
+        },
+        {
+          id: "b",
+          label: "Size",
+          type: "select",
+          required: false,
+          options: ["S", "M"],
+        },
+      ],
+    });
+  });
+
+  it("accepts an empty list", () => {
+    expect(form([])).toEqual({ ok: true, questions: [] });
+  });
+
+  it("rejects input the editor would never send", () => {
+    const unreadable = {
+      ok: false,
+      error: "Couldn't read the questions. Reload and try again.",
+    };
+    expect(parseQuestionsForm("not json")).toEqual(unreadable);
+    expect(form({})).toEqual(unreadable);
+    expect(form([{ ...text, id: "Bad Id" }])).toEqual(unreadable);
+    expect(form([text, text])).toEqual(unreadable);
+    expect(form([{ ...text, type: "date" }])).toEqual(unreadable);
+  });
+
+  it("explains what the organizer needs to fix", () => {
+    const select = { id: "b", label: "Size", type: "select" };
+    expect(form([text, { ...text, id: "b", label: " " }])).toEqual({
+      ok: false,
+      error: "Question 2 needs a label.",
+    });
+    expect(form([{ ...text, label: "x".repeat(101) }])).toMatchObject({
+      error: "Question 1 label is over 100 characters.",
+    });
+    expect(form([{ ...select, options: ["S"] }])).toMatchObject({
+      error: "Question 1 needs at least 2 options.",
+    });
+    expect(form([{ ...select, options: ["S", "S"] }])).toMatchObject({
+      error: "Question 1 has the same option twice.",
+    });
+    expect(
+      form([
+        { ...select, options: Array.from({ length: 21 }, (_, i) => `${i}`) },
+      ]),
+    ).toMatchObject({ error: "Question 1 has more than 20 options." });
+    expect(
+      form(Array.from({ length: 11 }, (_, i) => ({ ...text, id: `q${i}` }))),
+    ).toMatchObject({ error: "Add up to 10 questions." });
   });
 });

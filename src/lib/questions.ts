@@ -1,4 +1,9 @@
-export const QUESTION_TYPES = ["text", "long_text", "select", "checkbox"] as const;
+export const QUESTION_TYPES = [
+  "text",
+  "long_text",
+  "select",
+  "checkbox",
+] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 
 export type Question = {
@@ -88,8 +93,82 @@ export function validateAnswers(
       continue;
     }
     const max = ANSWER_MAX[q.type];
-    if (value.length > max) errors[q.id] = `Keep it under ${max + 1} characters.`;
+    if (value.length > max)
+      errors[q.id] = `Keep it under ${max + 1} characters.`;
     else answers[q.id] = value;
   }
-  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, answers };
+  return Object.keys(errors).length
+    ? { ok: false, errors }
+    : { ok: true, answers };
+}
+
+export type ParsedQuestionsForm =
+  { ok: true; questions: Question[] } | { ok: false; error: string };
+
+// Strict: the organizer's editor posts its question list as JSON. Unlike
+// parseQuestions, anything wrong is reported instead of dropped.
+export function parseQuestionsForm(json: string): ParsedQuestionsForm {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    raw = null;
+  }
+  if (!Array.isArray(raw)) {
+    return {
+      ok: false,
+      error: "Couldn't read the questions. Reload and try again.",
+    };
+  }
+  if (raw.length > MAX_QUESTIONS) {
+    return { ok: false, error: `Add up to ${MAX_QUESTIONS} questions.` };
+  }
+
+  const questions: Question[] = [];
+  const ids = new Set<string>();
+  for (const [index, item] of raw.entries()) {
+    const fail = (problem: string) => ({
+      ok: false as const,
+      error: `Question ${index + 1} ${problem}`,
+    });
+    const q = (item && typeof item === "object" ? item : {}) as Record<
+      string,
+      unknown
+    >;
+    const id = typeof q.id === "string" ? q.id : "";
+    const type = QUESTION_TYPES.find((t) => t === q.type);
+    if (!ID.test(id) || ids.has(id) || !type) {
+      return {
+        ok: false,
+        error: "Couldn't read the questions. Reload and try again.",
+      };
+    }
+    ids.add(id);
+
+    const label = clean(q.label, Infinity);
+    if (!label) return fail("needs a label.");
+    if (label.length > LABEL_MAX) {
+      return fail(`label is over ${LABEL_MAX} characters.`);
+    }
+
+    let options: string[] = [];
+    if (type === "select") {
+      options = (Array.isArray(q.options) ? q.options : [])
+        .map((o) => clean(o, Infinity))
+        .filter(Boolean);
+      if (options.length < 2) return fail("needs at least 2 options.");
+      if (options.length > MAX_OPTIONS) {
+        return fail(`has more than ${MAX_OPTIONS} options.`);
+      }
+      if (options.some((o) => o.length > OPTION_MAX)) {
+        return fail(`has an option over ${OPTION_MAX} characters.`);
+      }
+      if (new Set(options).size !== options.length) {
+        return fail("has the same option twice.");
+      }
+    }
+
+    questions.push({ id, label, type, required: q.required === true, options });
+  }
+  return { ok: true, questions };
 }

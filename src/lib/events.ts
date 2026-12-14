@@ -541,3 +541,15 @@ export async function updateEventTheme(
     WHERE m.org_id = e.org_id AND m.user_id = ${userId} AND e.id = ${eventId}`);
   return rows > 0 ? "ok" : "not_member";
 }
+
+export async function updateEventQuestions(
+  userId: number,
+  eventId: number,
+  questions: Question[],
+): Promise<"ok" | "not_member"> {
+  const rows = await q().exec(sql`
+    UPDATE events e SET questions = ${JSON.stringify(questions)}::jsonb
+    FROM org_members m
+    WHERE m.org_id = e.org_id AND m.user_id = ${userId} AND e.id = ${eventId}`);
+  return rows > 0 ? "ok" : "not_member";
+}
