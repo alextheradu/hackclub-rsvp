@@ -1,4 +1,7 @@
+import { randomUUID } from "node:crypto";
 import type { EventKind } from "@/lib/slug";
+import { containsProfanity } from "@/lib/profanity";
+import { hit } from "@/lib/ratelimit";
 import { queueChannelInvites } from "@/lib/channel-invites";
 import { q, sql, withTx, type Queryable } from "@/lib/db";
 import { changedFields } from "@/lib/event-changes";
@@ -280,6 +283,65 @@ export async function canManageEvent(
     JOIN org_members m ON m.org_id = e.org_id
     WHERE e.id = ${eventId} AND m.user_id = ${userId}`);
   return rows > 0;
+}
+
+export const BROADCAST_MAX_LENGTH = 2000;
+export const BROADCASTS_PER_DAY = 3;
+
+export type BroadcastResult =
+  | { ok: true; recipients: number }
+  | {
+      ok: false;
+      reason:
+        | "empty"
+        | "too_long"
+        | "profanity"
+        | "not_member"
+        | "cancelled"
+        | "rate_limited";
+    };
+
+// Queues the organizer's message to everyone confirmed or waitlisted. The text
+// rides in each job's payload, so there is no broadcasts table.
+export async function queueBroadcast(
+  userId: number,
+  eventId: number,
+  rawMessage: string,
+): Promise<BroadcastResult> {
+  const message = rawMessage.trim();
+  if (!message) return { ok: false, reason: "empty" };
+  if (message.length > BROADCAST_MAX_LENGTH)
+    return { ok: false, reason: "too_long" };
+  if (containsProfanity(message)) return { ok: false, reason: "profanity" };
+
+  return withTx(async (client) => {
+    const db = q(client);
+    const event = await db.maybe<{ cancelled_at: Date | null }>(sql`
+      SELECT e.cancelled_at FROM events e
+      JOIN org_members m ON m.org_id = e.org_id
+      WHERE e.id = ${eventId} AND m.user_id = ${userId}
+      FOR UPDATE OF e`);
+    if (!event) return { ok: false as const, reason: "not_member" as const };
+    if (event.cancelled_at !== null)
+      return { ok: false as const, reason: "cancelled" as const };
+    // Per event, not per organizer, so co-organizers share the budget.
+    if (
+      !(await hit(`broadcast:event:${eventId}`, BROADCASTS_PER_DAY, 86400))
+        .allowed
+    )
+      return { ok: false as const, reason: "rate_limited" as const };
+
+    const recipients = await db.exec(sql`
+      INSERT INTO outbox (channel, kind, payload, dedupe_key)
+      SELECT c.channel, 'event_broadcast',
+             json_build_object('rsvpId', r.id, 'message', ${message}::text),
+             'event_broadcast:' || ${randomUUID()}::text || ':' || c.channel || ':' || r.id
+      FROM rsvps r
+      CROSS JOIN (VALUES ('email'), ('slack')) AS c(channel)
+      WHERE r.event_id = ${eventId} AND r.status IN ('confirmed', 'waitlisted')
+      ORDER BY r.id, c.channel`);
+    return { ok: true as const, recipients: recipients / 2 };
+  });
 }
 
 export type CancelEventResult = "ok" | "not_member" | "already_cancelled";

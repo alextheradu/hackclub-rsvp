@@ -246,6 +246,46 @@ describe("emailSender", () => {
     expect(transport.sent).toHaveLength(0);
   });
 
+  it("emails an organizer broadcast with its text", async () => {
+    const { ada, eventId } = await setup();
+    const rsvp = await createRsvp(eventId, ada);
+    if ("error" in rsvp) throw new Error(rsvp.error);
+    await getPool().query("DELETE FROM outbox");
+    await enqueue(getPool(), {
+      channel: "email",
+      kind: "event_broadcast",
+      payload: { rsvpId: rsvp.id, message: "Bring a laptop." },
+    });
+
+    const transport = fakeTransport();
+    await runOutboxOnce({ email: emailSender(transport, "a@b.c") });
+
+    expect(transport.sent).toHaveLength(1);
+    expect(transport.sent[0].subject).toBe("Update from Hack Club: Hack Night");
+    expect(transport.sent[0].text).toContain("Bring a laptop.");
+  });
+
+  it("does not send a broadcast that lost its text", async () => {
+    const { ada, eventId } = await setup();
+    const rsvp = await createRsvp(eventId, ada);
+    if ("error" in rsvp) throw new Error(rsvp.error);
+    await getPool().query("DELETE FROM outbox");
+    await enqueue(getPool(), {
+      channel: "email",
+      kind: "event_broadcast",
+      payload: { rsvpId: rsvp.id },
+    });
+
+    const transport = fakeTransport();
+    await runOutboxOnce({ email: emailSender(transport, "a@b.c") });
+
+    expect(transport.sent).toHaveLength(0);
+    const { rows } = await getPool().query(
+      "SELECT last_error FROM outbox WHERE kind = 'event_broadcast'",
+    );
+    expect(rows[0].last_error).toBe("event_broadcast_missing_message");
+  });
+
   it("emails the latest time and place when the event changed, waitlist included", async () => {
     const { ada, grace, eventId } = await setup(1);
     const adaRsvp = await createRsvp(eventId, ada);

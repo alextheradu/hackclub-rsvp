@@ -6,6 +6,7 @@ import {
   createRsvp,
   deleteRsvp,
   getRsvpSummary,
+  setNotifications,
 } from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
@@ -427,6 +428,7 @@ describe("getRsvpSummary", () => {
       confirmedCount: 2,
       waitlistedCount: 1,
       myStatus: null,
+      muted: false,
     });
   });
 
@@ -436,6 +438,7 @@ describe("getRsvpSummary", () => {
       confirmedCount: 0,
       waitlistedCount: 0,
       myStatus: null,
+      muted: false,
     });
   });
 
@@ -464,5 +467,40 @@ describe("getRsvpSummary", () => {
     const summary = await getRsvpSummary(eventId, a);
     expect(typeof summary.confirmedCount).toBe("number");
     expect(typeof summary.waitlistedCount).toBe("number");
+  });
+});
+
+describe("setNotifications", () => {
+  it("mutes and unmutes the user's own RSVP", async () => {
+    const { eventId } = await makeEvent();
+    const [a, b] = await makeUsers(2);
+    await createRsvp(eventId, a);
+    await createRsvp(eventId, b);
+
+    expect(await setNotifications(eventId, a, false)).toBe(true);
+    expect((await getRsvpSummary(eventId, a)).muted).toBe(true);
+    expect((await getRsvpSummary(eventId, b)).muted).toBe(false);
+
+    expect(await setNotifications(eventId, a, true)).toBe(true);
+    expect((await getRsvpSummary(eventId, a)).muted).toBe(false);
+  });
+
+  it("does nothing without an active RSVP", async () => {
+    const { eventId } = await makeEvent();
+    const [a, b] = await makeUsers(2);
+    await createRsvp(eventId, a);
+    await cancelRsvp(eventId, a);
+    expect(await setNotifications(eventId, a, false)).toBe(false);
+    expect(await setNotifications(eventId, b, false)).toBe(false);
+  });
+
+  it("starts a fresh RSVP unmuted after a muted one was cancelled", async () => {
+    const { eventId } = await makeEvent();
+    const [a] = await makeUsers(1);
+    await createRsvp(eventId, a);
+    await setNotifications(eventId, a, false);
+    await cancelRsvp(eventId, a);
+    await createRsvp(eventId, a);
+    expect((await getRsvpSummary(eventId, a)).muted).toBe(false);
   });
 });

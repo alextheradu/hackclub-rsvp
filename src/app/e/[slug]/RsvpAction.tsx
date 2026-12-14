@@ -4,7 +4,12 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import buttons from "@/components/buttons.module.css";
 import type { RsvpButtonState } from "@/lib/rsvp-state";
-import { cancelAction, rsvpAction, type RsvpFormState } from "./actions";
+import {
+  cancelAction,
+  notificationsAction,
+  rsvpAction,
+  type RsvpFormState,
+} from "./actions";
 import styles from "./page.module.css";
 
 type Props = {
@@ -17,6 +22,7 @@ type Props = {
   showCount: boolean;
   countdown: string | null;
   verifiedOnly: boolean;
+  muted: boolean;
 };
 
 const STATUS: Partial<Record<RsvpButtonState, string>> = {
@@ -55,6 +61,22 @@ function SubmitButton({
   );
 }
 
+function MuteButton({ muted }: { muted: boolean }) {
+  const status = useFormStatus();
+  return (
+    <button
+      type="submit"
+      className={styles.muteToggle}
+      disabled={status.pending}
+      aria-busy={status.pending}
+    >
+      {muted
+        ? "Updates muted. Turn emails and DMs back on"
+        : "Mute emails and DMs for this event"}
+    </button>
+  );
+}
+
 export function RsvpAction({
   slug,
   state,
@@ -65,6 +87,7 @@ export function RsvpAction({
   showCount,
   countdown,
   verifiedOnly,
+  muted,
 }: Props) {
   const [form, formAction] = useActionState(rsvpAction.bind(null, slug), {
     message: null,
@@ -137,6 +160,13 @@ export function RsvpAction({
             pending="Cancelling…"
             variant="ghost"
           />
+        </form>
+      )}
+
+      {mine && (
+        // Turns notifications on when muted, off when not.
+        <form action={notificationsAction.bind(null, slug, muted)}>
+          <MuteButton muted={muted} />
         </form>
       )}
 

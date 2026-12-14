@@ -19,7 +19,19 @@ export const WANTED_STATUS: Record<EmailKind, readonly string[]> = {
   event_reminder: ["confirmed"],
   event_cancelled: ["confirmed", "waitlisted"],
   event_changed: ["confirmed", "waitlisted"],
+  event_broadcast: ["confirmed", "waitlisted"],
 };
+
+// A broadcast without its text can never be sent, so fail it for good.
+export function broadcastMessage(
+  kind: EmailKind,
+  payload: Record<string, unknown>,
+): string | undefined {
+  if (kind !== "event_broadcast") return undefined;
+  if (typeof payload.message !== "string" || !payload.message)
+    throw new Error("event_broadcast_missing_message");
+  return payload.message;
+}
 
 // Skipped if the domain was removed (or failed) after the warning was queued.
 async function sendDomainExpiring(
@@ -98,6 +110,7 @@ export function emailSender(transport: MailTransport, from: string): Sender {
     if (!WANTED_STATUS[job.kind].includes(row.status)) return;
 
     const mail = renderEmail(job.kind, {
+      message: broadcastMessage(job.kind, job.payload),
       name: row.name,
       eventTitle: row.title,
       orgName: row.org_name,

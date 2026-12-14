@@ -97,6 +97,11 @@ export function EditEventForm({ slug, kind, initial }: Props) {
         </p>
       )}
 
+      <p className={form.hint}>
+        Changing the time, location or online link emails and DMs everyone who
+        RSVPed, including the waitlist, about 10 minutes after you save.
+      </p>
+
       <div className={styles.saveRow}>
         <p className={styles.saved} role="status">
           {!pending && !dirty && state.saved}

@@ -2,7 +2,7 @@ import { checkEligibility, type Eligibility } from "@/lib/eligibility";
 import { escapeSlack, inviteToChannel, postDm, SlackError } from "@/lib/slack";
 import { q, sql } from "@/lib/db";
 import { rootDomain } from "@/lib/domain";
-import { WANTED_STATUS } from "@/lib/email-sender";
+import { broadcastMessage, WANTED_STATUS } from "@/lib/email-sender";
 import {
   renderEmail,
   type EmailKind,
@@ -76,6 +76,7 @@ async function sendInvite(
 async function sendDm(
   kind: EmailKind,
   row: SlackRow,
+  payload: Record<string, unknown>,
   deps: SlackDeps,
 ): Promise<void> {
   if (!row.slack_id || !row.notifications_enabled) return;
@@ -93,7 +94,9 @@ async function sendDm(
     when: formatEventWhen(row.starts_at, row.ends_at, row.timezone),
     url,
   });
-  await deps.postDm(row.slack_id, `*${mail.subject}*\n${url}`);
+  const message = broadcastMessage(kind, payload);
+  const body = message ? `${escapeSlack(message)}\n` : "";
+  await deps.postDm(row.slack_id, `*${mail.subject}*\n${body}${url}`);
 }
 
 async function sendOrganizerInvite(
@@ -122,6 +125,6 @@ export function slackSender(deps: SlackDeps = REAL): Sender {
     if (!row) return;
     if (job.kind === "channel_invite")
       return sendInvite(row, job.payload, deps);
-    return sendDm(job.kind, row, deps);
+    return sendDm(job.kind, row, job.payload, deps);
   };
 }

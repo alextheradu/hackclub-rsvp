@@ -158,6 +158,8 @@ export type RsvpSummary = {
   confirmedCount: number;
   waitlistedCount: number;
   myStatus: "confirmed" | "waitlisted" | null;
+  // Only meaningful when myStatus is set.
+  muted: boolean;
 };
 
 export async function getRsvpSummary(
@@ -171,18 +173,37 @@ export async function getRsvpSummary(
     FROM rsvps WHERE event_id = ${eventId}`);
 
   let myStatus: RsvpSummary["myStatus"] = null;
+  let muted = false;
   if (userId !== null) {
-    const mine = await db.maybe<{ status: "confirmed" | "waitlisted" }>(sql`
-      SELECT status FROM rsvps
+    const mine = await db.maybe<{
+      status: "confirmed" | "waitlisted";
+      notifications_enabled: boolean;
+    }>(sql`
+      SELECT status, notifications_enabled FROM rsvps
       WHERE event_id = ${eventId} AND user_id = ${userId} AND status <> 'cancelled'`);
     myStatus = mine?.status ?? null;
+    muted = mine ? !mine.notifications_enabled : false;
   }
 
   return {
     confirmedCount: counts.confirmed,
     waitlistedCount: counts.waitlisted,
     myStatus,
+    muted,
   };
+}
+
+// Mutes every email and DM for this one RSVP. Returns false when the person
+// has no active RSVP for the event.
+export async function setNotifications(
+  eventId: number,
+  userId: number,
+  enabled: boolean,
+): Promise<boolean> {
+  const updated = await q().exec(sql`
+    UPDATE rsvps SET notifications_enabled = ${enabled}
+    WHERE event_id = ${eventId} AND user_id = ${userId} AND status <> 'cancelled'`);
+  return updated === 1;
 }
 
 export type RsvpStatus = "confirmed" | "waitlisted" | "cancelled";

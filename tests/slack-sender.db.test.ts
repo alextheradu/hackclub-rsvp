@@ -201,6 +201,35 @@ describe("slackSender DMs", () => {
     expect(slack.dms[0].text).toContain("Updated: Hack Night");
   });
 
+  it("DMs a broadcast with its text escaped so it can't ping", async () => {
+    const { ada, eventId } = await setup();
+    const rsvpId = await rsvp(eventId, ada);
+    const slack = fakeSlack();
+    await slackSender(slack.deps)({
+      ...job("event_broadcast", rsvpId),
+      payload: { rsvpId, message: "Doors at 6 <!channel>" },
+    });
+    expect(slack.dms).toHaveLength(1);
+    expect(slack.dms[0].text).toContain("Update from Hack Club: Hack Night");
+    expect(slack.dms[0].text).toContain("Doors at 6 &lt;!channel&gt;");
+    expect(slack.dms[0].text).toContain("/hack-night");
+  });
+
+  it("skips a broadcast for someone who muted the event", async () => {
+    const { ada, eventId } = await setup();
+    const rsvpId = await rsvp(eventId, ada);
+    await getPool().query(
+      "UPDATE rsvps SET notifications_enabled = false WHERE id = $1",
+      [rsvpId],
+    );
+    const slack = fakeSlack();
+    await slackSender(slack.deps)({
+      ...job("event_broadcast", rsvpId),
+      payload: { rsvpId, message: "hi" },
+    });
+    expect(slack.dms).toHaveLength(0);
+  });
+
   it("rejects an unknown kind as permanent", async () => {
     const slack = fakeSlack();
     await expect(

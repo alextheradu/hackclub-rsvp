@@ -1,0 +1,145 @@
+import { resolve } from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { closePool, getPool } from "@/lib/db";
+import {
+  BROADCAST_MAX_LENGTH,
+  cancelEvent,
+  queueBroadcast,
+} from "@/lib/events";
+import { cancelRsvp, createRsvp } from "@/lib/rsvps";
+import { runMigrations } from "../scripts/migrate.mjs";
+import { resetDb, wipeSchema } from "./helpers/db";
+
+beforeAll(async () => {
+  await wipeSchema();
+  await runMigrations(getPool(), resolve(__dirname, "../migrations"));
+});
+
+beforeEach(async () => {
+  await resetDb();
+});
+
+afterAll(async () => {
+  await closePool();
+});
+
+async function makeUser(handle: string): Promise<number> {
+  const { rows } = await getPool().query(
+    "INSERT INTO users (hca_id, email, name) VALUES ($1, $2, $3) RETURNING id",
+    [`ident!${handle}`, `${handle}@example.com`, handle],
+  );
+  return Number(rows[0].id);
+}
+
+async function setup(capacity: number | null = null) {
+  const organizer = await makeUser("organizer");
+  const outsider = await makeUser("outsider");
+  const org = await getPool().query(
+    "INSERT INTO orgs (name, slug) VALUES ('Club', 'club') RETURNING id",
+  );
+  const orgId = Number(org.rows[0].id);
+  await getPool().query(
+    "INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'owner')",
+    [orgId, organizer],
+  );
+  const event = await getPool().query(
+    `INSERT INTO events (org_id, slug, title, starts_at, kind, capacity)
+     VALUES ($1, 'my-event', 'My Event', now() + interval '7 days', 'ysws', $2) RETURNING id`,
+    [orgId, capacity],
+  );
+  return { organizer, outsider, orgId, eventId: Number(event.rows[0].id) };
+}
+
+async function broadcastJobs() {
+  const { rows } = await getPool().query(
+    `SELECT channel, (payload->>'rsvpId')::int AS rsvp_id, payload->>'message' AS message, dedupe_key
+     FROM outbox WHERE kind = 'event_broadcast' ORDER BY id`,
+  );
+  return rows;
+}
+
+describe("queueBroadcast", () => {
+  it("queues an email and a Slack job for each confirmed and waitlisted person", async () => {
+    const { organizer, eventId } = await setup(1);
+    const [a, b, c] = [
+      await makeUser("a"),
+      await makeUser("b"),
+      await makeUser("c"),
+    ];
+    await createRsvp(eventId, a);
+    await createRsvp(eventId, b);
+    await createRsvp(eventId, c);
+    await cancelRsvp(eventId, c);
+
+    expect(
+      await queueBroadcast(organizer, eventId, "  Doors open at 6!  "),
+    ).toEqual({ ok: true, recipients: 2 });
+
+    const jobs = await broadcastJobs();
+    expect(jobs).toHaveLength(4);
+    expect(jobs.every((j) => j.message === "Doors open at 6!")).toBe(true);
+    expect(new Set(jobs.map((j) => j.channel))).toEqual(
+      new Set(["email", "slack"]),
+    );
+  });
+
+  it("sends a second, identical broadcast instead of deduping it away", async () => {
+    const { organizer, eventId } = await setup();
+    await createRsvp(eventId, await makeUser("a"));
+    await queueBroadcast(organizer, eventId, "Same text");
+    await queueBroadcast(organizer, eventId, "Same text");
+    expect(await broadcastJobs()).toHaveLength(4);
+  });
+
+  it("rejects empty, too long and profane messages without using the budget", async () => {
+    const { organizer, eventId } = await setup();
+    expect(await queueBroadcast(organizer, eventId, "   ")).toEqual({
+      ok: false,
+      reason: "empty",
+    });
+    expect(
+      await queueBroadcast(
+        organizer,
+        eventId,
+        "x".repeat(BROADCAST_MAX_LENGTH + 1),
+      ),
+    ).toEqual({ ok: false, reason: "too_long" });
+    expect(await queueBroadcast(organizer, eventId, "what the fuck")).toEqual({
+      ok: false,
+      reason: "profanity",
+    });
+    for (let i = 0; i < 3; i++) {
+      expect((await queueBroadcast(organizer, eventId, `hi ${i}`)).ok).toBe(
+        true,
+      );
+    }
+  });
+
+  it("allows 3 broadcasts per event per day", async () => {
+    const { organizer, eventId } = await setup();
+    for (let i = 0; i < 3; i++) {
+      expect((await queueBroadcast(organizer, eventId, `hi ${i}`)).ok).toBe(
+        true,
+      );
+    }
+    expect(await queueBroadcast(organizer, eventId, "one more")).toEqual({
+      ok: false,
+      reason: "rate_limited",
+    });
+  });
+
+  it("refuses non-members and cancelled events", async () => {
+    const { organizer, outsider, eventId } = await setup();
+    await createRsvp(eventId, await makeUser("a"));
+    expect(await queueBroadcast(outsider, eventId, "hi")).toEqual({
+      ok: false,
+      reason: "not_member",
+    });
+    await cancelEvent(organizer, eventId);
+    expect(await queueBroadcast(organizer, eventId, "hi")).toEqual({
+      ok: false,
+      reason: "cancelled",
+    });
+    expect(await broadcastJobs()).toEqual([]);
+  });
+});

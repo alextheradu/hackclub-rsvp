@@ -6,7 +6,12 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getEventBySlug } from "@/lib/events";
 import { signInUrl } from "@/lib/handoff";
-import { cancelRsvp, createRsvp, RSVP_ERROR_MESSAGES } from "@/lib/rsvps";
+import {
+  cancelRsvp,
+  createRsvp,
+  RSVP_ERROR_MESSAGES,
+  setNotifications,
+} from "@/lib/rsvps";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { validateSlug } from "@/lib/slug";
 
@@ -44,5 +49,16 @@ export async function cancelAction(slug: string): Promise<void> {
   if (!ctx) return;
   if (!(await allowed(ctx.user.id))) return;
   await cancelRsvp(ctx.event.id, ctx.user.id);
+  revalidatePath(`/e/${slug}`);
+}
+
+export async function notificationsAction(
+  slug: string,
+  enabled: boolean,
+): Promise<void> {
+  const ctx = await resolve(slug);
+  if (!ctx) return;
+  if (!(await allowed(ctx.user.id))) return;
+  await setNotifications(ctx.event.id, ctx.user.id, enabled);
   revalidatePath(`/e/${slug}`);
 }

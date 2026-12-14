@@ -205,6 +205,28 @@
   line-height: 1.45;
 }
 
+.muteToggle {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.muteToggle:hover {
+  color: var(--foreground);
+}
+
+.muteToggle:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
 .formError {
   color: var(--danger-text);
   font-size: 13px;

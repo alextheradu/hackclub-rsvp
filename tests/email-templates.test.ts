@@ -42,6 +42,18 @@ describe("renderEmail", () => {
     expect(renderEmail("event_changed", ctx).text).not.toContain("null");
   });
 
+  it("puts the organizer's broadcast text in place of the stock body", () => {
+    const mail = renderEmail("event_broadcast", {
+      ...ctx,
+      message: "Bring a laptop.\n<b>Doors</b> at 6",
+    });
+    expect(mail.subject).toBe("Update from Hack Club: Hack Night");
+    expect(mail.text).toContain("Bring a laptop.\n<b>Doors</b> at 6");
+    expect(mail.html).toContain(
+      "<p>Bring a laptop.<br>&lt;b&gt;Doors&lt;/b&gt; at 6</p>",
+    );
+  });
+
   it("falls back to a plain greeting without a name", () => {
     expect(renderEmail("rsvp_confirmed", { ...ctx, name: null }).text).toMatch(
       /^Hey,/,

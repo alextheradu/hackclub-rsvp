@@ -80,6 +80,7 @@ async function RsvpSection({
           : null
       }
       verifiedOnly={event.requiresVerification}
+      muted={summary.muted}
     />
   );
 }

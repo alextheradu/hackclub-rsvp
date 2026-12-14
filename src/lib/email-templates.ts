@@ -4,7 +4,8 @@ export type EmailKind =
   | "waitlist_promoted"
   | "event_reminder"
   | "event_cancelled"
-  | "event_changed";
+  | "event_changed"
+  | "event_broadcast";
 
 export type EmailContext = {
   name: string | null;
@@ -12,12 +13,14 @@ export type EmailContext = {
   orgName: string;
   when: string;
   where?: string | null;
+  // The organizer's own text; replaces the stock body (event_broadcast).
+  message?: string;
   url: string;
 };
 
 const COPY: Record<
   EmailKind,
-  { subject: (title: string) => string; body: string }
+  { subject: (title: string, org: string) => string; body: string }
 > = {
   rsvp_confirmed: {
     subject: (title) => `You're going to ${title}`,
@@ -43,6 +46,10 @@ const COPY: Record<
     subject: (title) => `Updated: ${title}`,
     body: "Heads up: the organizers changed when or where this happens. Here are the latest details.",
   },
+  event_broadcast: {
+    subject: (title, org) => `Update from ${org}: ${title}`,
+    body: "",
+  },
 };
 
 export function isEmailKind(kind: string): kind is EmailKind {
@@ -60,6 +67,7 @@ export function escapeHtml(text: string): string {
 
 export function renderEmail(kind: EmailKind, ctx: EmailContext) {
   const copy = COPY[kind];
+  const body = ctx.message ?? copy.body;
   const greeting = ctx.name ? `Hey ${ctx.name},` : "Hey,";
   const cancel =
     "Can't make it? Cancel from the event page so someone else can have your spot.";
@@ -68,7 +76,7 @@ export function renderEmail(kind: EmailKind, ctx: EmailContext) {
   const text = [
     greeting,
     "",
-    copy.body,
+    body,
     "",
     `${ctx.eventTitle}`,
     `${ctx.orgName} · ${ctx.when}`,
@@ -79,13 +87,17 @@ export function renderEmail(kind: EmailKind, ctx: EmailContext) {
 
   const html = [
     `<p>${escapeHtml(greeting)}</p>`,
-    `<p>${escapeHtml(copy.body)}</p>`,
+    `<p>${escapeHtml(body).replace(/\n/g, "<br>")}</p>`,
     `<p><strong>${escapeHtml(ctx.eventTitle)}</strong><br>${escapeHtml(ctx.orgName)} · ${escapeHtml(ctx.when)}${ctx.where ? `<br>${escapeHtml(ctx.where)}` : ""}</p>`,
     `<p><a href="${escapeHtml(ctx.url)}">View event</a></p>`,
     ...(showCancel ? [`<p style="color:#666">${escapeHtml(cancel)}</p>`] : []),
   ].join("\n");
 
-  return { subject: copy.subject(ctx.eventTitle), text, html };
+  return {
+    subject: copy.subject(ctx.eventTitle, ctx.orgName),
+    text,
+    html,
+  };
 }
 
 export type DomainExpiringContext = {
