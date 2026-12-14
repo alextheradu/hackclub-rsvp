@@ -6,6 +6,7 @@ import { rootDomain } from "@/lib/domain";
 import { getEventDomain } from "@/lib/domains";
 import { eventFormValues } from "@/lib/event-form";
 import { ApiKeys } from "../ApiKeys";
+import { BroadcastForm } from "../BroadcastForm";
 import { CancelEventButton } from "../CancelEventButton";
 import { DomainSettings } from "../DomainSettings";
 import { ReinviteChannelButton } from "../ReinviteChannelButton";
@@ -58,7 +59,7 @@ async function Settings({ params }: Pick<Props, "params">) {
           <h2 id="details-heading" className={styles.sectionTitle}>
             Details
           </h2>
-          <p className={styles.sectionText}>Live on save. No emails sent.</p>
+          <p className={styles.sectionText}>Live on save.</p>
         </div>
         {event.cancelled ? (
           <p className={styles.notice}>
@@ -72,6 +73,23 @@ async function Settings({ params }: Pick<Props, "params">) {
           />
         )}
       </section>
+
+      {!event.cancelled && (
+        <section className={styles.section} aria-labelledby="broadcast-heading">
+          <div>
+            <h2 id="broadcast-heading" className={styles.sectionTitle}>
+              Message attendees
+            </h2>
+            <p className={styles.sectionText}>
+              Everyone going or waitlisted. Up to 3 a day.
+            </p>
+          </div>
+          <BroadcastForm
+            slug={event.slug}
+            recipients={counts.confirmedCount + counts.waitlistedCount}
+          />
+        </section>
+      )}
 
       {event.slackChannelId && !event.cancelled && (
         <section className={styles.section} aria-labelledby="slack-heading">

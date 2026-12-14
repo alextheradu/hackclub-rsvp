@@ -20,9 +20,13 @@ import {
 } from "@/lib/domains";
 import { parseEventChanges } from "@/lib/event-form";
 import {
+  BROADCAST_MAX_LENGTH,
+  BROADCASTS_PER_DAY,
+  type BroadcastResult,
   canManageEvent,
   cancelEvent,
   getEventBySlug,
+  queueBroadcast,
   updateEvent,
   updateEventTheme,
   type UpdateEventResult,
@@ -190,6 +194,52 @@ export async function reinviteChannelAction(
       count === 0
         ? "Everyone going is already invited."
         : `Inviting ${count} ${count === 1 ? "person" : "people"}. It can take a few minutes.`,
+  };
+}
+
+export type BroadcastState = { error: string | null; done: string | null };
+
+const BROADCAST_MESSAGES: Record<
+  Extract<BroadcastResult, { ok: false }>["reason"],
+  string
+> = {
+  empty: "Write a message first.",
+  too_long: `Keep it under ${BROADCAST_MAX_LENGTH} characters.`,
+  profanity: PROFANITY_MESSAGE,
+  not_member: "Event not found.",
+  cancelled: "This event is cancelled.",
+  rate_limited: `You can send ${BROADCASTS_PER_DAY} messages per event per day. Try again tomorrow.`,
+};
+
+export async function broadcastAction(
+  slug: string,
+  _prev: BroadcastState,
+  formData: FormData,
+): Promise<BroadcastState> {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
+  const fail = (error: string): BroadcastState => ({ error, done: null });
+  if (!(await hit(`broadcast:user:${user.id}`, 10, 60)).allowed) {
+    return fail(RATE_LIMIT_MESSAGE);
+  }
+
+  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  if (!event) return fail("Event not found.");
+
+  const message = formData.get("message");
+  const result = await queueBroadcast(
+    user.id,
+    event.id,
+    typeof message === "string" ? message : "",
+  );
+  if (!result.ok) return fail(BROADCAST_MESSAGES[result.reason]);
+  const n = result.recipients;
+  return {
+    error: null,
+    done:
+      n === 0
+        ? "Nobody has RSVPed yet, so nothing was sent."
+        : `Sending to ${n} ${n === 1 ? "person" : "people"}.`,
   };
 }
 
