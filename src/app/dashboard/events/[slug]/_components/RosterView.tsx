@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { PublicEvent } from "@/lib/events";
+import type { Question } from "@/lib/questions";
 import type { RosterCounts, RosterEntry } from "@/lib/roster";
 import {
   rosterHref,
@@ -69,12 +70,45 @@ function Avatar({ entry }: { entry: RosterEntry }) {
   );
 }
 
+function Answers({
+  entry,
+  questions,
+}: {
+  entry: RosterEntry;
+  questions: Question[];
+}) {
+  const answered = questions.filter(
+    (q) => entry.answers[q.id] !== undefined && entry.answers[q.id] !== "",
+  );
+  if (answered.length === 0) return null;
+  return (
+    <details className={styles.answers}>
+      <summary>Answers</summary>
+      <dl>
+        {answered.map((q) => {
+          const answer = entry.answers[q.id];
+          return (
+            <div key={q.id}>
+              <dt>{q.label}</dt>
+              <dd>
+                {typeof answer === "boolean" ? (answer ? "Yes" : "No") : answer}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </details>
+  );
+}
+
 function RosterRow({
   entry,
+  questions,
   timeZone,
   deleteFrom,
 }: {
   entry: RosterEntry;
+  questions: Question[];
   timeZone: string;
   // The event slug, when the viewer is a site admin who may delete RSVPs.
   deleteFrom: string | null;
@@ -123,6 +157,7 @@ function RosterRow({
           />
         </form>
       )}
+      <Answers entry={entry} questions={questions} />
     </li>
   );
 }
@@ -217,6 +252,7 @@ export function RosterView({
             <RosterRow
               key={entry.rsvpId}
               entry={entry}
+              questions={event.questions}
               timeZone={event.timezone}
               deleteFrom={canDelete ? event.slug : null}
             />

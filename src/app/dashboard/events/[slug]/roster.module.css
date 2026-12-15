@@ -207,6 +207,38 @@
   grid-area: delete;
 }
 
+.answers {
+  grid-column: 2 / -1;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.answers summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.answers summary:hover {
+  color: var(--foreground);
+}
+
+.answers dl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.answers dt {
+  color: var(--muted);
+}
+
+.answers dd {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .row[data-status="cancelled"] .avatar,
 .row[data-status="cancelled"] .person,
 .row[data-status="cancelled"] .slack {
