@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toCsv } from "@/lib/csv";
 import { rosterCsv } from "@/lib/roster-csv";
+import type { Question } from "@/lib/questions";
 import type { RosterEntry } from "@/lib/roster";
 
 describe("toCsv", () => {
@@ -25,6 +26,7 @@ const entry = (overrides: Partial<RosterEntry> = {}): RosterEntry => ({
   avatarUrl: null,
   status: "confirmed",
   rsvpedAt: new Date("2026-10-31T12:00:00.000Z"),
+  answers: {},
   ...overrides,
 });
 
@@ -50,5 +52,46 @@ describe("rosterCsv", () => {
       entry({ name: '=HYPERLINK("http://x","y")' }),
     ]).split("\r\n")[1];
     expect(row.startsWith(`"'=HYPERLINK`)).toBe(true);
+  });
+});
+
+describe("rosterCsv with questions", () => {
+  const questions: Question[] = [
+    { id: "gh", label: "GitHub", type: "text", required: false, options: [] },
+    {
+      id: "coc",
+      label: "Agreed",
+      type: "checkbox",
+      required: false,
+      options: [],
+    },
+    {
+      id: "bad",
+      label: "=SUM(A1)",
+      type: "text",
+      required: false,
+      options: [],
+    },
+  ];
+
+  it("adds a column per question, in order", () => {
+    const [header, row] = rosterCsv(
+      [entry({ answers: { gh: "octocat", coc: true } })],
+      questions,
+    ).split("\r\n");
+    expect(header).toBe(
+      "name,email,slack_id,status,rsvped_at,GitHub,Agreed,'=SUM(A1)",
+    );
+    expect(row).toBe(
+      "Ada,ada@example.com,U123,confirmed,2026-10-31T12:00:00.000Z,octocat,yes,",
+    );
+  });
+
+  it("writes an unticked box as no and an unanswered question as empty", () => {
+    const row = rosterCsv(
+      [entry({ answers: { coc: false } })],
+      questions,
+    ).split("\r\n")[1];
+    expect(row.endsWith(",,no,")).toBe(true);
   });
 });

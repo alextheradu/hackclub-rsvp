@@ -24,7 +24,7 @@ export async function GET(
   if (!roster) return new Response("Not found", { status: 404 });
 
   // BOM so Excel reads names as UTF-8.
-  return new Response(`﻿${rosterCsv(roster)}`, {
+  return new Response(`﻿${rosterCsv(roster, event.questions)}`, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${event.slug}-roster.csv"`,

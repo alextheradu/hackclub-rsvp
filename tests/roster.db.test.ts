@@ -87,6 +87,18 @@ describe("getRoster", () => {
     expect(roster![0].rsvpedAt).toBeInstanceOf(Date);
   });
 
+  it("includes the attendee's answers", async () => {
+    const { organizer, eventId } = await setup();
+    await getPool().query(
+      `UPDATE events SET questions = '[{"id":"gh","label":"GitHub","type":"text"}]' WHERE id = $1`,
+      [eventId],
+    );
+    await createRsvp(eventId, await makeUser("ada"), { gh: "octocat" });
+    expect((await getRoster(organizer, eventId))![0].answers).toEqual({
+      gh: "octocat",
+    });
+  });
+
   it("includes the attendee's Slack avatar", async () => {
     const { organizer, eventId } = await setup();
     const ada = await makeUser("ada", "U123");

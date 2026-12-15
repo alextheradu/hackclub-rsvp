@@ -1,5 +1,6 @@
 import { toLocalDateTime } from "@/lib/datetime";
 import { q, sql } from "@/lib/db";
+import type { Answers } from "@/lib/questions";
 import {
   likePattern,
   type RosterFilter,
@@ -15,6 +16,7 @@ export type RosterEntry = {
   avatarUrl: string | null;
   status: RosterStatus;
   rsvpedAt: Date;
+  answers: Answers;
 };
 
 type EntryRow = {
@@ -25,6 +27,7 @@ type EntryRow = {
   avatar_url: string | null;
   status: RosterStatus;
   created_at: Date;
+  answers: Answers;
 };
 
 function toEntry(row: EntryRow): RosterEntry {
@@ -36,6 +39,7 @@ function toEntry(row: EntryRow): RosterEntry {
     avatarUrl: row.avatar_url,
     status: row.status,
     rsvpedAt: row.created_at,
+    answers: row.answers,
   };
 }
 
@@ -64,7 +68,7 @@ export async function getRoster(
   const status = filter.status ?? null;
   const pattern = filter.q ? likePattern(filter.q) : null;
   const rows = await db.many<EntryRow>(sql`
-    SELECT r.id, u.name, u.email, u.slack_id, u.avatar_url, r.status, r.created_at
+    SELECT r.id, u.name, u.email, u.slack_id, u.avatar_url, r.status, r.created_at, r.answers
     FROM rsvps r
     JOIN users u ON u.id = r.user_id
     WHERE r.event_id = ${eventId}
@@ -101,7 +105,7 @@ export async function getRecentRsvps(
   limit = 5,
 ): Promise<RosterEntry[]> {
   const rows = await q().many<EntryRow>(sql`
-    SELECT r.id, u.name, u.email, u.slack_id, u.avatar_url, r.status, r.created_at
+    SELECT r.id, u.name, u.email, u.slack_id, u.avatar_url, r.status, r.created_at, r.answers
     FROM rsvps r
     JOIN users u ON u.id = r.user_id
     JOIN events e ON e.id = r.event_id
