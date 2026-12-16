@@ -158,7 +158,7 @@ npm run typecheck
 npm run test
 ```
 
-found a security problem? please report it privately, see [SECURITY.md](SECURITY.md).
+found a security problem? please report it to me privately, see [SECURITY.md](SECURITY.md).
 
 ## license
 

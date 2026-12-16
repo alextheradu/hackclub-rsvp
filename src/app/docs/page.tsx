@@ -6,13 +6,14 @@ import styles from "./page.module.css";
 export const metadata: Metadata = {
   title: "API docs · hackclub.rsvp",
   description:
-    "Use hackclub.rsvp as the RSVP backend for your own site: read an event, list attendees, create and cancel RSVPs.",
+    "Use hackclub.rsvp as the RSVP backend for your own site: embed an RSVP card, read an event, list attendees, create and cancel RSVPs.",
 };
 
 const BASE = "https://hackclub.rsvp/api/v1";
 
 const SECTIONS = [
   ["start", "Quick start"],
+  ["widget", "Embed widget"],
   ["keys", "API keys"],
   ["read-event", "Read an event"],
   ["list", "List attendees"],
@@ -191,6 +192,25 @@ export default function ApiDocs() {
               </tbody>
             </table>
           </div>
+        </Section>
+
+        <Section id="widget" title="Embed widget">
+          <p>
+            No code and no key: paste one tag where the card should appear. It
+            shows the event&apos;s title, date, spots left and an RSVP button
+            that opens the event page, where people sign in and answer your
+            questions. Copy it ready-made from the event&apos;s{" "}
+            <strong>Settings</strong>.
+          </p>
+          <Code label="HTML">{`<script src="https://hackclub.rsvp/widget.js" data-event="my-ysws" async></script>`}</Code>
+          <p>
+            The card renders right after the tag, in its own Shadow DOM, so your
+            page&apos;s CSS won&apos;t change it. It reads the public{" "}
+            <a href="#read-event">event endpoint</a>, so it counts toward the
+            per-IP rate limit like any other request. Full events show{" "}
+            <em>Join the waitlist</em>; cancelled and finished events show a
+            note instead of a button.
+          </p>
         </Section>
 
         <Section id="keys" title="API keys">
