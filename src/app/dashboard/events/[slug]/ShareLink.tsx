@@ -1,10 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import buttons from "@/components/buttons.module.css";
 import styles from "./overview.module.css";
 
-export function ShareLink({ url }: { url: string }) {
+// Also copies the widget embed code; that has no page to open.
+export function ShareLink({
+  url,
+  label = "Public link",
+  copyLabel = "Copy link",
+  openable = true,
+}: {
+  url: string;
+  label?: string;
+  copyLabel?: string;
+  openable?: boolean;
+}) {
+  const id = useId();
   const [copied, setCopied] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -25,11 +37,11 @@ export function ShareLink({ url }: { url: string }) {
 
   return (
     <div className={styles.share}>
-      <label className="sr-only" htmlFor="public-link">
-        Public link
+      <label className="sr-only" htmlFor={id}>
+        {label}
       </label>
       <input
-        id="public-link"
+        id={id}
         ref={inputRef}
         className={styles.shareInput}
         value={url}
@@ -42,21 +54,23 @@ export function ShareLink({ url }: { url: string }) {
           className={`${buttons.btn} ${styles.copy}`}
           onClick={copy}
         >
-          {copied ? "Copied" : "Copy link"}
+          {copied ? "Copied" : copyLabel}
         </button>
-        <a
-          className={`${buttons.btn} ${buttons.ghost}`}
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Open
-          <span aria-hidden="true">↗</span>
-          <span className="sr-only"> (opens in a new tab)</span>
-        </a>
+        {openable && (
+          <a
+            className={`${buttons.btn} ${buttons.ghost}`}
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open
+            <span aria-hidden="true">↗</span>
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        )}
       </div>
       <span className="sr-only" aria-live="polite">
-        {copied ? "Link copied" : ""}
+        {copied ? "Copied" : ""}
       </span>
     </div>
   );

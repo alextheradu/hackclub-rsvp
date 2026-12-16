@@ -243,6 +243,7 @@ describe("GET /events/:slug", () => {
     for (const slug of ["nope-nope", "NOT A SLUG", "api"]) {
       const res = await getEvent(req("/events/x"), params({ slug }));
       expect(res.status).toBe(404);
+      expect(res.headers.get("access-control-allow-origin")).toBe("*");
       expect((await res.json()).error.code).toBe("not_found");
     }
   });

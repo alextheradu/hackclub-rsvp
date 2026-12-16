@@ -11,6 +11,7 @@ import { CancelEventButton } from "../CancelEventButton";
 import { DomainSettings } from "../DomainSettings";
 import { QuestionsEditor } from "../QuestionsEditor";
 import { ReinviteChannelButton } from "../ReinviteChannelButton";
+import { ShareLink } from "../ShareLink";
 import { EditEventForm } from "../_components/EditEventForm";
 import { getEventCounts, getManagedEvent } from "../data";
 import dash from "../../../page.module.css";
@@ -145,6 +146,26 @@ async function Settings({ params }: Pick<Props, "params">) {
           }
         />
       </section>
+
+      {!event.cancelled && (
+        <section className={styles.section} aria-labelledby="embed-heading">
+          <div>
+            <h2 id="embed-heading" className={styles.sectionTitle}>
+              Embed on your site
+            </h2>
+            <p className={styles.sectionText}>
+              Paste where the card should appear. It shows spots left and an
+              RSVP button that opens this event&apos;s page.
+            </p>
+          </div>
+          <ShareLink
+            url={`<script src="https://${rootDomain()}/widget.js" data-event="${event.slug}" async></script>`}
+            label="Embed code"
+            copyLabel="Copy code"
+            openable={false}
+          />
+        </section>
+      )}
 
       <section className={styles.section} aria-labelledby="api-heading">
         <div>

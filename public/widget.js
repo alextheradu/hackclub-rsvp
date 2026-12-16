@@ -43,8 +43,12 @@
     if (!event.starts_at) return null;
     try {
       return new Intl.DateTimeFormat(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZoneName: "short",
         timeZone: event.timezone,
       }).format(new Date(event.starts_at));
     } catch {
