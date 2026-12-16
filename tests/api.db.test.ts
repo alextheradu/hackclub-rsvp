@@ -211,6 +211,7 @@ describe("GET /events/:slug", () => {
       kind: "ysws",
       organizer: "Club",
       capacity: 2,
+      questions: [],
       availability: {
         status: "open",
         confirmed_count: 1,
@@ -542,6 +543,41 @@ describe("POST /events/:slug/rsvps", () => {
       409,
       "rsvps_closed",
     ]);
+  });
+
+  it("validates and saves answers, and returns them", async () => {
+    const { key } = await setup();
+    await getPool().query(`UPDATE events SET questions = $1::jsonb`, [
+      JSON.stringify([
+        { id: "gh", label: "GitHub", type: "text", required: true },
+        { id: "ok", label: "Rules", type: "checkbox", required: true },
+        { id: "sz", label: "Shirt", type: "select", options: ["S", "M"] },
+      ]),
+    ]);
+    stubHca({ t: { sub: "ident!ada", email: "ada@example.com" } });
+
+    const missing = await post(key, { hca_access_token: "t" });
+    expect(missing.status).toBe(422);
+    const { error } = await missing.json();
+    expect(error.code).toBe("invalid_answers");
+    expect(Object.keys(error.fields).sort()).toEqual(["gh", "ok"]);
+
+    const bad = await post(key, { hca_access_token: "t", answers: { gh: 5 } });
+    expect(bad.status).toBe(400);
+
+    const res = await post(key, {
+      hca_access_token: "t",
+      answers: { gh: " ada ", ok: true, sz: "M", junk: "x" },
+    });
+    expect(res.status).toBe(200);
+    const { rsvp } = await res.json();
+    expect(rsvp.answers).toEqual({ gh: "ada", ok: true, sz: "M" });
+
+    const listed = await listRsvps(
+      req("/events/my-event/rsvps", { key }),
+      EVENT,
+    );
+    expect((await listed.json()).rsvps[0].answers).toEqual(rsvp.answers);
   });
 
   it("400s on a missing token or a body that isn't JSON", async () => {

@@ -102,6 +102,22 @@ export function validateAnswers(
     : { ok: true, answers };
 }
 
+// API callers send real JSON: strings, and booleans for checkboxes. Turns
+// that into the form values validateAnswers takes; null means a wrong shape.
+export function answersFromJson(
+  raw: unknown,
+): Record<string, string | undefined> | null {
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== "object" || Array.isArray(raw)) return null;
+  const values: Record<string, string | undefined> = {};
+  for (const [id, value] of Object.entries(raw)) {
+    if (typeof value === "boolean") values[id] = value ? "on" : undefined;
+    else if (typeof value === "string") values[id] = value;
+    else return null;
+  }
+  return values;
+}
+
 export type ParsedQuestionsForm =
   { ok: true; questions: Question[] } | { ok: false; error: string };
 

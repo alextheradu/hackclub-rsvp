@@ -56,6 +56,11 @@ const ERRORS: [number, string, string][] = [
     "attendee_email_missing",
     "A first-time attendee's token lacks the email scope.",
   ],
+  [
+    422,
+    "invalid_answers",
+    "Answers to the event's questions are missing or invalid. error.fields says which.",
+  ],
   [429, "rate_limited", "Too many requests. Wait for Retry-After seconds."],
   [
     502,
@@ -226,6 +231,15 @@ export default function ApiDocs() {
     "organizer": "My Club",
     "requires_verification": false,
     "capacity": 50,
+    "questions": [
+      {
+        "id": "gh",
+        "label": "GitHub username",
+        "type": "text",
+        "required": true,
+        "options": []
+      }
+    ],
     "availability": {
       "status": "open",
       "confirmed_count": 12,
@@ -261,6 +275,15 @@ export default function ApiDocs() {
             <dd>
               <code>null</code> for a YSWS program with no start date yet.
             </dd>
+            <dt>
+              <code>questions</code>
+            </dt>
+            <dd>
+              The organizer&apos;s custom RSVP questions. <code>type</code> is{" "}
+              <code>text</code>, <code>long_text</code>, <code>select</code> or{" "}
+              <code>checkbox</code>; <code>options</code> is only filled for{" "}
+              <code>select</code>.
+            </dd>
           </dl>
           <p>
             Availability is a snapshot. Whether someone actually gets a seat is
@@ -283,7 +306,8 @@ export default function ApiDocs() {
         "name": "Ada",
         "email": "ada@example.com",
         "slack_id": "U0123ABC"
-      }
+      },
+      "answers": { "gh": "ada" }
     }
   ],
   "next_cursor": "41"
@@ -334,7 +358,7 @@ export default function ApiDocs() {
           <Code label="Request">{`curl -X POST \\
   -H "Authorization: Bearer $RSVP_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"hca_access_token": "ATTENDEE_ACCESS_TOKEN"}' \\
+  -d '{"hca_access_token": "ATTENDEE_ACCESS_TOKEN", "answers": {"gh": "ada"}}' \\
   ${BASE}/events/my-ysws/rsvps`}</Code>
           <Code label="Response · 200">{`{
   "rsvp": {
@@ -346,7 +370,8 @@ export default function ApiDocs() {
       "name": "Ada",
       "email": "ada@example.com",
       "slack_id": null
-    }
+    },
+    "answers": { "gh": "ada" }
   }
 }`}</Code>
           <p>
@@ -354,6 +379,16 @@ export default function ApiDocs() {
             <code>waitlisted</code>. The attendee gets the same confirmation
             email and Slack message as on a hosted page, and the event&apos;s
             verification requirement still applies.
+          </p>
+          <p>
+            Send <code>answers</code> keyed by question id from the event&apos;s{" "}
+            <code>questions</code>: a string for <code>text</code>,{" "}
+            <code>long_text</code> and <code>select</code> (one of its{" "}
+            <code>options</code>), <code>true</code> or <code>false</code> for{" "}
+            <code>checkbox</code>. Unknown ids are ignored, and you can leave{" "}
+            <code>answers</code> out when no question is required. Missing or
+            invalid answers get <code>422 invalid_answers</code>, with{" "}
+            <code>error.fields</code> mapping each bad question id to a reason.
           </p>
           <p>
             Safe to retry: if the person already has an RSVP for the event, you

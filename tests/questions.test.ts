@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  answersFromJson,
   MAX_QUESTIONS,
   parseQuestions,
   parseQuestionsForm,
@@ -148,6 +149,28 @@ describe("validateAnswers", () => {
       ok: true,
       answers: {},
     });
+  });
+});
+
+describe("answersFromJson", () => {
+  it("maps strings through and booleans to checkbox form values", () => {
+    expect(answersFromJson({ a: "hi", b: true, c: false })).toEqual({
+      a: "hi",
+      b: "on",
+      c: undefined,
+    });
+  });
+
+  it("treats a missing answers field as no answers", () => {
+    expect(answersFromJson(undefined)).toEqual({});
+    expect(answersFromJson(null)).toEqual({});
+  });
+
+  it("rejects anything that isn't an object of strings and booleans", () => {
+    expect(answersFromJson("a")).toBeNull();
+    expect(answersFromJson(["a"])).toBeNull();
+    expect(answersFromJson({ a: 1 })).toBeNull();
+    expect(answersFromJson({ a: { nested: true } })).toBeNull();
   });
 });
 

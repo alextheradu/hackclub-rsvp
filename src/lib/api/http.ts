@@ -146,6 +146,7 @@ export function serializeEvent(
     organizer: event.orgName,
     requires_verification: event.requiresVerification,
     capacity: event.capacity,
+    questions: event.questions,
     availability: {
       status: availability(event, summary.confirmedCount, now),
       confirmed_count: summary.confirmedCount,
@@ -169,6 +170,7 @@ export function serializeRsvp(rsvp: RsvpRecord) {
       email: rsvp.email,
       slack_id: rsvp.slackId,
     },
+    answers: rsvp.answers,
   };
 }
 

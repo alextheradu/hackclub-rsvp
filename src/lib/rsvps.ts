@@ -1,7 +1,7 @@
 import { queueChannelInvites } from "@/lib/channel-invites";
 import { q, sql, withTx, type Queryable } from "@/lib/db";
 import { enqueue } from "@/lib/outbox";
-import { parseQuestions, validateAnswers } from "@/lib/questions";
+import { parseQuestions, validateAnswers, type Answers } from "@/lib/questions";
 import { decideStatus, promotionCount } from "@/lib/waitlist";
 
 export type CreateRsvpResult =
@@ -229,6 +229,7 @@ export type RsvpRecord = {
   name: string | null;
   email: string;
   slackId: string | null;
+  answers: Answers;
 };
 
 type RsvpRecordRow = {
@@ -239,6 +240,7 @@ type RsvpRecordRow = {
   name: string | null;
   email: string;
   slack_id: string | null;
+  answers: Answers;
 };
 
 function toRecord(row: RsvpRecordRow): RsvpRecord {
@@ -250,6 +252,7 @@ function toRecord(row: RsvpRecordRow): RsvpRecord {
     name: row.name,
     email: row.email,
     slackId: row.slack_id,
+    answers: row.answers,
   };
 }
 
@@ -258,7 +261,7 @@ export async function getRsvpRecord(
   rsvpId: number,
 ): Promise<RsvpRecord | null> {
   const row = await q().maybe<RsvpRecordRow>(sql`
-    SELECT r.id, r.status, r.created_at, r.status_changed_at, u.name, u.email, u.slack_id
+    SELECT r.id, r.status, r.created_at, r.status_changed_at, u.name, u.email, u.slack_id, r.answers
     FROM rsvps r
     JOIN users u ON u.id = r.user_id
     WHERE r.id = ${rsvpId} AND r.event_id = ${eventId}`);
@@ -272,7 +275,7 @@ export async function listRsvpsPage(
 ): Promise<{ rsvps: RsvpRecord[]; nextAfterId: number | null }> {
   const status = opts.status ?? null;
   const rows = await q().many<RsvpRecordRow>(sql`
-    SELECT r.id, r.status, r.created_at, r.status_changed_at, u.name, u.email, u.slack_id
+    SELECT r.id, r.status, r.created_at, r.status_changed_at, u.name, u.email, u.slack_id, r.answers
     FROM rsvps r
     JOIN users u ON u.id = r.user_id
     WHERE r.event_id = ${eventId}

@@ -6,6 +6,7 @@ import {
   serializeRsvp,
 } from "@/lib/api/http";
 import { attendeeFromHcaToken } from "@/lib/attendee";
+import { answersFromJson } from "@/lib/questions";
 import { ROSTER_STATUSES, type RosterStatus } from "@/lib/roster-filter";
 import {
   createRsvp,
@@ -78,7 +79,6 @@ const CREATE_ERRORS = {
   own_event: [403, "own_event"],
   not_eligible: [403, "not_eligible"],
   banned: [403, "attendee_banned"],
-  invalid_answers: [422, "invalid_answers"],
 } as const;
 
 export async function POST(request: Request, ctx: Ctx) {
@@ -101,6 +101,14 @@ export async function POST(request: Request, ctx: Ctx) {
       400,
       "invalid_request",
       "hca_access_token is required: the attendee's Hack Club Auth access token.",
+    );
+  }
+  const answers = answersFromJson((body as { answers?: unknown }).answers);
+  if (!answers) {
+    return apiError(
+      400,
+      "invalid_request",
+      "answers must be an object of question id to string, or boolean for checkboxes.",
     );
   }
 
@@ -133,8 +141,21 @@ export async function POST(request: Request, ctx: Ctx) {
         );
   }
 
-  const result = await createRsvp(access.event.id, attendee.userId);
+  const result = await createRsvp(access.event.id, attendee.userId, answers);
   if ("error" in result) {
+    if (result.error === "invalid_answers") {
+      const message = "Some answers are missing or invalid. See fields.";
+      return json(
+        {
+          error: {
+            code: "invalid_answers",
+            message,
+            fields: result.fieldErrors,
+          },
+        },
+        422,
+      );
+    }
     const [status, code] = CREATE_ERRORS[result.error];
     return apiError(status, code, RSVP_ERROR_MESSAGES[result.error]);
   }
