@@ -1,5 +1,5 @@
 import { rootDomain } from "@/lib/domain";
-import { getEventBySlug } from "@/lib/events";
+import { getPublishedEventBySlug } from "@/lib/events";
 import { buildEventIcs } from "@/lib/ics";
 import { clientIp, hit, tooManyRequests } from "@/lib/ratelimit";
 import { eventUrl, validateSlug } from "@/lib/slug";
@@ -12,7 +12,9 @@ export async function GET(
     return tooManyRequests();
   }
   const { slug } = await ctx.params;
-  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  const event = validateSlug(slug).ok
+    ? await getPublishedEventBySlug(slug)
+    : null;
   // No start date means nothing to put on a calendar yet.
   if (!event?.startsAt) return new Response("Not found", { status: 404 });
 

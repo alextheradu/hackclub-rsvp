@@ -70,9 +70,9 @@ async function setup(
     "INSERT INTO orgs (name, slug) VALUES ('Hack Club', 'hack-club') RETURNING id",
   );
   const event = await pool.query(
-    `INSERT INTO events (org_id, slug, title, starts_at, kind, capacity, timezone,
+    `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind, capacity, timezone,
                          slack_channel_id, requires_verification)
-     VALUES ($1, 'hack-night', $2, now() + interval '7 days', 'irl', $3, 'UTC', $4, $5)
+     VALUES (now(), $1, 'hack-night', $2, now() + interval '7 days', 'irl', $3, 'UTC', $4, $5)
      RETURNING id`,
     [
       org.rows[0].id,

@@ -5,6 +5,7 @@ import type { CurrentUser } from "@/lib/auth";
 import { Chip } from "@/components/Chip";
 import { Tabs } from "@/components/Tabs";
 import { TopBar } from "../../../_components/TopBar";
+import { PublishEventButton } from "../PublishEventButton";
 import styles from "../layout.module.css";
 
 type Props = {
@@ -32,6 +33,7 @@ export function EventHeaderView({ user, event, rsvpCount, now }: Props) {
       <div className={styles.head}>
         <div className={styles.titleLine}>
           <h1 className={styles.title}>{event.title}</h1>
+          {!event.published && <Chip tone="yellow">Draft</Chip>}
           {event.cancelled && <Chip tone="red">Cancelled</Chip>}
           {live && <Chip tone="green">Live now</Chip>}
           {ended && <Chip>Ended</Chip>}
@@ -46,6 +48,15 @@ export function EventHeaderView({ user, event, rsvpCount, now }: Props) {
             {event.orgName}
           </span>
         </p>
+        {!event.published && !event.cancelled && (
+          <div className={styles.draft}>
+            <p>
+              Draft. Only organizers can see this event. Publish to open the
+              page and RSVPs. Publishing can&apos;t be undone.
+            </p>
+            <PublishEventButton slug={event.slug} />
+          </div>
+        )}
         <Tabs
           label="Event sections"
           items={[

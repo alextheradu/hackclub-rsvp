@@ -56,6 +56,11 @@ export function OverviewView({
             Public page
           </h2>
           <ShareLink url={eventUrl(event)} />
+          {!event.published && (
+            <p className={styles.recentEmpty}>
+              This link only works for organizers until you publish.
+            </p>
+          )}
           <div className={styles.shortcuts}>
             <Link
               className={`${buttons.btn} ${buttons.ghost}`}
@@ -134,7 +139,9 @@ export function OverviewView({
           <dd className={styles.statText}>
             {event.cancelled
               ? "Cancelled"
-              : (eventCountdown(event.startsAt, event.endsAt, now) ?? "Open")}
+              : !event.published
+                ? "Draft"
+                : (eventCountdown(event.startsAt, event.endsAt, now) ?? "Open")}
           </dd>
         </div>
       </dl>
@@ -152,7 +159,9 @@ export function OverviewView({
               <p className={styles.recentEmpty}>
                 {event.cancelled
                   ? "Nobody RSVPed."
-                  : "No RSVPs yet. Share the link to get some."}
+                  : event.published
+                    ? "No RSVPs yet. Share the link to get some."
+                    : "No RSVPs yet. Publish the event to open them."}
               </p>
             ) : (
               <ul className={styles.recentList}>

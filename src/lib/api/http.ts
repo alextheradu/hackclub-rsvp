@@ -1,6 +1,6 @@
 import { authenticateApiKey, type ApiKeyAuth } from "@/lib/api-keys";
 import { rootDomain } from "@/lib/domain";
-import { getEventBySlug, type PublicEvent } from "@/lib/events";
+import { getPublishedEventBySlug, type PublicEvent } from "@/lib/events";
 import { clientIp, hit } from "@/lib/ratelimit";
 import type { RsvpSummary } from "@/lib/rsvps";
 import { eventUrl, logoUrl, validateSlug } from "@/lib/slug";
@@ -67,7 +67,7 @@ export async function limitByIp(request: Request): Promise<Response | null> {
 }
 
 export async function findEvent(slug: string): Promise<PublicEvent | null> {
-  return validateSlug(slug).ok ? getEventBySlug(slug) : null;
+  return validateSlug(slug).ok ? getPublishedEventBySlug(slug) : null;
 }
 
 export const EVENT_NOT_FOUND = () =>

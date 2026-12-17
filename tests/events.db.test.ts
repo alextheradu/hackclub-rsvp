@@ -429,6 +429,7 @@ describe("getEventBySlug", () => {
       website: null,
       capacity: 40,
       cancelled: false,
+      published: false, // createEvent makes a draft
       orgName: "Club",
       slackChannelId: null,
       requiresVerification: false,

@@ -57,7 +57,11 @@ const ERRORS: [number, string, string][] = [
   ],
   [403, "own_event", "Organizers can't RSVP to their own event."],
   [403, "attendee_banned", "The attendee's account is suspended."],
-  [404, "not_found", "No such event, or the event has no RSVP with that id."],
+  [
+    404,
+    "not_found",
+    "No such event, the event is still a draft, or the event has no RSVP with that id.",
+  ],
   [409, "event_cancelled", "The event was cancelled."],
   [409, "rsvps_closed", "The event is over."],
   [
@@ -160,7 +164,9 @@ export default function ApiDocs() {
         <Section id="start" title="Quick start">
           <ol className={styles.steps}>
             <li>
-              Create your event in the <a href="/dashboard">dashboard</a>.
+              Create your event in the <a href="/dashboard">dashboard</a> and
+              press <strong>Publish</strong>. Until then it is a private draft
+              and the API can&apos;t see it.
             </li>
             <li>
               Open the event&apos;s <strong>Settings</strong> and create an API
@@ -566,6 +572,13 @@ function verify(rawBody, header, secret) {
               </tbody>
             </table>
           </div>
+          <p>
+            New events start as private drafts. Until an organizer presses{" "}
+            <strong>Publish</strong> in the event&apos;s dashboard, every
+            endpoint answers <code>404 not_found</code> for it, with or without
+            an API key, and the embed widget finds no event. Publishing
+            can&apos;t be undone.
+          </p>
         </Section>
 
         <Section id="limits" title="Rate limits">

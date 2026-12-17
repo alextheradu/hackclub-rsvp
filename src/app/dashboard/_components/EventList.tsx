@@ -86,6 +86,7 @@ function EventRow({
         <span className={styles.rowMain}>
           <span className={styles.rowTitleLine}>
             <span className={styles.rowTitle}>{event.title}</span>
+            {!event.published && <Chip tone="yellow">Draft</Chip>}
             {live && <Chip tone="green">Live now</Chip>}
           </span>
           <span className={styles.rowMeta}>

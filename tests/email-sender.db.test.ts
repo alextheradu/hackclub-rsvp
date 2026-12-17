@@ -50,8 +50,8 @@ async function setup(capacity: number | null = null) {
     "INSERT INTO orgs (name, slug) VALUES ('Hack Club', 'hack-club') RETURNING id",
   );
   const event = await pool.query(
-    `INSERT INTO events (org_id, slug, title, starts_at, kind, capacity, timezone)
-     VALUES ($1, 'hack-night', 'Hack Night', now() + interval '7 days', 'irl', $2, 'America/New_York') RETURNING id`,
+    `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind, capacity, timezone)
+     VALUES (now(), $1, 'hack-night', 'Hack Night', now() + interval '7 days', 'irl', $2, 'America/New_York') RETURNING id`,
     [org.rows[0].id, capacity],
   );
   return {

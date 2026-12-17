@@ -52,8 +52,8 @@ async function makeEvent(
     "INSERT INTO orgs (name, slug) VALUES ('Club', 'club') RETURNING id",
   );
   const event = await getPool().query(
-    `INSERT INTO events (org_id, slug, title, starts_at, kind, capacity, cancelled_at, requires_verification, slack_channel_id, questions)
-     VALUES ($1, 'my-event', 'My Event', now() + interval '7 days', 'ysws', $2, $3, $4, $5, $6) RETURNING id`,
+    `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind, capacity, cancelled_at, requires_verification, slack_channel_id, questions)
+     VALUES (now(), $1, 'my-event', 'My Event', now() + interval '7 days', 'ysws', $2, $3, $4, $5, $6) RETURNING id`,
     [
       org.rows[0].id,
       opts.capacity ?? null,

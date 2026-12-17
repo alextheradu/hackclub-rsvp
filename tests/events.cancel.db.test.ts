@@ -39,8 +39,8 @@ async function setup(capacity: number | null = null) {
     [orgId, organizer],
   );
   const event = await getPool().query(
-    `INSERT INTO events (org_id, slug, title, starts_at, kind, capacity)
-     VALUES ($1, 'my-event', 'My Event', now() + interval '7 days', 'ysws', $2) RETURNING id`,
+    `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind, capacity)
+     VALUES (now(), $1, 'my-event', 'My Event', now() + interval '7 days', 'ysws', $2) RETURNING id`,
     [orgId, capacity],
   );
   return { organizer, outsider, orgId, eventId: Number(event.rows[0].id) };
@@ -132,8 +132,8 @@ describe("cancelEvent", () => {
   it("does not email attendees of other events", async () => {
     const { organizer, orgId, eventId } = await setup();
     const other = await getPool().query(
-      `INSERT INTO events (org_id, slug, title, starts_at, kind)
-       VALUES ($1, 'other-event', 'Other', now() + interval '7 days', 'ysws') RETURNING id`,
+      `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind)
+       VALUES (now(), $1, 'other-event', 'Other', now() + interval '7 days', 'ysws') RETURNING id`,
       [orgId],
     );
     const ada = await makeUser("ada");

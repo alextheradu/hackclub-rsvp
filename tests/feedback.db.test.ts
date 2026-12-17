@@ -36,8 +36,8 @@ async function setup(opts: { enabled?: boolean; capacity?: number } = {}) {
     "INSERT INTO orgs (name, slug) VALUES ('Club', 'club') RETURNING id",
   );
   const event = await getPool().query(
-    `INSERT INTO events (org_id, slug, title, starts_at, kind, capacity, feedback_enabled)
-     VALUES ($1, 'my-event', 'My Event', now() + interval '1 day', 'irl', $2, $3) RETURNING id`,
+    `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind, capacity, feedback_enabled)
+     VALUES (now(), $1, 'my-event', 'My Event', now() + interval '1 day', 'irl', $2, $3) RETURNING id`,
     [org.rows[0].id, opts.capacity ?? null, opts.enabled ?? true],
   );
   return Number(event.rows[0].id);

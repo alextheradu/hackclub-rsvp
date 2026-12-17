@@ -94,14 +94,17 @@ export async function createRsvp(
       org_id: string;
       capacity: number | null;
       cancelled_at: Date | null;
+      published: boolean;
       requires_verification: boolean;
       questions: unknown;
       ended: boolean;
     }>(sql`
-      SELECT org_id, capacity, cancelled_at, requires_verification, questions,
+      SELECT org_id, capacity, cancelled_at, published_at IS NOT NULL AS published,
+             requires_verification, questions,
              coalesce(ends_at, starts_at) < now() AS ended
       FROM events WHERE id = ${eventId} FOR UPDATE`);
-    if (!event) return { error: "closed" };
+    // A draft takes no RSVPs, whichever door the request came through.
+    if (!event || !event.published) return { error: "closed" };
     if (event.cancelled_at) return { error: "cancelled" };
     if (event.ended) return { error: "closed" };
 

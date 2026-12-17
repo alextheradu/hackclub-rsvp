@@ -63,6 +63,8 @@ export type PublicEvent = {
   website: string | null;
   capacity: number | null;
   cancelled: boolean;
+  // False while the event is a draft: only its organizers can see it.
+  published: boolean;
   orgName: string;
   slackChannelId: string | null;
   requiresVerification: boolean;
@@ -87,6 +89,7 @@ export type EventSummary = {
   timezone: string;
   orgName: string;
   cancelled: boolean;
+  published: boolean;
   capacity: number | null;
   confirmedCount: number;
   waitlistedCount: number;
@@ -170,12 +173,14 @@ export async function listEventsForUser(
     timezone: string;
     org_name: string;
     cancelled: boolean;
+    published: boolean;
     capacity: number | null;
     confirmed: number;
     waitlisted: number;
   }>(sql`
     SELECT e.id, e.slug, e.title, e.kind, e.starts_at, e.ends_at, e.timezone, o.name AS org_name,
-           e.cancelled_at IS NOT NULL AS cancelled, e.capacity, c.confirmed, c.waitlisted
+           e.cancelled_at IS NOT NULL AS cancelled,
+           e.published_at IS NOT NULL AS published, e.capacity, c.confirmed, c.waitlisted
     FROM events e
     JOIN orgs o ON o.id = e.org_id
     JOIN org_members m ON m.org_id = e.org_id
@@ -199,6 +204,7 @@ export async function listEventsForUser(
     timezone: row.timezone,
     orgName: row.org_name,
     cancelled: row.cancelled,
+    published: row.published,
     capacity: row.capacity,
     confirmedCount: row.confirmed,
     waitlistedCount: row.waitlisted,
@@ -223,6 +229,8 @@ export async function isEventSlugTaken(slug: string): Promise<boolean> {
   return (await q().exec(sql`SELECT 1 FROM events WHERE slug = ${slug}`)) !== 0;
 }
 
+// Drafts included: for the dashboard and anything else that checks membership.
+// Public surfaces use getPublishedEventBySlug.
 export async function getEventBySlug(
   slug: string,
 ): Promise<PublicEvent | null> {
@@ -240,6 +248,7 @@ export async function getEventBySlug(
     website: string | null;
     capacity: number | null;
     cancelled: boolean;
+    published: boolean;
     org_name: string;
     slack_channel_id: string | null;
     requires_verification: boolean;
@@ -252,7 +261,8 @@ export async function getEventBySlug(
   }>(sql`
     SELECT e.id, e.slug, e.title, e.kind, e.description, e.starts_at, e.ends_at,
            e.timezone, e.location_display, e.online_url, e.website, e.capacity,
-           e.cancelled_at IS NOT NULL AS cancelled, o.name AS org_name,
+           e.cancelled_at IS NOT NULL AS cancelled,
+           e.published_at IS NOT NULL AS published, o.name AS org_name,
            e.slack_channel_id, e.requires_verification, e.feedback_enabled,
            e.theme, e.questions, e.logo_key, e.font_key,
            -- Same rule as lookupActiveHost: active and not past its expiry.
@@ -278,6 +288,7 @@ export async function getEventBySlug(
     website: row.website,
     capacity: row.capacity,
     cancelled: row.cancelled,
+    published: row.published,
     orgName: row.org_name,
     slackChannelId: row.slack_channel_id,
     requiresVerification: row.requires_verification,
@@ -288,6 +299,28 @@ export async function getEventBySlug(
     fontKey: row.font_key,
     customHost: row.custom_host,
   };
+}
+
+// A draft doesn't exist as far as the public is concerned.
+export async function getPublishedEventBySlug(
+  slug: string,
+): Promise<PublicEvent | null> {
+  const event = await getEventBySlug(slug);
+  return event?.published ? event : null;
+}
+
+export type PublishEventResult = "ok" | "not_member" | "already_published";
+
+// One-way: there is no unpublish, since people may already have RSVPed.
+export async function publishEvent(
+  userId: number,
+  eventId: number,
+): Promise<PublishEventResult> {
+  if (!(await canManageEvent(userId, eventId))) return "not_member";
+  const updated = await q().exec(sql`
+    UPDATE events SET published_at = now()
+    WHERE id = ${eventId} AND published_at IS NULL`);
+  return updated > 0 ? "ok" : "already_published";
 }
 
 export async function canManageEvent(

@@ -86,6 +86,31 @@
   content: "";
 }
 
+.draft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 24px;
+  padding: 12px 12px 12px 18px;
+  border: 1px solid color-mix(in oklch, var(--yellow) 40%, transparent);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.publish {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.publishError {
+  color: var(--danger-text);
+}
+
 .skeleton {
   display: block;
   border-radius: 999px;
@@ -116,6 +141,16 @@
 }
 
 @media (max-width: 640px) {
+  .draft,
+  .publish {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .draft {
+    padding: 14px;
+  }
+
   .meta {
     flex-direction: column;
     align-items: flex-start;

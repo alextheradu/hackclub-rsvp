@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { getEventBySlug } from "@/lib/events";
+import { getPublishedEventBySlug } from "@/lib/events";
 import { signInUrl } from "@/lib/handoff";
 import {
   cancelRsvp,
@@ -17,7 +17,7 @@ import { validateSlug } from "@/lib/slug";
 
 async function resolve(slug: string) {
   if (!validateSlug(slug).ok) return null;
-  const event = await getEventBySlug(slug);
+  const event = await getPublishedEventBySlug(slug);
   if (!event) return null;
   const user = await getCurrentUser();
   if (!user) redirect(signInUrl((await headers()).get("host") ?? "", slug));

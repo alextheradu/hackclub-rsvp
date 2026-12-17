@@ -59,6 +59,7 @@ async function EventRows({ searchParams }: Pick<Props, "searchParams">) {
               <Chip tone={event.kind === "irl" ? "cyan" : "orange"}>
                 {event.kind === "irl" ? "IRL" : "YSWS"}
               </Chip>
+              {!event.published && <Chip tone="yellow">Draft</Chip>}
               {event.cancelled && <Chip tone="red">Cancelled</Chip>}
               <div className={styles.actions}>
                 <a

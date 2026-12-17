@@ -11,7 +11,7 @@ this platform is intended as a replacement (or a step up, if you will) for some 
 ### what works right now
 
 - log in with Hack Club Auth
-- create events, each with its own page at `slug.hackclub.rsvp` (ysws programs can skip the start date while they're still drafts)
+- create events as private drafts, then publish them to their own page at `slug.hackclub.rsvp` (ysws programs can skip the start date if it isn't set yet)
 - rsvps with capacity limits and a waitlist that auto-promotes people when spots open up
 - confirmation + reminder emails (with a calendar `.ics` file)
 - an organizer roster with filtering and csv export

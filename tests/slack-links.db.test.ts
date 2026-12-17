@@ -57,9 +57,9 @@ async function setup(
     [org.rows[0].id, users.rows[2].id],
   );
   const event = await pool.query(
-    `INSERT INTO events (org_id, slug, title, starts_at, kind, capacity, timezone,
+    `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind, capacity, timezone,
                          location_display, requires_verification)
-     VALUES ($1, 'hack-night', 'Hack Night', now() + $2::interval, 'irl', $3, 'UTC',
+     VALUES (now(), $1, 'hack-night', 'Hack Night', now() + $2::interval, 'irl', $3, 'UTC',
              'HQ', $4)
      RETURNING id`,
     [

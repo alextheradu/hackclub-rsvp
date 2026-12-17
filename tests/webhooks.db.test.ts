@@ -52,8 +52,8 @@ async function makeEvent() {
     "INSERT INTO orgs (name, slug) VALUES ('Club', 'club') RETURNING id",
   );
   const event = await getPool().query(
-    `INSERT INTO events (org_id, slug, title, starts_at, kind)
-     VALUES ($1, 'my-event', 'My Event', now() + interval '7 days', 'ysws') RETURNING id`,
+    `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind)
+     VALUES (now(), $1, 'my-event', 'My Event', now() + interval '7 days', 'ysws') RETURNING id`,
     [org.rows[0].id],
   );
   return event.rows[0].id as string;

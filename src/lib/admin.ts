@@ -76,6 +76,7 @@ export type AdminEvent = {
   startsAt: Date | null;
   timezone: string;
   cancelled: boolean;
+  published: boolean;
   orgName: string;
   confirmed: number;
   waitlisted: number;
@@ -97,6 +98,7 @@ export async function listAllEvents(
     starts_at: Date | null;
     timezone: string;
     cancelled: boolean;
+    published: boolean;
     org_name: string;
     confirmed: number;
     waitlisted: number;
@@ -104,7 +106,8 @@ export async function listAllEvents(
     joined: boolean;
   }>(sql`
     SELECT e.slug, e.title, e.kind, e.starts_at, e.timezone,
-           e.cancelled_at IS NOT NULL AS cancelled, o.name AS org_name,
+           e.cancelled_at IS NOT NULL AS cancelled,
+           e.published_at IS NOT NULL AS published, o.name AS org_name,
            c.confirmed, c.waitlisted,
            EXISTS (SELECT 1 FROM org_members m
                    WHERE m.org_id = e.org_id AND m.user_id = ${adminId}) AS member,
@@ -128,6 +131,7 @@ export async function listAllEvents(
     startsAt: row.starts_at,
     timezone: row.timezone,
     cancelled: row.cancelled,
+    published: row.published,
     orgName: row.org_name,
     confirmed: row.confirmed,
     waitlisted: row.waitlisted,

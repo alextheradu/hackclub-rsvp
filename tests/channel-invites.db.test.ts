@@ -41,8 +41,8 @@ async function makeEvent(
 ): Promise<number> {
   if (!orgId) orgId = await makeOrg();
   const { rows } = await getPool().query(
-    `INSERT INTO events (org_id, slug, title, starts_at, kind, slack_channel_id, cancelled_at)
-     VALUES ($1, $2, 'Event', now() + interval '7 days', 'ysws', $3, $4) RETURNING id`,
+    `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind, slack_channel_id, cancelled_at)
+     VALUES (now(), $1, $2, 'Event', now() + interval '7 days', 'ysws', $3, $4) RETURNING id`,
     [
       orgId,
       slug,

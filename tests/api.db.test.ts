@@ -62,8 +62,8 @@ async function makeEvent(
   capacity: number | null = null,
 ) {
   const { rows } = await getPool().query(
-    `INSERT INTO events (org_id, slug, title, starts_at, kind, capacity)
-     VALUES ($1, $2, 'My Event', now() + interval '7 days', 'ysws', $3) RETURNING id`,
+    `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind, capacity)
+     VALUES (now(), $1, $2, 'My Event', now() + interval '7 days', 'ysws', $3) RETURNING id`,
     [orgId, slug, capacity],
   );
   return Number(rows[0].id);

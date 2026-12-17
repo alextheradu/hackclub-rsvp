@@ -26,6 +26,7 @@ const event: PublicEvent = {
   logoKey: null,
   fontKey: null,
   customHost: null,
+  published: true,
 };
 
 const valid = {

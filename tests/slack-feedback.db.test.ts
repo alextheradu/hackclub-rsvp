@@ -32,8 +32,8 @@ async function setup(enabled = true) {
     "INSERT INTO orgs (name, slug) VALUES ('Club', 'club') RETURNING id",
   );
   const event = await pool.query(
-    `INSERT INTO events (org_id, slug, title, starts_at, kind, feedback_enabled)
-     VALUES ($1, 'hack-night', 'Hack Night', now() + interval '1 day', 'irl', $2) RETURNING id`,
+    `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind, feedback_enabled)
+     VALUES (now(), $1, 'hack-night', 'Hack Night', now() + interval '1 day', 'irl', $2) RETURNING id`,
     [org.rows[0].id, enabled],
   );
   const rsvp = await createRsvp(

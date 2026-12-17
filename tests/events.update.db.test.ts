@@ -50,8 +50,8 @@ async function setup(capacity: number | null = null) {
     [orgId, organizer],
   );
   const event = await getPool().query(
-    `INSERT INTO events (org_id, slug, title, starts_at, kind, capacity)
-     VALUES ($1, 'my-event', 'My Event', $2, 'ysws', $3) RETURNING id`,
+    `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind, capacity)
+     VALUES (now(), $1, 'my-event', 'My Event', $2, 'ysws', $3) RETURNING id`,
     [orgId, STARTS, capacity],
   );
   return { organizer, outsider, eventId: Number(event.rows[0].id) };

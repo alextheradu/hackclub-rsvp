@@ -32,6 +32,33 @@
   background-position: center top;
 }
 
+/* Shown only to organizers previewing an unpublished event. */
+.draft {
+  position: relative;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.draft strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.draft a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 4px;
+}
+
+.draft a:hover {
+  text-decoration-color: var(--foreground);
+}
+
 .page {
   position: relative;
   flex: 1;

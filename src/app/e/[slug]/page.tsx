@@ -5,7 +5,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { rootDomain } from "@/lib/domain";
-import { getEventBySlug } from "@/lib/events";
+import { canManageEvent, getEventBySlug } from "@/lib/events";
 import { eventCountdown, formatEventWhen } from "@/lib/format";
 import { rsvpButtonState } from "@/lib/rsvp-state";
 import { getRsvpSummary } from "@/lib/rsvps";
@@ -20,7 +20,11 @@ export const instant = false;
 
 const loadEvent = cache(async (slug: string) => {
   if (!validateSlug(slug).ok) return null;
-  return getEventBySlug(slug);
+  const event = await getEventBySlug(slug);
+  if (!event || event.published) return event;
+  // A draft is a 404 to everyone but its organizers, who get a preview.
+  const user = await getCurrentUser();
+  return user && (await canManageEvent(user.id, event.id)) ? event : null;
 });
 
 export async function generateMetadata({
@@ -36,6 +40,7 @@ export async function generateMetadata({
     title: `${event.title} · ${rootDomain()}`,
     description,
     alternates: { canonical: eventUrl(event, rootDomain()) },
+    robots: event.published ? undefined : { index: false, follow: false },
     openGraph: {
       title: event.title,
       description,
@@ -135,6 +140,14 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
       }
     >
       <style>{themeCss(theme, customFont)}</style>
+      {!event.published && (
+        <p className={styles.draft} role="status">
+          <strong>Draft.</strong> Only organizers can see this page.{" "}
+          <a href={`https://${rootDomain()}/dashboard/events/${event.slug}`}>
+            Publish it from the dashboard.
+          </a>
+        </p>
+      )}
       <main className={styles.page}>
         <header className={styles.head}>
           {logo && (

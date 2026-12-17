@@ -26,6 +26,7 @@ import {
   canManageEvent,
   cancelEvent,
   getEventBySlug,
+  publishEvent,
   queueBroadcast,
   updateEvent,
   updateEventQuestions,
@@ -89,6 +90,32 @@ export async function cancelEventAction(
   const result = await cancelEvent(user.id, event.id);
   if (result === "not_member")
     return { error: "You can't cancel an event you don't organize." };
+
+  revalidatePath(`/dashboard/events/${slug}`, "layout");
+  revalidatePath("/dashboard");
+  revalidatePath(`/e/${slug}`);
+  return { error: null };
+}
+
+export type PublishEventState = { error: string | null };
+
+export async function publishEventAction(
+  slug: string,
+  _prev: PublishEventState,
+): Promise<PublishEventState> {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}`);
+  if (!(await hit(`publish-event:user:${user.id}`, 10, 60)).allowed) {
+    return { error: RATE_LIMIT_MESSAGE };
+  }
+
+  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  if (!event) return { error: "Event not found." };
+  if (event.cancelled) return { error: "Cancelled events can't be published." };
+
+  const result = await publishEvent(user.id, event.id);
+  if (result === "not_member")
+    return { error: "You can't publish an event you don't organize." };
 
   revalidatePath(`/dashboard/events/${slug}`, "layout");
   revalidatePath("/dashboard");

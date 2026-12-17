@@ -31,7 +31,7 @@ async function NewEventContent() {
           <div>
             <h1 className={styles.title}>New event</h1>
             <p className={styles.sub}>
-              Pick a kind, name it, and share the link.
+              Pick a kind and name it. It starts as a draft until you publish.
             </p>
           </div>
         </div>

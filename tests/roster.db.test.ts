@@ -46,8 +46,8 @@ async function setup(capacity: number | null = null) {
     [org.rows[0].id, organizer],
   );
   const event = await getPool().query(
-    `INSERT INTO events (org_id, slug, title, starts_at, kind, capacity)
-     VALUES ($1, 'my-event', 'My Event', now() + interval '7 days', 'ysws', $2) RETURNING id`,
+    `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind, capacity)
+     VALUES (now(), $1, 'my-event', 'My Event', now() + interval '7 days', 'ysws', $2) RETURNING id`,
     [org.rows[0].id, capacity],
   );
   return { organizer, outsider, eventId: Number(event.rows[0].id) };
@@ -140,8 +140,8 @@ describe("getRoster", () => {
   it("only includes rsvps for the requested event", async () => {
     const { organizer, eventId } = await setup();
     const other = await getPool().query(
-      `INSERT INTO events (org_id, slug, title, starts_at, kind)
-       SELECT org_id, 'other-event', 'Other', now() + interval '7 days', 'ysws' FROM events WHERE id = $1
+      `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind)
+       SELECT now(), org_id, 'other-event', 'Other', now() + interval '7 days', 'ysws' FROM events WHERE id = $1
        RETURNING id`,
       [eventId],
     );
