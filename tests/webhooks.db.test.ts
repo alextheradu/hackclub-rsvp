@@ -8,6 +8,7 @@ import {
   MAX_WEBHOOKS_PER_EVENT,
   revokeWebhook,
 } from "@/lib/webhooks";
+import { signWebhook, webhookSender } from "@/lib/webhook-sender";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -153,5 +154,97 @@ describe("webhook endpoints", () => {
     expect(
       (await createWebhook(organizer, eventId, "https://example.com/extra")).ok,
     ).toBe(true);
+  });
+});
+
+describe("webhookSender", () => {
+  async function endpoint() {
+    const { eventId, organizer } = await setup();
+    const made = await createWebhook(
+      organizer,
+      eventId,
+      "https://example.com/hook",
+    );
+    if (!made.ok) throw new Error(made.reason);
+    return { ...made, eventId, organizer };
+  }
+
+  const job = (endpointId: number) => ({
+    id: 7,
+    channel: "webhook" as const,
+    kind: "rsvp.created",
+    payload: { endpointId, type: "rsvp.created", data: { rsvp: { id: 1 } } },
+    attempts: 0,
+  });
+
+  it("posts a signed JSON body to the endpoint", async () => {
+    const hook = await endpoint();
+    const calls: {
+      url: string;
+      headers: Record<string, string>;
+      body: string;
+    }[] = [];
+    const send = webhookSender({
+      now: () => new Date("2026-12-16T00:00:00Z"),
+      post: async (url, headers, body) => {
+        calls.push({ url, headers, body });
+        return 204;
+      },
+    });
+    await send(job(hook.id));
+
+    expect(calls).toHaveLength(1);
+    const [call] = calls;
+    expect(call.url).toBe("https://example.com/hook");
+    expect(JSON.parse(call.body)).toEqual({
+      id: "whd_7",
+      type: "rsvp.created",
+      created_at: "2026-12-16T00:00:00.000Z",
+      data: { rsvp: { id: 1 } },
+    });
+    const t = Date.parse("2026-12-16T00:00:00Z") / 1000;
+    expect(call.headers["Rsvp-Signature"]).toBe(
+      signWebhook(hook.secret, call.body, t),
+    );
+    expect(call.headers["Content-Type"]).toBe("application/json");
+  });
+
+  it("throws on a non-2xx answer so the outbox retries", async () => {
+    const hook = await endpoint();
+    const send = webhookSender({
+      now: () => new Date(),
+      post: async () => 500,
+    });
+    await expect(send(job(hook.id))).rejects.toThrow(/answered 500/);
+  });
+
+  it("refuses, for good, a host that resolves to a private address", async () => {
+    const { eventId } = await setup();
+    // Skips createWebhook's checks, like a public name that later re-points.
+    const { rows } = await getPool().query(
+      "INSERT INTO webhook_endpoints (event_id, url, secret) VALUES ($1, 'https://localhost/hook', 's') RETURNING id",
+      [eventId],
+    );
+    await expect(
+      webhookSender()(job(Number(rows[0].id))),
+    ).rejects.toMatchObject({
+      retryable: false,
+      message: expect.stringMatching(/private address/),
+    });
+  });
+
+  it("skips endpoints revoked after the job was queued", async () => {
+    const hook = await endpoint();
+    await revokeWebhook(hook.organizer, hook.eventId, hook.id);
+    let posted = false;
+    const send = webhookSender({
+      now: () => new Date(),
+      post: async () => {
+        posted = true;
+        return 200;
+      },
+    });
+    await send(job(hook.id));
+    expect(posted).toBe(false);
   });
 });

@@ -5,6 +5,7 @@ export async function register() {
   const { createSmtpTransport, smtpConfigured } = await import("@/lib/mail");
   const { emailSender } = await import("@/lib/email-sender");
   const { slackSender } = await import("@/lib/slack-sender");
+  const { webhookSender } = await import("@/lib/webhook-sender");
 
   if (!smtpConfigured())
     console.warn("outbox: SMTP not configured, emails will wait in the queue");
@@ -65,6 +66,7 @@ export async function register() {
       ? emailSender(createSmtpTransport(), process.env.MAIL_FROM!)
       : undefined,
     slack: process.env.SLACK_BOT_TOKEN ? slackSender() : undefined,
+    webhook: webhookSender(),
   });
 
   // Production only. The weekly reconcile deletes every Cloudflare hostname
