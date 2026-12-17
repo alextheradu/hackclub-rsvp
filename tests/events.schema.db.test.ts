@@ -118,3 +118,69 @@ describe("optional start date (migration 010)", () => {
     ).rejects.toThrow(/events_irl_needs_start/);
   });
 });
+
+describe("sub-RSVPs (migration 019)", () => {
+  async function parentAndOrg() {
+    const orgId = await createOrg();
+    const { rows } = await insertEvent(orgId, { slug: "my-ysws" });
+    return { orgId, parentId: rows[0].id as string };
+  }
+
+  it("leaves existing events top-level, not requiring a parent RSVP", async () => {
+    const { rows } = await insertEvent(await createOrg());
+    expect(rows[0].parent_id).toBeNull();
+    expect(rows[0].subs_require_parent).toBe(false);
+  });
+
+  it("still keeps top-level slugs unique", async () => {
+    const orgId = await createOrg();
+    await insertEvent(orgId);
+    await expect(insertEvent(orgId)).rejects.toThrow(/events_slug_key/);
+  });
+
+  it("lets a sub-RSVP reuse a slug across parents but not within one", async () => {
+    const { orgId, parentId } = await parentAndOrg();
+    const other = await insertEvent(orgId, { slug: "other-ysws" });
+    await insertEvent(orgId, { slug: "kickoff", parent_id: parentId });
+    await insertEvent(orgId, { slug: "kickoff", parent_id: other.rows[0].id });
+    // A top-level event can share the name too: its address is different.
+    await insertEvent(orgId, { slug: "kickoff" });
+    await expect(
+      insertEvent(orgId, { slug: "kickoff", parent_id: parentId }),
+    ).rejects.toThrow(/events_parent_slug_key/);
+  });
+
+  it("refuses a sub-RSVP in a different org than its parent", async () => {
+    const { parentId } = await parentAndOrg();
+    const { rows } = await getPool().query(
+      "INSERT INTO orgs (name, slug) VALUES ('Other', 'other') RETURNING id",
+    );
+    await expect(
+      insertEvent(rows[0].id, { slug: "kickoff", parent_id: parentId }),
+    ).rejects.toThrow(/events_parent_fkey/);
+  });
+
+  it("refuses a parent that doesn't exist, and an event as its own parent", async () => {
+    const { orgId, parentId } = await parentAndOrg();
+    await expect(
+      insertEvent(orgId, { slug: "kickoff", parent_id: "999999" }),
+    ).rejects.toThrow(/events_parent_fkey/);
+    await expect(
+      getPool().query("UPDATE events SET parent_id = id WHERE id = $1", [
+        parentId,
+      ]),
+    ).rejects.toThrow(/events_parent_not_self/);
+  });
+
+  it("refuses to delete a parent that still has sub-RSVPs", async () => {
+    const { orgId, parentId } = await parentAndOrg();
+    await insertEvent(orgId, { slug: "kickoff", parent_id: parentId });
+    await expect(
+      getPool().query("DELETE FROM events WHERE id = $1", [parentId]),
+    ).rejects.toThrow(/events_parent_fkey/);
+    // Deleting the whole org still takes both.
+    await getPool().query("DELETE FROM orgs WHERE id = $1", [orgId]);
+    const { rows } = await getPool().query("SELECT count(*) FROM events");
+    expect(rows[0].count).toBe("0");
+  });
+});
