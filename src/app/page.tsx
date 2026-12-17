@@ -52,6 +52,20 @@ export default function Home() {
           Sign in with Hack Club
         </a>
       </main>
+      <footer className={styles.footer}>
+        Made by{" "}
+        <a href="https://alexradu.co/" target="_blank" rel="noopener noreferrer">
+          Alex Radu
+        </a>
+        , sponsored by{" "}
+        <a
+          href="https://www.antonioarcher.com/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Antonio Archer
+        </a>
+      </footer>
     </div>
   );
 }

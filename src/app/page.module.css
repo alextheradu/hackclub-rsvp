@@ -25,9 +25,27 @@
 }
 
 .header,
-.hero {
+.hero,
+.footer {
   position: relative;
   z-index: 2;
+}
+
+.footer {
+  padding: 20px 24px;
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.footer a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.footer a:hover {
+  color: var(--accent);
 }
 
 .header {
