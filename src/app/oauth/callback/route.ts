@@ -17,7 +17,7 @@ import {
   sessionCookieDomain,
   signSession,
 } from "@/lib/session";
-import { fetchSlackAvatar } from "@/lib/slack";
+import { fetchSlackProfile } from "@/lib/slack";
 import { upsertUser } from "@/lib/users";
 
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
@@ -74,7 +74,7 @@ export async function GET(request: Request) {
   try {
     const { accessToken } = await exchangeCode(code);
     const profile = await fetchUserinfo(accessToken);
-    const avatarUrl = await fetchSlackAvatar(profile.slack_id);
+    const { avatarUrl } = await fetchSlackProfile(profile.slack_id);
     ({ id: uid, banned } = await upsertUser(profile, avatarUrl));
   } catch (error) {
     console.error(

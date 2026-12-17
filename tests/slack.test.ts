@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  fetchSlackAvatar,
+  fetchSlackProfile,
   inviteToChannel,
   isSlackAvatarUrl,
   postDm,
@@ -27,7 +27,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("fetchSlackAvatar", () => {
+const NONE = { avatarUrl: null, slackName: null };
+
+describe("fetchSlackProfile", () => {
   it("asks users.info for the user with the bot token and returns image_192", async () => {
     const fetchMock = slackReplies({
       ok: true,
@@ -38,7 +40,10 @@ describe("fetchSlackAvatar", () => {
         },
       },
     });
-    await expect(fetchSlackAvatar("U0ADA")).resolves.toBe(AVATAR);
+    await expect(fetchSlackProfile("U0ADA")).resolves.toEqual({
+      avatarUrl: AVATAR,
+      slackName: null,
+    });
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toBe("https://slack.com/api/users.info?user=U0ADA");
@@ -47,28 +52,56 @@ describe("fetchSlackAvatar", () => {
 
   it("falls back to image_72", async () => {
     slackReplies({ ok: true, user: { profile: { image_72: AVATAR } } });
-    await expect(fetchSlackAvatar("U0ADA")).resolves.toBe(AVATAR);
+    const { avatarUrl } = await fetchSlackProfile("U0ADA");
+    expect(avatarUrl).toBe(AVATAR);
   });
 
-  it("returns null without calling Slack when there is no token or Slack ID", async () => {
+  it("uses display_name for the name", async () => {
+    slackReplies({
+      ok: true,
+      user: { profile: { display_name: " ada ", real_name: "Ada Lovelace" } },
+    });
+    const { slackName } = await fetchSlackProfile("U0ADA");
+    expect(slackName).toBe("ada");
+  });
+
+  it("falls back to real_name when display_name is blank", async () => {
+    slackReplies({
+      ok: true,
+      user: { profile: { display_name: "  ", real_name: "Ada Lovelace" } },
+    });
+    const { slackName } = await fetchSlackProfile("U0ADA");
+    expect(slackName).toBe("Ada Lovelace");
+  });
+
+  it("ignores names that aren't strings or are too long", async () => {
+    slackReplies({
+      ok: true,
+      user: { profile: { display_name: 42, real_name: "x".repeat(81) } },
+    });
+    const { slackName } = await fetchSlackProfile("U0ADA");
+    expect(slackName).toBeNull();
+  });
+
+  it("returns nothing without calling Slack when there is no token or Slack ID", async () => {
     const fetchMock = slackReplies({ ok: true });
-    await expect(fetchSlackAvatar(null)).resolves.toBeNull();
-    await expect(fetchSlackAvatar("not an id")).resolves.toBeNull();
+    await expect(fetchSlackProfile(null)).resolves.toEqual(NONE);
+    await expect(fetchSlackProfile("not an id")).resolves.toEqual(NONE);
     vi.stubEnv("SLACK_BOT_TOKEN", "");
-    await expect(fetchSlackAvatar("U0ADA")).resolves.toBeNull();
+    await expect(fetchSlackProfile("U0ADA")).resolves.toEqual(NONE);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("returns null when Slack says not ok", async () => {
+  it("returns nothing when Slack says not ok", async () => {
     slackReplies({ ok: false, error: "user_not_found" });
-    await expect(fetchSlackAvatar("U0ADA")).resolves.toBeNull();
+    await expect(fetchSlackProfile("U0ADA")).resolves.toEqual(NONE);
   });
 
-  it("returns null on HTTP errors and network failures", async () => {
+  it("returns nothing on HTTP errors and network failures", async () => {
     slackReplies({}, 500);
-    await expect(fetchSlackAvatar("U0ADA")).resolves.toBeNull();
+    await expect(fetchSlackProfile("U0ADA")).resolves.toEqual(NONE);
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("timeout")));
-    await expect(fetchSlackAvatar("U0ADA")).resolves.toBeNull();
+    await expect(fetchSlackProfile("U0ADA")).resolves.toEqual(NONE);
   });
 
   it("rejects image URLs from hosts Slack doesn't use", async () => {
@@ -76,7 +109,8 @@ describe("fetchSlackAvatar", () => {
       ok: true,
       user: { profile: { image_192: "https://evil.example/a.png" } },
     });
-    await expect(fetchSlackAvatar("U0ADA")).resolves.toBeNull();
+    const { avatarUrl } = await fetchSlackProfile("U0ADA");
+    expect(avatarUrl).toBeNull();
   });
 });
 

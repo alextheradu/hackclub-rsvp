@@ -14,11 +14,30 @@ export function isSlackAvatarUrl(value: unknown): value is string {
   }
 }
 
-export async function fetchSlackAvatar(
+export type SlackProfile = {
+  avatarUrl: string | null;
+  slackName: string | null;
+};
+
+const NO_PROFILE: SlackProfile = { avatarUrl: null, slackName: null };
+
+// Slack caps display names at 80 characters; anything longer isn't from Slack.
+function cleanSlackName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.trim();
+  return name && name.length <= 80 ? name : null;
+}
+
+// One users.info call gives both the avatar and the name people go by in
+// Slack. display_name is often blank, so real_name is the fallback, which is
+// the same order Slack itself shows them in.
+export async function fetchSlackProfile(
   slackId: string | null | undefined,
-): Promise<string | null> {
+): Promise<SlackProfile> {
   const token = process.env.SLACK_BOT_TOKEN;
-  if (!token || !slackId || !/^[UW][A-Z0-9]+$/.test(slackId)) return null;
+  if (!token || !slackId || !/^[UW][A-Z0-9]+$/.test(slackId)) {
+    return NO_PROFILE;
+  }
 
   try {
     const url = new URL("https://slack.com/api/users.info");
@@ -27,16 +46,29 @@ export async function fetchSlackAvatar(
       headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(3000),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return NO_PROFILE;
     const body = (await res.json()) as {
       ok?: boolean;
-      user?: { profile?: { image_192?: unknown; image_72?: unknown } };
+      user?: {
+        profile?: {
+          image_192?: unknown;
+          image_72?: unknown;
+          display_name?: unknown;
+          real_name?: unknown;
+        };
+      };
     };
-    if (!body.ok) return null;
-    const image = body.user?.profile?.image_192 ?? body.user?.profile?.image_72;
-    return isSlackAvatarUrl(image) ? image : null;
+    if (!body.ok) return NO_PROFILE;
+    const profile = body.user?.profile;
+    const image = profile?.image_192 ?? profile?.image_72;
+    return {
+      avatarUrl: isSlackAvatarUrl(image) ? image : null,
+      slackName:
+        cleanSlackName(profile?.display_name) ??
+        cleanSlackName(profile?.real_name),
+    };
   } catch {
-    return null;
+    return NO_PROFILE;
   }
 }
 

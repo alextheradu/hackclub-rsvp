@@ -29,7 +29,9 @@ vi.mock("@/lib/hca", async (original) => ({
   exchangeCode: async () => ({ accessToken: "token" }),
   fetchUserinfo: async () => ({ slack_id: null }),
 }));
-vi.mock("@/lib/slack", () => ({ fetchSlackAvatar: async () => null }));
+vi.mock("@/lib/slack", () => ({
+  fetchSlackProfile: async () => ({ avatarUrl: null, slackName: null }),
+}));
 vi.mock("@/lib/users", () => ({
   upsertUser: async () => ({ id: 7, banned: false }),
 }));
