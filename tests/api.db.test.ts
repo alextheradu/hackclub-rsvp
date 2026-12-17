@@ -220,6 +220,18 @@ describe("GET /events/:slug", () => {
       },
     });
     expect(event.id).toBeUndefined();
+    expect(event.logo_url).toBeNull();
+
+    await getPool().query(
+      "UPDATE events SET logo_key = 'logos/' || id || '/ab12cd34ef56ab78.png'",
+    );
+    const withLogo = await (
+      await getEvent(req("/events/my-event"), EVENT)
+    ).json();
+    expect(withLogo.event.logo_url).toMatch(
+      /^https:\/\/[^/]+\/my-event\/logo\/ab12cd34ef56ab78\.png$/,
+    );
+    expect(JSON.stringify(withLogo)).not.toContain("logos/");
     expect(Date.parse(event.starts_at)).not.toBeNaN();
   });
 

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { eventUrl, slugify, unfurlUrl, validateSlug } from "@/lib/slug";
+import {
+  eventUrl,
+  logoUrl,
+  slugify,
+  unfurlUrl,
+  validateSlug,
+} from "@/lib/slug";
 
 const RESERVED = [
   "www",
@@ -149,5 +155,26 @@ describe("slugify", () => {
 
   it("produces something validateSlug accepts for a normal title", () => {
     expect(validateSlug(slugify("Boston Hack Night"))).toEqual({ ok: true });
+  });
+});
+
+describe("logoUrl", () => {
+  const event = {
+    kind: "ysws" as const,
+    slug: "my-ysws",
+    logoKey: "logos/12/ab12cd34ef56ab78.png",
+  };
+
+  it("is under the event's public address, without the storage path", () => {
+    expect(logoUrl(event)).toBe(
+      "https://hackclub.rsvp/my-ysws/logo/ab12cd34ef56ab78.png",
+    );
+    expect(logoUrl({ ...event, customHost: "rsvp.theirysws.org" })).toBe(
+      "https://rsvp.theirysws.org/logo/ab12cd34ef56ab78.png",
+    );
+  });
+
+  it("is null without a logo", () => {
+    expect(logoUrl({ ...event, logoKey: null })).toBeNull();
   });
 });

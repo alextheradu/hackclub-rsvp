@@ -64,6 +64,18 @@
   font-weight: 600;
 }
 
+/* Height is fixed; width follows the image so wide wordmarks fit. */
+.logo {
+  display: block;
+  width: auto;
+  max-width: min(220px, 100%);
+  height: 56px;
+  margin-bottom: 20px;
+  border-radius: 8px;
+  object-fit: contain;
+  object-position: left center;
+}
+
 .mark {
   width: 10px;
   height: 10px;
@@ -430,6 +442,11 @@ textarea.questionInput {
 
 .shell[data-layout="center"] .eyebrow {
   justify-content: center;
+}
+
+.shell[data-layout="center"] .logo {
+  margin-inline: auto;
+  object-position: center;
 }
 
 .shell[data-layout="center"] .facts dd {

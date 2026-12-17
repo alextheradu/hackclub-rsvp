@@ -256,6 +256,22 @@
   font-weight: 600;
 }
 
+.previewLogo {
+  display: block;
+  width: auto;
+  max-width: 120px;
+  height: 32px;
+  margin-bottom: 10px;
+  border-radius: 5px;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.preview[data-layout="center"] .previewLogo {
+  margin-inline: auto;
+  object-position: center;
+}
+
 .previewMark {
   width: 8px;
   height: 8px;

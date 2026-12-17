@@ -16,6 +16,7 @@
   var CSS =
     ":host{all:initial;display:block;font:15px/1.45 system-ui,-apple-system,sans-serif;color:#f5f5f7}" +
     ".card{box-sizing:border-box;max-width:420px;padding:18px 20px;border-radius:14px;background:#17171c;border:1px solid #2a2a33}" +
+    "img{display:block;width:auto;max-width:160px;height:40px;margin:0 0 12px;border-radius:6px;object-fit:contain;object-position:left center}" +
     "h2{margin:0 0 4px;font-size:18px;line-height:1.3}" +
     "p{margin:0 0 12px;color:#a1a1aa}" +
     "a.btn{display:inline-block;padding:9px 16px;border-radius:999px;background:oklch(0.64 0.21 15);color:#fff;font-weight:600;text-decoration:none}" +
@@ -106,7 +107,14 @@
           "hackclub.rsvp",
         ),
       );
-      render([el("h2", {}, event.title), details(event), action(event), foot]);
+      var logo = event.logo_url && el("img", { src: event.logo_url, alt: "" });
+      render([
+        logo,
+        el("h2", {}, event.title),
+        details(event),
+        action(event),
+        foot,
+      ]);
     })
     .catch(function (error) {
       var message =

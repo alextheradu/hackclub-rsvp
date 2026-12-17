@@ -46,8 +46,11 @@ export type SetLogoResult =
 // The old object is removed only after the event points at the new one, and
 // a failed removal is ignored: a stray file costs nothing, a missing logo
 // shows.
-async function discard(storage: ObjectStorage, key: string | null) {
-  if (!key) return;
+export async function discardLogo(
+  storage: ObjectStorage | null,
+  key: string | null,
+) {
+  if (!key || !storage) return;
   try {
     await storage.delete(key);
   } catch (error) {
@@ -80,7 +83,7 @@ export async function setEventLogo(
     );
     return { ok: false, reason: "storage" };
   }
-  await discard(storage, await swapLogoKey(eventId, key));
+  await discardLogo(storage, await swapLogoKey(eventId, key));
   return { ok: true, key };
 }
 
@@ -91,7 +94,7 @@ export async function removeEventLogo(
   storage: ObjectStorage,
 ): Promise<boolean> {
   if (!(await canManageEvent(userId, eventId))) return false;
-  await discard(storage, await swapLogoKey(eventId, null));
+  await discardLogo(storage, await swapLogoKey(eventId, null));
   return true;
 }
 

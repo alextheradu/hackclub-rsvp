@@ -199,6 +199,20 @@ describe("deleteEventForever", () => {
     expect(rows[0]).toEqual({ events: 0, rsvps: 0 });
   });
 
+  it("deletes the event's logo file from storage", async () => {
+    await makeEvent("hack", "Hack");
+    await getPool().query("UPDATE events SET logo_key = 'logos/1/abc.png'");
+    const deleted: string[] = [];
+    const storage = {
+      put: async () => {},
+      get: async () => null,
+      delete: async (key: string) => void deleted.push(key),
+    };
+    const remove = async () => ({ ok: false, reason: "no_domain" }) as const;
+    expect(await deleteEventForever("hack", remove, storage)).toBe("ok");
+    expect(deleted).toEqual(["logos/1/abc.png"]);
+  });
+
   it("keeps the event when Cloudflare refuses to drop its domain", async () => {
     await makeEvent("hack", "Hack");
     const remove = async () =>

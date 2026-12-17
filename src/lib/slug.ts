@@ -49,6 +49,21 @@ export function eventUrl(
   return `https://${root}/${event.slug}`;
 }
 
+// Public address of the event's logo image, or null when it has none. The
+// image route takes the last part of the key (logos/<event id>/<file>).
+export function logoUrl(
+  event: {
+    kind: EventKind;
+    slug: string;
+    customHost?: string | null;
+    logoKey: string | null;
+  },
+  root: string = ROOT_DOMAIN,
+): string | null {
+  const file = event.logoKey?.split("/").pop();
+  return file ? `${eventUrl(event, root)}/logo/${file}` : null;
+}
+
 export function unfurlUrl(slug: string): string {
   return `https://${ROOT_DOMAIN}/${slug}`;
 }

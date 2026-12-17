@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { startTransition, useActionState, useState } from "react";
 import type { CSSProperties } from "react";
 import buttons from "@/components/buttons.module.css";
@@ -78,7 +79,15 @@ const CHOICES: {
   },
 ];
 
-function Preview({ theme, data }: { theme: EventTheme; data: PreviewData }) {
+function Preview({
+  theme,
+  data,
+  logoSrc,
+}: {
+  theme: EventTheme;
+  data: PreviewData;
+  logoSrc: string | null;
+}) {
   const going = data.capacity === null ? 42 : Math.round(data.capacity * 0.6);
   return (
     <div
@@ -95,8 +104,18 @@ function Preview({ theme, data }: { theme: EventTheme; data: PreviewData }) {
       aria-hidden="true"
     >
       <div className={styles.previewHead}>
+        {logoSrc && (
+          <Image
+            className={styles.previewLogo}
+            src={logoSrc}
+            alt=""
+            width={32}
+            height={32}
+            unoptimized
+          />
+        )}
         <p className={styles.previewEyebrow}>
-          <span className={styles.previewMark} />
+          {!logoSrc && <span className={styles.previewMark} />}
           {data.orgName}
           <span className={styles.previewKind}>{data.kind}</span>
         </p>
@@ -317,7 +336,7 @@ export function DesignForm({ slug, initial, url, preview, logo }: Props) {
             Open page<span aria-hidden="true"> ↗</span>
           </a>
         </div>
-        <Preview theme={theme} data={preview} />
+        <Preview theme={theme} data={preview} logoSrc={logo.src} />
       </div>
     </div>
   );

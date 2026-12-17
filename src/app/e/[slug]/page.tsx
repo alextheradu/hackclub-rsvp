@@ -1,5 +1,6 @@
 import { cache, Suspense } from "react";
 import type { Metadata } from "next";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { rootDomain } from "@/lib/domain";
@@ -7,7 +8,7 @@ import { getEventBySlug } from "@/lib/events";
 import { eventCountdown, formatEventWhen } from "@/lib/format";
 import { rsvpButtonState } from "@/lib/rsvp-state";
 import { getRsvpSummary } from "@/lib/rsvps";
-import { eventUrl, validateSlug } from "@/lib/slug";
+import { eventUrl, logoUrl, validateSlug } from "@/lib/slug";
 import { themeCss } from "@/lib/theme";
 import { fontFamily } from "@/lib/theme-fonts";
 import styles from "./page.module.css";
@@ -102,6 +103,7 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
 
   const { theme } = event;
   const url = eventUrl(event, rootDomain());
+  const logo = logoUrl(event, rootDomain());
   const [date, ...rest] = formatEventWhen(
     event.startsAt,
     event.endsAt,
@@ -121,8 +123,19 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
       <style>{themeCss(theme)}</style>
       <main className={styles.page}>
         <header className={styles.head}>
+          {logo && (
+            // Decorative: the title right below names the event.
+            <Image
+              className={styles.logo}
+              src={logo}
+              alt=""
+              width={56}
+              height={56}
+              unoptimized
+            />
+          )}
           <p className={styles.eyebrow}>
-            <span className={styles.mark} aria-hidden="true" />
+            {!logo && <span className={styles.mark} aria-hidden="true" />}
             {event.orgName}
             <span className={styles.kind}>
               {event.kind === "irl" ? "In person" : "Online program"}

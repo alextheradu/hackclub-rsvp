@@ -3,7 +3,7 @@ import { rootDomain } from "@/lib/domain";
 import { getEventBySlug, type PublicEvent } from "@/lib/events";
 import { clientIp, hit } from "@/lib/ratelimit";
 import type { RsvpSummary } from "@/lib/rsvps";
-import { eventUrl, validateSlug } from "@/lib/slug";
+import { eventUrl, logoUrl, validateSlug } from "@/lib/slug";
 
 export { serializeRsvp } from "@/lib/api/serialize-rsvp";
 
@@ -145,6 +145,7 @@ export function serializeEvent(
     online_url: event.onlineUrl,
     website: event.website,
     url: eventUrl(event, rootDomain()),
+    logo_url: logoUrl(event, rootDomain()),
     organizer: event.orgName,
     requires_verification: event.requiresVerification,
     capacity: event.capacity,
