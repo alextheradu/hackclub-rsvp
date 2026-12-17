@@ -141,7 +141,7 @@ export function webhookSender(deps: WebhookDeps = REAL): Sender {
     const body = JSON.stringify({
       id: `whd_${job.id}`,
       type: payload.type,
-      created_at: now.toISOString(),
+      sent_at: now.toISOString(),
       data: payload.data,
     });
     const status = await deps.post(

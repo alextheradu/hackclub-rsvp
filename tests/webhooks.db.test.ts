@@ -201,7 +201,7 @@ describe("webhookSender", () => {
     expect(JSON.parse(call.body)).toEqual({
       id: "whd_7",
       type: "rsvp.created",
-      created_at: "2026-12-16T00:00:00.000Z",
+      sent_at: "2026-12-16T00:00:00.000Z",
       data: { rsvp: { id: 1 } },
     });
     const t = Date.parse("2026-12-16T00:00:00Z") / 1000;

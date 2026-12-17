@@ -6,7 +6,7 @@ import styles from "./page.module.css";
 export const metadata: Metadata = {
   title: "API docs · hackclub.rsvp",
   description:
-    "Use hackclub.rsvp as the RSVP backend for your own site: embed an RSVP card, read an event, list attendees, create and cancel RSVPs.",
+    "Use hackclub.rsvp as the RSVP backend for your own site: embed an RSVP card, read an event, list attendees, create and cancel RSVPs, get webhooks.",
 };
 
 const BASE = "https://hackclub.rsvp/api/v1";
@@ -19,6 +19,7 @@ const SECTIONS = [
   ["list", "List attendees"],
   ["create", "Create an RSVP"],
   ["cancel", "Cancel an RSVP"],
+  ["webhooks", "Webhooks"],
   ["errors", "Errors"],
   ["limits", "Rate limits"],
 ] as const;
@@ -31,6 +32,13 @@ const ENDPOINTS: [Method, string, string, string][] = [
   ["POST", "/events/{slug}/rsvps", "API key", "RSVP a signed-in attendee"],
   ["GET", "/events/{slug}/rsvps/{id}", "API key", "Read one RSVP"],
   ["DELETE", "/events/{slug}/rsvps/{id}", "API key", "Cancel an RSVP"],
+];
+
+const WEBHOOK_TYPES: [string, string][] = [
+  ["rsvp.created", "Someone RSVPed. status says confirmed or waitlisted."],
+  ["rsvp.cancelled", "An RSVP was cancelled, by the attendee or by you."],
+  ["rsvp.promoted", "Someone moved from the waitlist to confirmed."],
+  ["webhook.test", "You pressed Send test. data holds only the event."],
 ];
 
 const ERRORS: [number, string, string][] = [
@@ -430,6 +438,98 @@ export default function ApiDocs() {
           <p>
             To read one RSVP without changing it, send <code>GET</code> to the
             same path.
+          </p>
+        </Section>
+
+        <Section id="webhooks" title="Webhooks">
+          <p>
+            Instead of polling the attendee list, let us tell you when it
+            changes. Add an endpoint URL in the event&apos;s{" "}
+            <strong>Settings</strong>, up to 3 per event, and we send it a{" "}
+            <code>POST</code> for each change. The URL must be{" "}
+            <code>https</code> on a public hostname.
+          </p>
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th scope="col">Type</th>
+                  <th scope="col">Sent when</th>
+                </tr>
+              </thead>
+              <tbody>
+                {WEBHOOK_TYPES.map(([type, when]) => (
+                  <tr key={type}>
+                    <td className={styles.nowrap}>
+                      <code>{type}</code>
+                    </td>
+                    <td>{when}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Code label="Request body">{`{
+  "id": "whd_1042",
+  "type": "rsvp.created",
+  "sent_at": "2026-12-02T09:00:01.000Z",
+  "data": {
+    "event": { "slug": "my-ysws" },
+    "rsvp": {
+      "id": 42,
+      "status": "waitlisted",
+      "created_at": "2026-12-02T09:00:00.000Z",
+      "status_changed_at": "2026-12-02T09:00:00.000Z",
+      "attendee": {
+        "name": "Ada",
+        "email": "ada@example.com",
+        "slack_id": null
+      },
+      "answers": { "gh": "ada" }
+    }
+  }
+}`}</Code>
+          <p>
+            <code>data.rsvp</code> has the same shape as the API&apos;s RSVPs,
+            captured at the moment of the change. <code>sent_at</code> is when
+            this attempt left our server; <code>status_changed_at</code> is when
+            the change happened.
+          </p>
+          <h3 className={styles.h3}>Check the signature</h3>
+          <p>
+            Anyone can POST to your URL, so verify every request. Adding an
+            endpoint shows its signing secret once. Each request carries{" "}
+            <code>Rsvp-Signature: t=&lt;unix seconds&gt;,v1=&lt;hex&gt;</code>,
+            where <code>v1</code> is the HMAC-SHA256 of <code>t</code>, a dot
+            and the raw body, keyed with your secret. Reject a request whose
+            signature doesn&apos;t match or whose <code>t</code> is more than 5
+            minutes old.
+          </p>
+          <Code label="Node.js">{`import { createHmac, timingSafeEqual } from "node:crypto";
+
+// rawBody: the request body exactly as received, before JSON parsing.
+function verify(rawBody, header, secret) {
+  const { t, v1 } = Object.fromEntries(
+    header.split(",").map((part) => part.split("=")),
+  );
+  const expected = createHmac("sha256", secret)
+    .update(\`\${t}.\${rawBody}\`)
+    .digest("hex");
+  const fresh = Math.abs(Date.now() / 1000 - Number(t)) < 300;
+  return (
+    fresh &&
+    v1?.length === expected.length &&
+    timingSafeEqual(Buffer.from(v1), Buffer.from(expected))
+  );
+}`}</Code>
+          <h3 className={styles.h3}>Delivery</h3>
+          <p>
+            Answer with any <code>2xx</code> within 10 seconds. Anything else, a
+            redirect included, counts as a failure and is retried with growing
+            gaps: 8 attempts over about an hour, then we give up. A delivery can
+            arrive more than once or out of order, so de-duplicate on{" "}
+            <code>id</code>, which stays the same across retries. Removing an
+            endpoint stops its pending deliveries.
           </p>
         </Section>
 
