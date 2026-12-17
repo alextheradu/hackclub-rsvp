@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { PublicEvent } from "@/lib/events";
 import type { Question } from "@/lib/questions";
 import type { RosterCounts, RosterEntry } from "@/lib/roster";
+import { eventKey } from "@/lib/slug";
 import {
   rosterHref,
   type RosterFilter,
@@ -202,7 +203,8 @@ export function RosterView({
   counts,
   canDelete = false,
 }: Props) {
-  const base = `/dashboard/events/${event.slug}/roster`;
+  const key = eventKey(event);
+  const base = `/dashboard/events/${key}/roster`;
   const statuses: RosterStatus[] = ["confirmed", "waitlisted"];
   if (counts.cancelled > 0 || filter.status === "cancelled")
     statuses.push("cancelled");
@@ -224,7 +226,7 @@ export function RosterView({
       >
         <a
           className={buttons.btn}
-          href={`/dashboard/events/${event.slug}/roster.csv`}
+          href={`/dashboard/events/${key}/roster.csv`}
           download
         >
           Export CSV
@@ -254,7 +256,7 @@ export function RosterView({
               entry={entry}
               questions={event.questions}
               timeZone={event.timezone}
-              deleteFrom={canDelete ? event.slug : null}
+              deleteFrom={canDelete ? key : null}
             />
           ))}
         </ul>

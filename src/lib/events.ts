@@ -7,7 +7,7 @@ import { q, sql, withTx, type Queryable } from "@/lib/db";
 import { changedFields } from "@/lib/event-changes";
 import { inviteOrganizers } from "@/lib/organizer-invite";
 import { promoteWaitlist } from "@/lib/rsvps";
-import { validateSlug } from "@/lib/slug";
+import { parseEventKey, validateSlug } from "@/lib/slug";
 import { parseQuestions, type Question } from "@/lib/questions";
 import { parseTheme, type EventTheme } from "@/lib/theme";
 
@@ -88,8 +88,9 @@ export type PublicEvent = {
   customHost: string | null;
   // Set on a program: its sub-RSVPs only take people who RSVPed to it.
   subsRequireParent: boolean;
-  // For a sub-RSVP: the slug of the program it is under. Null otherwise.
+  // For a sub-RSVP: the slug and title of the program it is under.
   parentSlug: string | null;
+  parentTitle: string | null;
 };
 
 export type EventSummary = {
@@ -320,6 +321,7 @@ export async function getEventBySlug(
     custom_host: string | null;
     subs_require_parent: boolean;
     parent_slug: string | null;
+    parent_title: string | null;
   }>(sql`
     SELECT e.id, e.slug, e.title, e.kind, e.description, e.starts_at, e.ends_at,
            e.timezone, e.location_display, e.online_url, e.website, e.capacity,
@@ -332,7 +334,7 @@ export async function getEventBySlug(
            (SELECT d.host FROM custom_domains d
             WHERE d.event_id = e.id AND d.status = 'active'
               AND d.expires_at > now()) AS custom_host,
-           p.slug AS parent_slug
+           p.slug AS parent_slug, p.title AS parent_title
     FROM events e
     JOIN orgs o ON o.id = e.org_id
     LEFT JOIN events p ON p.id = e.parent_id
@@ -365,7 +367,23 @@ export async function getEventBySlug(
     customHost: row.custom_host,
     subsRequireParent: row.subs_require_parent,
     parentSlug: row.parent_slug,
+    parentTitle: row.parent_title,
   };
+}
+
+// By dashboard key: "my-ysws", or "my-ysws.kickoff" for a sub-RSVP.
+export async function getEventByKey(key: string): Promise<PublicEvent | null> {
+  const parsed = parseEventKey(key);
+  return parsed && getEventBySlug(parsed.slug, parsed.sub);
+}
+
+// For the settings only a top-level event has: its design and uploads,
+// custom domain, API keys and webhooks. A sub-RSVP's key finds nothing.
+export async function getTopLevelEventByKey(
+  key: string,
+): Promise<PublicEvent | null> {
+  const event = await getEventByKey(key);
+  return event?.parentSlug ? null : event;
 }
 
 // A draft doesn't exist as far as the public is concerned.

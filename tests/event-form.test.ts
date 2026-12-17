@@ -28,6 +28,7 @@ const event: PublicEvent = {
   customHost: null,
   subsRequireParent: false,
   parentSlug: null,
+  parentTitle: null,
   published: true,
 };
 

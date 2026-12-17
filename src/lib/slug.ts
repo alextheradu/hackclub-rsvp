@@ -62,6 +62,25 @@ export function eventUrl(event: Addressed, root: string = ROOT_DOMAIN): string {
   return `https://${root}/${event.slug}`;
 }
 
+// In the dashboard a sub-RSVP is named "<program>.<sub>" in the one [slug]
+// segment, so every event page and action there serves it unchanged. A dot
+// can't appear in a slug, so the two halves never run together.
+export function eventKey(event: {
+  slug: string;
+  parentSlug?: string | null;
+}): string {
+  return event.parentSlug ? `${event.parentSlug}.${event.slug}` : event.slug;
+}
+
+export function parseEventKey(
+  key: string,
+): { slug: string; sub: string | null } | null {
+  const [slug, sub = null, ...extra] = key.split(".");
+  if (extra.length > 0 || !validateSlug(slug).ok) return null;
+  if (sub !== null && !validateSlug(sub, true).ok) return null;
+  return { slug, sub };
+}
+
 // A sub-RSVP's public address: a path under its program's.
 // shortcut: always on the root domain, even when the program has a custom
 // domain, because custom domains don't serve sub-RSVP pages yet; switch to

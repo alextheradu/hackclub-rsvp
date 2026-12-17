@@ -25,7 +25,8 @@ import {
   type BroadcastResult,
   canManageEvent,
   cancelEvent,
-  getEventBySlug,
+  getEventByKey,
+  getTopLevelEventByKey,
   publishEvent,
   queueBroadcast,
   updateEvent,
@@ -47,7 +48,6 @@ import { r2FromEnv } from "@/lib/r2";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { deleteRsvp } from "@/lib/rsvps";
 import { CHANNEL_CHECK_MESSAGES, checkSlackChannel } from "@/lib/slack-channel";
-import { validateSlug } from "@/lib/slug";
 import {
   createWebhook,
   MAX_WEBHOOKS_PER_EVENT,
@@ -55,6 +55,10 @@ import {
   sendTestWebhook,
 } from "@/lib/webhooks";
 import { parseThemeForm } from "@/lib/theme";
+
+// Every action's slug is the dashboard key: "my-ysws", or "my-ysws.kickoff"
+// for a sub-RSVP, whose public page is /e/my-ysws/kickoff.
+const publicPath = (key: string) => `/e/${key.replace(".", "/")}`;
 
 // Site admins only: organizers can't delete RSVPs, so this checks the admin
 // list rather than org membership.
@@ -66,7 +70,7 @@ export async function deleteRsvpAction(
   if (!user || !isAdminEmail(user.email)) return;
   const rsvpId = Number(formData.get("rsvpId"));
   if (!Number.isSafeInteger(rsvpId) || rsvpId <= 0) return;
-  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  const event = await getEventByKey(slug);
   if (!event || !(await deleteRsvp(event.id, rsvpId))) return;
   revalidatePath(`/dashboard/events/${slug}`, "layout");
   revalidatePath("/dashboard");
@@ -84,7 +88,7 @@ export async function cancelEventAction(
     return { error: RATE_LIMIT_MESSAGE };
   }
 
-  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  const event = await getEventByKey(slug);
   if (!event) return { error: "Event not found." };
 
   const result = await cancelEvent(user.id, event.id);
@@ -93,7 +97,7 @@ export async function cancelEventAction(
 
   revalidatePath(`/dashboard/events/${slug}`, "layout");
   revalidatePath("/dashboard");
-  revalidatePath(`/e/${slug}`);
+  revalidatePath(publicPath(slug));
   return { error: null };
 }
 
@@ -109,7 +113,7 @@ export async function publishEventAction(
     return { error: RATE_LIMIT_MESSAGE };
   }
 
-  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  const event = await getEventByKey(slug);
   if (!event) return { error: "Event not found." };
   if (event.cancelled) return { error: "Cancelled events can't be published." };
 
@@ -119,7 +123,7 @@ export async function publishEventAction(
 
   revalidatePath(`/dashboard/events/${slug}`, "layout");
   revalidatePath("/dashboard");
-  revalidatePath(`/e/${slug}`);
+  revalidatePath(publicPath(slug));
   return { error: null };
 }
 
@@ -177,7 +181,7 @@ export async function updateEventAction(
     return fail(RATE_LIMIT_MESSAGE);
   }
 
-  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  const event = await getEventByKey(slug);
   if (!event) return fail("Event not found.");
 
   const parsed = parseEventChanges(values, event.kind);
@@ -196,7 +200,7 @@ export async function updateEventAction(
 
   revalidatePath(`/dashboard/events/${slug}`, "layout");
   revalidatePath("/dashboard");
-  revalidatePath(`/e/${slug}`);
+  revalidatePath(publicPath(slug));
 
   const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
   const notes = ["Saved."];
@@ -222,7 +226,7 @@ export async function reinviteChannelAction(
     return fail(RATE_LIMIT_MESSAGE);
   }
 
-  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  const event = await getEventByKey(slug);
   if (!event || !(await canManageEvent(user.id, event.id)))
     return fail("Event not found.");
   if (event.cancelled) return fail("This event is cancelled.");
@@ -267,7 +271,7 @@ export async function broadcastAction(
     return fail(RATE_LIMIT_MESSAGE);
   }
 
-  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  const event = await getEventByKey(slug);
   if (!event) return fail("Event not found.");
 
   const message = formData.get("message");
@@ -309,7 +313,7 @@ export async function updateThemeAction(
     return fail(RATE_LIMIT_MESSAGE);
   }
 
-  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  const event = await getTopLevelEventByKey(slug);
   if (!event) return fail("Event not found.");
 
   const values = Object.fromEntries(
@@ -327,7 +331,7 @@ export async function updateThemeAction(
     return fail("You can't edit an event you don't organize.");
 
   revalidatePath(`/dashboard/events/${slug}`, "layout");
-  revalidatePath(`/e/${slug}`);
+  revalidatePath(publicPath(slug));
   return { error: null, saved: "Saved." };
 }
 
@@ -353,7 +357,7 @@ export async function updateQuestionsAction(
     return fail(RATE_LIMIT_MESSAGE);
   }
 
-  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  const event = await getEventByKey(slug);
   if (!event) return fail("Event not found.");
 
   const json = formData.get("questions");
@@ -371,7 +375,7 @@ export async function updateQuestionsAction(
     return fail("You can't edit an event you don't organize.");
 
   revalidatePath(`/dashboard/events/${slug}`, "layout");
-  revalidatePath(`/e/${slug}`);
+  revalidatePath(publicPath(slug));
   return { error: null, saved: "Saved." };
 }
 
@@ -393,7 +397,7 @@ export async function createApiKeyAction(
     return fail(RATE_LIMIT_MESSAGE);
   }
 
-  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  const event = await getTopLevelEventByKey(slug);
   if (!event) return fail("Event not found.");
 
   const name = formData.get("name");
@@ -432,7 +436,7 @@ export async function revokeApiKeyAction(
   if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
   if (!(await hit(`api-key:user:${user.id}`, 10, 60)).allowed) return;
 
-  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  const event = await getEventByKey(slug);
   if (!event) return;
   await revokeApiKey(user.id, event.id, keyId);
   revalidatePath(`/dashboard/events/${slug}/settings`);
@@ -453,7 +457,7 @@ async function manageDomain(
     return { ok: false, error: RATE_LIMIT_MESSAGE };
   }
   // addDomain and removeDomain don't check membership themselves.
-  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  const event = await getTopLevelEventByKey(slug);
   if (!event || !(await canManageEvent(user.id, event.id))) {
     return { ok: false, error: "Event not found." };
   }
@@ -462,7 +466,7 @@ async function manageDomain(
 
 function revalidateDomain(slug: string): void {
   revalidatePath(`/dashboard/events/${slug}`, "layout");
-  revalidatePath(`/e/${slug}`);
+  revalidatePath(publicPath(slug));
 }
 
 export async function addDomainAction(
@@ -519,7 +523,7 @@ async function webhookContext(slug: string) {
   const user = await getCurrentUser();
   if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
   const allowed = (await hit(`webhook:user:${user.id}`, 10, 60)).allowed;
-  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  const event = await getTopLevelEventByKey(slug);
   return { user, allowed, event };
 }
 
@@ -599,13 +603,13 @@ async function uploadContext(slug: string) {
   const user = await getCurrentUser();
   if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/design`);
   const allowed = (await hit(`upload:user:${user.id}`, 10, 60)).allowed;
-  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  const event = await getTopLevelEventByKey(slug);
   return { user, allowed, event, storage: r2FromEnv() };
 }
 
 function uploadChanged(slug: string) {
   revalidatePath(`/dashboard/events/${slug}`, "layout");
-  revalidatePath(`/e/${slug}`);
+  revalidatePath(publicPath(slug));
 }
 
 // `kind` arrives from the browser like any other argument, so it is checked.

@@ -5,7 +5,9 @@ import {
   canManageEvent,
   createEvent,
   createOrg,
+  getEventByKey,
   getEventBySlug,
+  getTopLevelEventByKey,
   getPublishedEventBySlug,
   isEventSlugTaken,
   listEventsForUser,
@@ -648,8 +650,25 @@ describe("looking up events once sub-RSVPs share names", () => {
       slug: "kickoff",
       title: "Sub kickoff",
       parentSlug: "my-ysws",
+      parentTitle: "My Event",
     });
     expect((await getEventBySlug("my-ysws"))?.parentSlug).toBeNull();
+  });
+
+  it("finds either kind by its dashboard key", async () => {
+    const { parentId, subId } = await setup();
+    expect((await getEventByKey("my-ysws"))?.id).toBe(parentId);
+    expect((await getEventByKey("my-ysws.kickoff"))?.id).toBe(subId);
+    expect(await getEventByKey("kickoff")).toBeNull();
+    expect(await getEventByKey("my-ysws.nope")).toBeNull();
+    expect(await getEventByKey("my-ysws.kickoff.x")).toBeNull();
+  });
+
+  it("finds only top-level events for settings a sub-RSVP doesn't have", async () => {
+    const { parentId } = await setup();
+    expect((await getTopLevelEventByKey("my-ysws"))?.id).toBe(parentId);
+    expect(await getTopLevelEventByKey("my-ysws.kickoff")).toBeNull();
+    expect(await getTopLevelEventByKey("nope")).toBeNull();
   });
 
   it("finds nothing for the wrong parent or a missing sub-RSVP", async () => {
@@ -742,6 +761,7 @@ describe("getEventBySlug", () => {
       customHost: null,
       subsRequireParent: false,
       parentSlug: null,
+      parentTitle: null,
     });
   });
 

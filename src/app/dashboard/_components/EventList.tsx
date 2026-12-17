@@ -8,6 +8,7 @@ import {
 } from "@/lib/event-list";
 import type { EventSummary } from "@/lib/events";
 import { dateTile, formatEventWhen } from "@/lib/format";
+import { eventKey } from "@/lib/slug";
 import buttons from "@/components/buttons.module.css";
 import { Chip } from "@/components/Chip";
 import { Segmented } from "@/components/Segmented";
@@ -82,11 +83,7 @@ function EventRow({
     <li>
       <Link
         className={styles.row}
-        href={
-          parent
-            ? `/dashboard/events/${parent.slug}/${event.slug}`
-            : `/dashboard/events/${event.slug}`
-        }
+        href={`/dashboard/events/${eventKey({ slug: event.slug, parentSlug: parent?.slug })}`}
         data-cancelled={event.cancelled || undefined}
         data-sub={parent ? true : undefined}
       >

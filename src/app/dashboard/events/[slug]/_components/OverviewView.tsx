@@ -6,7 +6,7 @@ import { eventCountdown, formatEventWhen, timeAgo } from "@/lib/format";
 import type { RosterEntry } from "@/lib/roster";
 import type { TimelinePoint } from "@/lib/rsvp-timeline";
 import type { RsvpSummary } from "@/lib/rsvps";
-import { eventUrl } from "@/lib/slug";
+import { eventKey, eventUrl } from "@/lib/slug";
 import buttons from "@/components/buttons.module.css";
 import { Chip } from "@/components/Chip";
 import { ShareLink } from "../ShareLink";
@@ -38,7 +38,7 @@ export function OverviewView({
   const total = going + counts.waitlistedCount;
   const left =
     event.capacity === null ? null : Math.max(event.capacity - going, 0);
-  const base = `/dashboard/events/${event.slug}`;
+  const base = `/dashboard/events/${eventKey(event)}`;
   const rosterHref = `${base}/roster`;
   const lastWeek = timeline.slice(-7).reduce((sum, p) => sum + p.added, 0);
   const fill =
@@ -200,10 +200,7 @@ export function OverviewView({
               Details
             </h2>
             {!event.cancelled && (
-              <Link
-                className={styles.more}
-                href={`/dashboard/events/${event.slug}/settings`}
-              >
+              <Link className={styles.more} href={`${base}/settings`}>
                 Edit
               </Link>
             )}

@@ -1,6 +1,7 @@
 import { isLive } from "@/lib/event-list";
 import type { PublicEvent } from "@/lib/events";
 import { formatEventWhen } from "@/lib/format";
+import { eventKey } from "@/lib/slug";
 import type { CurrentUser } from "@/lib/auth";
 import { Chip } from "@/components/Chip";
 import { Tabs } from "@/components/Tabs";
@@ -19,7 +20,8 @@ export function EventHeaderView({ user, event, rsvpCount, now }: Props) {
   const live = isLive(event, now);
   const end = event.endsAt ?? event.startsAt;
   const ended = !event.cancelled && !live && end !== null && end < now;
-  const base = `/dashboard/events/${event.slug}`;
+  const key = eventKey(event);
+  const base = `/dashboard/events/${key}`;
 
   return (
     <>
@@ -27,6 +29,14 @@ export function EventHeaderView({ user, event, rsvpCount, now }: Props) {
         user={user}
         crumbs={[
           { label: "Events", href: "/dashboard" },
+          ...(event.parentSlug && event.parentTitle
+            ? [
+                {
+                  label: event.parentTitle,
+                  href: `/dashboard/events/${event.parentSlug}`,
+                },
+              ]
+            : []),
           { label: event.title },
         ]}
       />
@@ -43,9 +53,13 @@ export function EventHeaderView({ user, event, rsvpCount, now }: Props) {
             {formatEventWhen(event.startsAt, event.endsAt, event.timezone)}
           </span>
           <span className={styles.metaRest}>
-            {event.kind === "irl" ? "In person" : "YSWS"}
+            {event.kind === "irl"
+              ? "In person"
+              : event.parentTitle
+                ? "Online"
+                : "YSWS"}
             <span className={styles.dot} aria-hidden="true" />
-            {event.orgName}
+            {event.parentTitle ? `Part of ${event.parentTitle}` : event.orgName}
           </span>
         </p>
         {!event.published && !event.cancelled && (
@@ -54,7 +68,7 @@ export function EventHeaderView({ user, event, rsvpCount, now }: Props) {
               Draft. Only organizers can see this event. Publish to open the
               page and RSVPs. Publishing can&apos;t be undone.
             </p>
-            <PublishEventButton slug={event.slug} />
+            <PublishEventButton slug={key} />
           </div>
         )}
         <Tabs
@@ -62,7 +76,10 @@ export function EventHeaderView({ user, event, rsvpCount, now }: Props) {
           items={[
             { href: base, label: "Overview", exact: true },
             { href: `${base}/roster`, label: "Roster", count: rsvpCount },
-            { href: `${base}/design`, label: "Design" },
+            // A sub-RSVP wears its program's design.
+            ...(event.parentSlug
+              ? []
+              : [{ href: `${base}/design`, label: "Design" }]),
             { href: `${base}/settings`, label: "Settings" },
           ]}
         />

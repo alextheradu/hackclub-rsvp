@@ -15,6 +15,7 @@ import { eventCountdown, formatEventWhen } from "@/lib/format";
 import { rsvpButtonState } from "@/lib/rsvp-state";
 import { getRsvpSummary } from "@/lib/rsvps";
 import {
+  eventKey,
   eventUrl,
   fontUrl,
   logoUrl,
@@ -211,7 +212,11 @@ export async function EventView({
       {!published && (
         <p className={styles.draft} role="status">
           <strong>Draft.</strong> Only organizers can see this page.{" "}
-          <a href={`https://${rootDomain()}/dashboard/events/${look.slug}`}>
+          <a
+            href={`https://${rootDomain()}/dashboard/events/${
+              parent && event.published ? parent.slug : eventKey(event)
+            }`}
+          >
             {parent && event.published
               ? `It goes public once ${parent.title} is published.`
               : "Publish it from the dashboard."}

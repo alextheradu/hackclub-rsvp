@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { notFound } from "next/navigation";
 import { formatEventWhen } from "@/lib/format";
 import { FONT_MAX_BYTES, LOGO_MAX_BYTES } from "@/lib/logo";
 import { r2FromEnv } from "@/lib/r2";
@@ -15,6 +16,8 @@ export const metadata: Metadata = { title: "Design" };
 async function Design({ params }: Pick<Props, "params">) {
   const { slug } = await params;
   const { event } = await getManagedEvent(slug);
+  // A sub-RSVP wears its program's design and has none of its own.
+  if (event.parentSlug) notFound();
   const [date, ...rest] = formatEventWhen(
     event.startsAt,
     event.endsAt,

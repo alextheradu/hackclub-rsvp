@@ -1,10 +1,9 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { getEventBySlug } from "@/lib/events";
+import { getEventByKey } from "@/lib/events";
 import { hit, tooManyRequests } from "@/lib/ratelimit";
 import { getRoster } from "@/lib/roster";
 import { rosterCsv } from "@/lib/roster-csv";
-import { validateSlug } from "@/lib/slug";
 
 export async function GET(
   _request: Request,
@@ -17,7 +16,7 @@ export async function GET(
     return tooManyRequests();
   }
 
-  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  const event = await getEventByKey(slug);
   if (!event) return new Response("Not found", { status: 404 });
 
   const roster = await getRoster(user.id, event.id);

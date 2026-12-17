@@ -5,6 +5,7 @@ import { listApiKeys } from "@/lib/api-keys";
 import { rootDomain } from "@/lib/domain";
 import { getEventDomain } from "@/lib/domains";
 import { eventFormValues } from "@/lib/event-form";
+import { eventKey } from "@/lib/slug";
 import { listWebhooks } from "@/lib/webhooks";
 import { ApiKeys } from "../ApiKeys";
 import { BroadcastForm } from "../BroadcastForm";
@@ -50,6 +51,8 @@ function SettingsSkeleton() {
 async function Settings({ params }: Pick<Props, "params">) {
   const { slug } = await params;
   const { user, event } = await getManagedEvent(slug);
+  // A sub-RSVP has no custom domain, embed, API keys or webhooks of its own.
+  const top = event.parentSlug === null;
   const [counts, apiKeys, webhooks, domain] = await Promise.all([
     getEventCounts(event.id),
     listApiKeys(user.id, event.id),
@@ -72,7 +75,7 @@ async function Settings({ params }: Pick<Props, "params">) {
           </p>
         ) : (
           <EditEventForm
-            slug={event.slug}
+            slug={eventKey(event)}
             kind={event.kind}
             initial={eventFormValues(event)}
           />
@@ -90,7 +93,7 @@ async function Settings({ params }: Pick<Props, "params">) {
               people already gave.
             </p>
           </div>
-          <QuestionsEditor slug={event.slug} initial={event.questions} />
+          <QuestionsEditor slug={eventKey(event)} initial={event.questions} />
         </section>
       )}
 
@@ -105,7 +108,7 @@ async function Settings({ params }: Pick<Props, "params">) {
             </p>
           </div>
           <BroadcastForm
-            slug={event.slug}
+            slug={eventKey(event)}
             recipients={counts.confirmedCount + counts.waitlistedCount}
           />
         </section>
@@ -121,36 +124,38 @@ async function Settings({ params }: Pick<Props, "params">) {
               Invites everyone going and retries failed invites.
             </p>
           </div>
-          <ReinviteChannelButton slug={event.slug} />
+          <ReinviteChannelButton slug={eventKey(event)} />
         </section>
       )}
 
-      <section className={styles.section} aria-labelledby="domain-heading">
-        <div>
-          <h2 id="domain-heading" className={styles.sectionTitle}>
-            Custom domain
-          </h2>
-          <p className={styles.sectionText}>
-            Serve this event from a subdomain you own. Lasts 90 days; the{" "}
-            {rootDomain()} link keeps working either way.
-          </p>
-        </div>
-        <DomainSettings
-          slug={event.slug}
-          cnameTarget={`domains.${rootDomain()}`}
-          canAdd={!event.cancelled}
-          domain={
-            domain && {
-              host: domain.host,
-              status: domain.status,
-              failureReason: domain.failureReason,
-              expires: domain.expiresAt.toISOString().slice(0, 10),
+      {top && (
+        <section className={styles.section} aria-labelledby="domain-heading">
+          <div>
+            <h2 id="domain-heading" className={styles.sectionTitle}>
+              Custom domain
+            </h2>
+            <p className={styles.sectionText}>
+              Serve this event from a subdomain you own. Lasts 90 days; the{" "}
+              {rootDomain()} link keeps working either way.
+            </p>
+          </div>
+          <DomainSettings
+            slug={eventKey(event)}
+            cnameTarget={`domains.${rootDomain()}`}
+            canAdd={!event.cancelled}
+            domain={
+              domain && {
+                host: domain.host,
+                status: domain.status,
+                failureReason: domain.failureReason,
+                expires: domain.expiresAt.toISOString().slice(0, 10),
+              }
             }
-          }
-        />
-      </section>
+          />
+        </section>
+      )}
 
-      {!event.cancelled && (
+      {top && !event.cancelled && (
         <section className={styles.section} aria-labelledby="embed-heading">
           <div>
             <h2 id="embed-heading" className={styles.sectionTitle}>
@@ -170,49 +175,56 @@ async function Settings({ params }: Pick<Props, "params">) {
         </section>
       )}
 
-      <section className={styles.section} aria-labelledby="api-heading">
-        <div>
-          <h2 id="api-heading" className={styles.sectionTitle}>
-            API keys
-          </h2>
-          <p className={styles.sectionText}>
-            For your own site&apos;s server. Never put a key in browser code.{" "}
-            <Link href="/docs">Read the API docs</Link>.
-          </p>
-        </div>
-        <ApiKeys
-          slug={event.slug}
-          keys={(apiKeys ?? []).map((key) => ({
-            id: key.id,
-            name: key.name,
-            prefix: key.prefix,
-            lastUsed: key.lastUsedAt
-              ? key.lastUsedAt.toISOString().slice(0, 10)
-              : null,
-          }))}
-        />
-      </section>
+      {top && (
+        <>
+          <section className={styles.section} aria-labelledby="api-heading">
+            <div>
+              <h2 id="api-heading" className={styles.sectionTitle}>
+                API keys
+              </h2>
+              <p className={styles.sectionText}>
+                For your own site&apos;s server. Never put a key in browser
+                code. <Link href="/docs">Read the API docs</Link>.
+              </p>
+            </div>
+            <ApiKeys
+              slug={eventKey(event)}
+              keys={(apiKeys ?? []).map((key) => ({
+                id: key.id,
+                name: key.name,
+                prefix: key.prefix,
+                lastUsed: key.lastUsedAt
+                  ? key.lastUsedAt.toISOString().slice(0, 10)
+                  : null,
+              }))}
+            />
+          </section>
 
-      <section className={styles.section} aria-labelledby="webhooks-heading">
-        <div>
-          <h2 id="webhooks-heading" className={styles.sectionTitle}>
-            Webhooks
-          </h2>
-          <p className={styles.sectionText}>
-            We POST to your server when someone RSVPs, cancels or gets off the
-            waitlist, signed with a secret.{" "}
-            <Link href="/docs#webhooks">How to verify it</Link>.
-          </p>
-        </div>
-        <Webhooks
-          slug={event.slug}
-          hooks={(webhooks ?? []).map((hook) => ({
-            id: hook.id,
-            url: hook.url,
-            added: hook.createdAt.toISOString().slice(0, 10),
-          }))}
-        />
-      </section>
+          <section
+            className={styles.section}
+            aria-labelledby="webhooks-heading"
+          >
+            <div>
+              <h2 id="webhooks-heading" className={styles.sectionTitle}>
+                Webhooks
+              </h2>
+              <p className={styles.sectionText}>
+                We POST to your server when someone RSVPs, cancels or gets off
+                the waitlist, signed with a secret.{" "}
+                <Link href="/docs#webhooks">How to verify it</Link>.
+              </p>
+            </div>
+            <Webhooks
+              slug={eventKey(event)}
+              hooks={(webhooks ?? []).map((hook) => ({
+                id: hook.id,
+                url: hook.url,
+                added: hook.createdAt.toISOString().slice(0, 10),
+              }))}
+            />
+          </section>
+        </>
+      )}
 
       <section className={styles.dangerZone} aria-labelledby="cancel-heading">
         <div>
@@ -227,7 +239,7 @@ async function Settings({ params }: Pick<Props, "params">) {
         </div>
         {!event.cancelled && (
           <CancelEventButton
-            slug={event.slug}
+            slug={eventKey(event)}
             notifyCount={counts.confirmedCount + counts.waitlistedCount}
           />
         )}

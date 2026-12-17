@@ -1,19 +1,20 @@
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { canManageEvent, getEventBySlug } from "@/lib/events";
+import { canManageEvent, getEventByKey } from "@/lib/events";
 import { getRsvpSummary } from "@/lib/rsvps";
-import { validateSlug } from "@/lib/slug";
+import { parseEventKey } from "@/lib/slug";
 
+// slug is the [slug] segment: an event's slug, or "<program>.<sub>".
 export const getManagedEvent = cache(async (slug: string) => {
-  if (!validateSlug(slug).ok) notFound();
+  if (!parseEventKey(slug)) notFound();
   const user = await getCurrentUser();
   if (!user)
     redirect(
       `/login?returnTo=${encodeURIComponent(`/dashboard/events/${slug}`)}`,
     );
 
-  const event = await getEventBySlug(slug);
+  const event = await getEventByKey(slug);
   if (!event || !(await canManageEvent(user.id, event.id))) notFound();
   return { user, event };
 });

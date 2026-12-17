@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  eventKey,
   eventUrl,
   fontUrl,
   logoUrl,
+  parseEventKey,
   slugify,
   subRsvpUrl,
   unfurlUrl,
@@ -104,6 +106,33 @@ describe("eventUrl: sub-RSVP", () => {
     expect(eventUrl({ kind: "ysws", slug: "kickoff", parentSlug: null })).toBe(
       "https://hackclub.rsvp/kickoff",
     );
+  });
+});
+
+describe("eventKey and parseEventKey", () => {
+  it("names a top-level event by its slug", () => {
+    expect(eventKey({ slug: "my-ysws" })).toBe("my-ysws");
+    expect(eventKey({ slug: "my-ysws", parentSlug: null })).toBe("my-ysws");
+    expect(parseEventKey("my-ysws")).toEqual({ slug: "my-ysws", sub: null });
+  });
+
+  it("names a sub-RSVP by its program and its own slug", () => {
+    const key = eventKey({ slug: "kickoff", parentSlug: "my-ysws" });
+    expect(key).toBe("my-ysws.kickoff");
+    expect(parseEventKey(key)).toEqual({ slug: "my-ysws", sub: "kickoff" });
+  });
+
+  it.each([
+    ["a third part", "my-ysws.kickoff.more"],
+    ["an empty sub-RSVP", "my-ysws."],
+    ["an empty program", ".kickoff"],
+    ["nothing", ""],
+    ["a reserved program name", "dashboard.kickoff"],
+    ["a sub-RSVP named like a page", "my-ysws.settings"],
+    ["a slash", "my-ysws/kickoff"],
+    ["capitals", "My-YSWS.kickoff"],
+  ])("rejects %s", (_name, key) => {
+    expect(parseEventKey(key)).toBeNull();
   });
 });
 
