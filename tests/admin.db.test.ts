@@ -156,6 +156,7 @@ describe("adminStats and outboxCounts", () => {
     expect(await outboxCounts()).toEqual([
       { channel: "email", pending: 0, failed: 1 },
       { channel: "slack", pending: 1, failed: 0 },
+      { channel: "webhook", pending: 0, failed: 0 },
     ]);
   });
 });

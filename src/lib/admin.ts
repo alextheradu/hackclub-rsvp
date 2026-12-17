@@ -6,8 +6,6 @@ import type { OutboxChannel } from "@/lib/outbox";
 
 const LIMIT = 200;
 
-// Site admins are whoever is listed in ADMIN_EMAILS (comma-separated). Kept
-// in an env var so granting admin never needs database access.
 export function isAdminEmail(
   email: string,
   list: string | undefined = process.env.ADMIN_EMAILS,
@@ -195,7 +193,6 @@ export type AdminDomain = {
   expiresAt: Date;
 };
 
-// Every domain that isn't removed, newest first.
 export async function listDomains(): Promise<AdminDomain[]> {
   const rows = await q().many<{
     event_id: string;
@@ -231,14 +228,12 @@ export async function outboxCounts(): Promise<OutboxCount[]> {
     SELECT c.channel,
            count(o.id) FILTER (WHERE o.status = 'pending')::int AS pending,
            count(o.id) FILTER (WHERE o.status = 'failed')::int AS failed
-    FROM (VALUES ('email'), ('slack')) AS c(channel)
+    FROM (VALUES ('email'), ('slack'), ('webhook')) AS c(channel)
     LEFT JOIN outbox o ON o.channel = c.channel AND o.status <> 'sent'
     GROUP BY c.channel
     ORDER BY c.channel`);
 }
 
-// Adds the admin to the event's org, so the normal organizer dashboard works
-// for them. Returns false when the event doesn't exist.
 export async function joinEventOrg(
   adminId: number,
   slug: string,
@@ -251,8 +246,6 @@ export async function joinEventOrg(
   return (await q().exec(sql`SELECT 1 FROM events WHERE slug = ${slug}`)) > 0;
 }
 
-// Undoes Manage. Only drops a membership that came from joinEventOrg, never
-// one the admin has as a real organizer.
 export async function leaveEventOrg(
   adminId: number,
   slug: string,

@@ -1,7 +1,7 @@
 import { getPool, q, sql, type Queryable } from "@/lib/db";
 import { nextAttemptDelayMs } from "@/lib/outbox-backoff";
 
-export type OutboxChannel = "email" | "slack";
+export type OutboxChannel = "email" | "slack" | "webhook";
 
 export type OutboxJob = {
   id: number;
@@ -124,7 +124,7 @@ export async function summarizeDeadJobs(
 }
 
 export function isOutboxChannel(value: string): value is OutboxChannel {
-  return value === "email" || value === "slack";
+  return value === "email" || value === "slack" || value === "webhook";
 }
 
 // Retries dead jobs after their cause is fixed (e.g. the bot was missing from a
