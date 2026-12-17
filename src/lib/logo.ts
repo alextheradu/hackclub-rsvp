@@ -1,3 +1,8 @@
+import { randomBytes } from "node:crypto";
+import { q, sql } from "@/lib/db";
+import { canManageEvent } from "@/lib/events";
+import type { ObjectStorage } from "@/lib/r2";
+
 // Event logos. Kept small: a logo is shown at a few dozen pixels.
 export const LOGO_MAX_BYTES = 512 * 1024;
 
@@ -30,4 +35,76 @@ export function checkLogo(bytes: Uint8Array): LogoCheck {
     return { ok: true, mime: "image/webp", ext: "webp" };
   }
   return { ok: false, reason: "type" };
+}
+
+export type SetLogoResult =
+  | { ok: true; key: string }
+  | {
+      ok: false;
+      reason: "empty" | "too_big" | "type" | "not_member" | "storage";
+    };
+
+// The old object is removed only after the event points at the new one, and
+// a failed removal is ignored: a stray file costs nothing, a missing logo
+// shows.
+async function discard(storage: ObjectStorage, key: string | null) {
+  if (!key) return;
+  try {
+    await storage.delete(key);
+  } catch (error) {
+    console.warn(
+      "logo: old object not deleted:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+  }
+}
+
+export async function setEventLogo(
+  userId: number,
+  eventId: number,
+  bytes: Uint8Array,
+  storage: ObjectStorage,
+): Promise<SetLogoResult> {
+  const checked = checkLogo(bytes);
+  if (!checked.ok) return checked;
+  if (!(await canManageEvent(userId, eventId))) {
+    return { ok: false, reason: "not_member" };
+  }
+
+  const key = `logos/${eventId}/${randomBytes(8).toString("hex")}.${checked.ext}`;
+  try {
+    await storage.put(key, bytes, checked.mime);
+  } catch (error) {
+    console.error(
+      "logo: upload failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+    return { ok: false, reason: "storage" };
+  }
+  await discard(storage, await swapLogoKey(eventId, key));
+  return { ok: true, key };
+}
+
+// False when the user isn't in the event's org.
+export async function removeEventLogo(
+  userId: number,
+  eventId: number,
+  storage: ObjectStorage,
+): Promise<boolean> {
+  if (!(await canManageEvent(userId, eventId))) return false;
+  await discard(storage, await swapLogoKey(eventId, null));
+  return true;
+}
+
+// Sets the event's logo key and returns the one it replaced.
+async function swapLogoKey(
+  eventId: number,
+  key: string | null,
+): Promise<string | null> {
+  const row = await q().maybe<{ logo_key: string | null }>(sql`
+    UPDATE events e SET logo_key = ${key}
+    FROM (SELECT id, logo_key FROM events WHERE id = ${eventId} FOR UPDATE) old
+    WHERE e.id = old.id
+    RETURNING old.logo_key`);
+  return row?.logo_key ?? null;
 }

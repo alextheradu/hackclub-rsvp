@@ -1,0 +1,163 @@
+import { resolve } from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { closePool, getPool } from "@/lib/db";
+import { removeEventLogo, setEventLogo } from "@/lib/logo";
+import type { ObjectStorage } from "@/lib/r2";
+import { runMigrations } from "../scripts/migrate.mjs";
+import { resetDb, wipeSchema } from "./helpers/db";
+
+beforeAll(async () => {
+  await wipeSchema();
+  await runMigrations(getPool(), resolve(__dirname, "../migrations"));
+});
+
+beforeEach(async () => {
+  await resetDb();
+});
+
+afterAll(async () => {
+  await closePool();
+});
+
+const PNG = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1,
+]);
+const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 2]);
+
+// Stands in for R2. `broken` makes the named calls throw.
+function memoryStorage(broken: ("put" | "delete")[] = []) {
+  const objects = new Map<string, { bytes: Uint8Array; contentType: string }>();
+  const storage: ObjectStorage = {
+    async put(key, bytes, contentType) {
+      if (broken.includes("put")) throw new Error("r2: put failed with 500");
+      objects.set(key, { bytes, contentType });
+    },
+    async get(key) {
+      return objects.get(key) ?? null;
+    },
+    async delete(key) {
+      if (broken.includes("delete"))
+        throw new Error("r2: delete failed with 500");
+      objects.delete(key);
+    },
+  };
+  return { storage, objects };
+}
+
+async function setup() {
+  const pool = getPool();
+  const users = await pool.query(
+    `INSERT INTO users (hca_id, email) VALUES ('ident!o', 'o@example.com'), ('ident!x', 'x@example.com')
+     RETURNING id`,
+  );
+  const org = await pool.query(
+    "INSERT INTO orgs (name, slug) VALUES ('Club', 'club') RETURNING id",
+  );
+  const organizer = Number(users.rows[0].id);
+  await pool.query(
+    "INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'owner')",
+    [org.rows[0].id, organizer],
+  );
+  const event = await pool.query(
+    `INSERT INTO events (org_id, slug, title, starts_at, kind)
+     VALUES ($1, 'my-event', 'My Event', now() + interval '7 days', 'ysws') RETURNING id`,
+    [org.rows[0].id],
+  );
+  return {
+    organizer,
+    outsider: Number(users.rows[1].id),
+    eventId: Number(event.rows[0].id),
+  };
+}
+
+async function logoKey() {
+  const { rows } = await getPool().query("SELECT logo_key FROM events");
+  return rows[0].logo_key as string | null;
+}
+
+describe("setEventLogo", () => {
+  it("stores the file and points the event at it", async () => {
+    const { organizer, eventId } = await setup();
+    const { storage, objects } = memoryStorage();
+    const result = await setEventLogo(organizer, eventId, PNG, storage);
+    if (!result.ok) throw new Error(result.reason);
+
+    expect(result.key).toMatch(
+      new RegExp(`^logos/${eventId}/[0-9a-f]{16}\\.png$`),
+    );
+    expect(await logoKey()).toBe(result.key);
+    expect(objects.get(result.key)).toEqual({
+      bytes: PNG,
+      contentType: "image/png",
+    });
+  });
+
+  it("replaces a logo under a new key and deletes the old file", async () => {
+    const { organizer, eventId } = await setup();
+    const { storage, objects } = memoryStorage();
+    const first = await setEventLogo(organizer, eventId, PNG, storage);
+    const second = await setEventLogo(organizer, eventId, JPEG, storage);
+    if (!first.ok || !second.ok) throw new Error("upload failed");
+
+    expect(second.key).not.toBe(first.key);
+    expect(second.key.endsWith(".jpg")).toBe(true);
+    expect([...objects.keys()]).toEqual([second.key]);
+    expect(await logoKey()).toBe(second.key);
+  });
+
+  it("refuses bad files and outsiders without storing anything", async () => {
+    const { organizer, outsider, eventId } = await setup();
+    const { storage, objects } = memoryStorage();
+    const svg = new TextEncoder().encode("<svg></svg>");
+    expect(await setEventLogo(organizer, eventId, svg, storage)).toEqual({
+      ok: false,
+      reason: "type",
+    });
+    expect(await setEventLogo(outsider, eventId, PNG, storage)).toEqual({
+      ok: false,
+      reason: "not_member",
+    });
+    expect(objects.size).toBe(0);
+    expect(await logoKey()).toBeNull();
+  });
+
+  it("leaves the event untouched when the upload fails", async () => {
+    const { organizer, eventId } = await setup();
+    const good = memoryStorage();
+    const first = await setEventLogo(organizer, eventId, PNG, good.storage);
+    if (!first.ok) throw new Error(first.reason);
+
+    const { storage } = memoryStorage(["put"]);
+    expect(await setEventLogo(organizer, eventId, JPEG, storage)).toEqual({
+      ok: false,
+      reason: "storage",
+    });
+    expect(await logoKey()).toBe(first.key);
+  });
+
+  it("still succeeds when the old file can't be deleted", async () => {
+    const { organizer, eventId } = await setup();
+    const { storage } = memoryStorage(["delete"]);
+    await setEventLogo(organizer, eventId, PNG, storage);
+    const second = await setEventLogo(organizer, eventId, JPEG, storage);
+    if (!second.ok) throw new Error(second.reason);
+    expect(await logoKey()).toBe(second.key);
+  });
+});
+
+describe("removeEventLogo", () => {
+  it("clears the logo and deletes the file, for org members only", async () => {
+    const { organizer, outsider, eventId } = await setup();
+    const { storage, objects } = memoryStorage();
+    await setEventLogo(organizer, eventId, PNG, storage);
+
+    expect(await removeEventLogo(outsider, eventId, storage)).toBe(false);
+    expect(objects.size).toBe(1);
+
+    expect(await removeEventLogo(organizer, eventId, storage)).toBe(true);
+    expect(objects.size).toBe(0);
+    expect(await logoKey()).toBeNull();
+    // Nothing left to remove is fine.
+    expect(await removeEventLogo(organizer, eventId, storage)).toBe(true);
+  });
+});
