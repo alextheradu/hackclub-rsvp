@@ -4,6 +4,7 @@ import {
   checkState,
   exchangeCode,
   fetchUserinfo,
+  loginOnCallbackHost,
   safeReturnTo,
 } from "@/lib/hca";
 
@@ -188,5 +189,31 @@ describe("fetchUserinfo", () => {
         ),
     );
     await expect(fetchUserinfo("t")).rejects.toThrow();
+  });
+});
+
+describe("loginOnCallbackHost", () => {
+  const at = (host: string, query = "") =>
+    loginOnCallbackHost(host, new URLSearchParams(query));
+
+  it("stays put on the host Hack Club Auth returns to", () => {
+    expect(at("hackclub.rsvp")).toBeNull();
+    expect(at("HackClub.rsvp", "returnTo=/dashboard")).toBeNull();
+  });
+
+  it("restarts login on that host from any other one, keeping returnTo", () => {
+    for (const host of ["www.hackclub.rsvp", "dev.hackclub.rsvp", ""]) {
+      expect(at(host, "returnTo=%2Fe%2Fmy-ysws")).toBe(
+        "https://hackclub.rsvp/login?returnTo=%2Fe%2Fmy-ysws&moved=1",
+      );
+    }
+    expect(at("www.hackclub.rsvp")).toBe("https://hackclub.rsvp/login?moved=1");
+  });
+
+  it("never redirects twice, and compares ports", () => {
+    expect(at("www.hackclub.rsvp", "moved=1")).toBeNull();
+    vi.stubEnv("HCA_REDIRECT_URI", "http://localhost:3000/oauth/callback");
+    expect(at("localhost:3000")).toBeNull();
+    expect(at("127.0.0.1:3000")).toBe("http://localhost:3000/login?moved=1");
   });
 });
