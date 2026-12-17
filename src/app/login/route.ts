@@ -3,7 +3,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { handoffUrl } from "@/lib/handoff";
-import { buildAuthorizeUrl, safeReturnTo } from "@/lib/hca";
+import {
+  buildAuthorizeUrl,
+  loginOnCallbackHost,
+  safeReturnTo,
+} from "@/lib/hca";
 import { activeCustomReturnTo } from "@/lib/host-cache";
 import { clientIp, hit, tooManyRequests } from "@/lib/ratelimit";
 
@@ -11,8 +15,14 @@ export async function GET(request: Request) {
   if (!(await hit(`login:ip:${clientIp(request)}`, 20, 60)).allowed) {
     return tooManyRequests();
   }
+  const params = new URL(request.url).searchParams;
+  const elsewhere = loginOnCallbackHost(
+    request.headers.get("host") ?? "",
+    params,
+  );
+  if (elsewhere) redirect(elsewhere);
   const store = await cookies();
-  const raw = new URL(request.url).searchParams.get("returnTo");
+  const raw = params.get("returnTo");
 
   // Coming from an organizer's custom domain: someone already signed in here
   // goes straight back with a handoff token, skipping Hack Club Auth.

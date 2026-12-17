@@ -17,41 +17,85 @@ export const THEME_FONTS = [
   "grotesk",
   "display",
   "mono",
+  "fraunces",
+  "playfair",
+  "outfit",
+  "unbounded",
+  "anton",
+  "caveat",
+  "pixel",
+  // The font file the organizer uploaded. Falls back to Geist without one.
+  "custom",
 ] as const;
 export const THEME_LAYOUTS = ["split", "center"] as const;
 export const THEME_SHAPES = ["pill", "soft", "sharp"] as const;
 export const THEME_BACKDROPS = ["none", "grid", "dots"] as const;
+export const THEME_TITLE_SIZES = ["sm", "md", "lg"] as const;
+export const THEME_TITLE_WEIGHTS = ["regular", "bold", "black"] as const;
+export const THEME_TITLE_CASES = ["normal", "upper"] as const;
+// "classic" is the house button: a lip underneath and a faint halftone.
+export const THEME_BUTTONS = ["classic", "flat", "outline"] as const;
+export const THEME_PANELS = ["card", "outline", "plain"] as const;
+export const THEME_LOGO_SIZES = ["sm", "md", "lg"] as const;
 
 export type ThemeMode = (typeof THEME_MODES)[number];
 export type ThemeFont = (typeof THEME_FONTS)[number];
 export type ThemeLayout = (typeof THEME_LAYOUTS)[number];
 export type ThemeShape = (typeof THEME_SHAPES)[number];
 export type ThemeBackdrop = (typeof THEME_BACKDROPS)[number];
+export type ThemeTitleSize = (typeof THEME_TITLE_SIZES)[number];
+export type ThemeTitleWeight = (typeof THEME_TITLE_WEIGHTS)[number];
+export type ThemeTitleCase = (typeof THEME_TITLE_CASES)[number];
+export type ThemeButton = (typeof THEME_BUTTONS)[number];
+export type ThemePanel = (typeof THEME_PANELS)[number];
+export type ThemeLogoSize = (typeof THEME_LOGO_SIZES)[number];
 
 export type EventTheme = {
   accent: string;
+  // A custom page color. When set it replaces `mode`: the text turns dark or
+  // light to suit it.
+  background: string | null;
   mode: ThemeMode;
   font: ThemeFont;
+  // null: the title uses the text font.
+  titleFont: ThemeFont | null;
+  titleSize: ThemeTitleSize;
+  titleWeight: ThemeTitleWeight;
+  titleCase: ThemeTitleCase;
   layout: ThemeLayout;
   shape: ThemeShape;
   backdrop: ThemeBackdrop;
+  button: ThemeButton;
+  panel: ThemePanel;
+  logoSize: ThemeLogoSize;
   buttonLabel: string | null;
   showCount: boolean;
   showCountdown: boolean;
+  // The "Hosted by" line with the organizer's name.
+  showHost: boolean;
 };
 
 export const BUTTON_LABEL_MAX = 24;
 
 export const DEFAULT_THEME: EventTheme = {
   accent: ACCENT_PRESETS[0].value,
+  background: null,
   mode: "dark",
   font: "geist",
+  titleFont: null,
+  titleSize: "md",
+  titleWeight: "bold",
+  titleCase: "normal",
   layout: "split",
   shape: "pill",
   backdrop: "none",
+  button: "classic",
+  panel: "card",
+  logoSize: "md",
   buttonLabel: null,
   showCount: true,
   showCountdown: true,
+  showHost: true,
 };
 
 const HEX = /^#[0-9a-f]{6}$/;
@@ -83,26 +127,40 @@ export function parseTheme(raw: unknown): EventTheme {
     string,
     unknown
   >;
+  const d = DEFAULT_THEME;
+  const flag = (value: unknown, fallback: boolean) =>
+    typeof value === "boolean" ? value : fallback;
   return {
-    accent: normalizeHex(t.accent) ?? DEFAULT_THEME.accent,
-    mode: oneOf(THEME_MODES, t.mode, DEFAULT_THEME.mode),
-    font: oneOf(THEME_FONTS, t.font, DEFAULT_THEME.font),
-    layout: oneOf(THEME_LAYOUTS, t.layout, DEFAULT_THEME.layout),
-    shape: oneOf(THEME_SHAPES, t.shape, DEFAULT_THEME.shape),
-    backdrop: oneOf(THEME_BACKDROPS, t.backdrop, DEFAULT_THEME.backdrop),
+    accent: normalizeHex(t.accent) ?? d.accent,
+    background: normalizeHex(t.background),
+    mode: oneOf(THEME_MODES, t.mode, d.mode),
+    font: oneOf(THEME_FONTS, t.font, d.font),
+    titleFont: THEME_FONTS.includes(t.titleFont as ThemeFont)
+      ? (t.titleFont as ThemeFont)
+      : null,
+    titleSize: oneOf(THEME_TITLE_SIZES, t.titleSize, d.titleSize),
+    titleWeight: oneOf(THEME_TITLE_WEIGHTS, t.titleWeight, d.titleWeight),
+    titleCase: oneOf(THEME_TITLE_CASES, t.titleCase, d.titleCase),
+    layout: oneOf(THEME_LAYOUTS, t.layout, d.layout),
+    shape: oneOf(THEME_SHAPES, t.shape, d.shape),
+    backdrop: oneOf(THEME_BACKDROPS, t.backdrop, d.backdrop),
+    button: oneOf(THEME_BUTTONS, t.button, d.button),
+    panel: oneOf(THEME_PANELS, t.panel, d.panel),
+    logoSize: oneOf(THEME_LOGO_SIZES, t.logoSize, d.logoSize),
     buttonLabel: cleanLabel(t.buttonLabel),
-    showCount:
-      typeof t.showCount === "boolean" ? t.showCount : DEFAULT_THEME.showCount,
-    showCountdown:
-      typeof t.showCountdown === "boolean"
-        ? t.showCountdown
-        : DEFAULT_THEME.showCountdown,
+    showCount: flag(t.showCount, d.showCount),
+    showCountdown: flag(t.showCountdown, d.showCountdown),
+    showHost: flag(t.showHost, d.showHost),
   };
 }
 
 export type ParsedThemeForm =
   | { ok: true; theme: EventTheme }
-  | { ok: false; error: string; field: "accent" | "buttonLabel" };
+  | {
+      ok: false;
+      error: string;
+      field: "accent" | "background" | "buttonLabel";
+    };
 
 // Strict: form input that isn't valid is an error, not a silent default.
 export function parseThemeForm(
@@ -116,6 +174,16 @@ export function parseThemeForm(
       error: "Accent must be a hex color like #ec3750.",
     };
   }
+  // Blank means "no custom background"; anything else must be a color.
+  const rawBackground = (values.background ?? "").trim();
+  const background = rawBackground ? normalizeHex(rawBackground) : null;
+  if (rawBackground && !background) {
+    return {
+      ok: false,
+      field: "background",
+      error: "Background must be a hex color like #f4efe6.",
+    };
+  }
   const label = (values.buttonLabel ?? "").replace(/\s+/g, " ").trim();
   if (label.length > BUTTON_LABEL_MAX) {
     return {
@@ -127,10 +195,11 @@ export function parseThemeForm(
   return {
     ok: true,
     theme: {
-      ...parseTheme({ ...values, accent }),
+      ...parseTheme({ ...values, accent, background }),
       buttonLabel: label || null,
       showCount: values.showCount === "on",
       showCountdown: values.showCountdown === "on",
+      showHost: values.showHost === "on",
     },
   };
 }
@@ -175,12 +244,63 @@ const SHAPE_VARS: Record<ThemeShape, Record<string, string>> = {
   sharp: { "--btn-radius": "2px", "--radius": "2px", "--radius-card": "4px" },
 };
 
+// Dark or light text. A custom background decides it: dark text once the
+// color is light enough that near-black beats white for contrast.
+export function themeMode(theme: EventTheme): ThemeMode {
+  if (!theme.background) return theme.mode;
+  return luminance(theme.background) > 0.19 ? "light" : "dark";
+}
+
+// Surfaces and lines for a custom background: the color itself, stepped
+// toward the text color so they stay visible on any hue.
+function backgroundVars(
+  background: string,
+  mode: ThemeMode,
+): Record<string, string> {
+  const toward = mode === "light" ? "black" : "white";
+  // sRGB keeps the color's own tint; oklch washed warm colors toward gray.
+  const step = (keep: number) =>
+    `color-mix(in srgb, ${background} ${keep}%, ${toward})`;
+  return {
+    "--background": background,
+    "--surface": step(94),
+    "--raised": step(88),
+    "--border": step(84),
+    "--line-strong": step(70),
+  };
+}
+
+const TITLE_SCALE: Record<ThemeTitleSize, string> = {
+  sm: "0.78",
+  md: "1",
+  lg: "1.3",
+};
+const TITLE_WEIGHT: Record<ThemeTitleWeight, string> = {
+  regular: "400",
+  bold: "700",
+  black: "900",
+};
+const LOGO_HEIGHT: Record<ThemeLogoSize, string> = {
+  sm: "40px",
+  md: "56px",
+  lg: "84px",
+};
+
 // CSS custom properties for a theme. Every value is from a fixed table or a
 // validated hex, so the result is safe to put in a style tag.
 export function themeVars(theme: EventTheme): Record<string, string> {
+  const mode = themeMode(theme);
+  const upper = theme.titleCase === "upper";
   return {
-    ...(theme.mode === "light" ? LIGHT_VARS : {}),
+    ...(mode === "light" ? LIGHT_VARS : {}),
+    ...(theme.background ? backgroundVars(theme.background, mode) : {}),
     ...SHAPE_VARS[theme.shape],
+    "--title-scale": TITLE_SCALE[theme.titleSize],
+    "--title-weight": TITLE_WEIGHT[theme.titleWeight],
+    "--title-transform": upper ? "uppercase" : "none",
+    // Capitals set tight collide; lowercase at this size wants it tight.
+    "--title-tracking": upper ? "-0.01em" : "-0.04em",
+    "--logo-height": LOGO_HEIGHT[theme.logoSize],
     "--accent": theme.accent,
     "--accent-hover": `color-mix(in oklch, ${theme.accent} 86%, white)`,
     "--accent-lip": `color-mix(in oklch, ${theme.accent} 62%, black)`,
@@ -188,9 +308,24 @@ export function themeVars(theme: EventTheme): Record<string, string> {
   };
 }
 
-export function themeCss(theme: EventTheme): string {
+export const CUSTOM_FONT_FAMILY = "Event Custom";
+
+// customFontUrl is the organizer's uploaded font, built by fontUrl() from a
+// validated host and a key this app generated; anything else is refused so
+// nothing can break out of the style tag.
+export function customFontFace(url: string | null): string {
+  if (!url || !/^(https:\/\/[a-z0-9.-]+)?\/[A-Za-z0-9/._-]+$/.test(url)) {
+    return "";
+  }
+  return `@font-face{font-family:"${CUSTOM_FONT_FAMILY}";src:url("${url}");font-display:swap}`;
+}
+
+export function themeCss(
+  theme: EventTheme,
+  customFontUrl: string | null = null,
+): string {
   const vars = Object.entries(themeVars(theme))
     .map(([name, value]) => `${name}:${value}`)
     .join(";");
-  return `:root{${vars};color-scheme:${theme.mode}}`;
+  return `${customFontFace(customFontUrl)}:root{${vars};color-scheme:${themeMode(theme)}}`;
 }

@@ -118,6 +118,13 @@ describe("signInUrl", () => {
     );
   });
 
+  it("sends visitors on an event's own subdomain to the root domain's login", () => {
+    // /login on my-ysws.hackclub.rsvp would be the event's path: a 404.
+    expect(
+      signInUrl("my-ysws.hackclub.rsvp", "my-ysws", "hackclub.rsvp"),
+    ).toBe("https://hackclub.rsvp/login?returnTo=/e/my-ysws");
+  });
+
   it("sends custom-domain visitors to hackclub.rsvp and back", () => {
     const url = new URL(
       signInUrl("RSVP.Theirysws.org", "my-ysws", "hackclub.rsvp"),

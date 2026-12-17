@@ -100,6 +100,50 @@
     0 0 0 4px rgb(161 161 161 / 0.6);
 }
 
+/* Button styles an organizer can pick for their public page (theme.ts).
+   The lift and tilt on hover stay: that part is the house button. */
+[data-button="flat"] .primary,
+[data-button="outline"] .primary {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+[data-button="flat"] .primary::after,
+[data-button="outline"] .primary::after {
+  content: none;
+}
+
+[data-button="outline"] .primary {
+  background: transparent;
+  color: var(--foreground);
+}
+
+@media (hover: hover) {
+  [data-button="flat"] .primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    box-shadow: none;
+  }
+
+  [data-button="outline"] .primary:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--accent);
+    box-shadow: none;
+    color: var(--on-accent, #fff);
+  }
+}
+
+[data-button="flat"] .primary:active:not(:disabled),
+[data-button="outline"] .primary:active:not(:disabled) {
+  box-shadow: none;
+}
+
+[data-button="flat"] .primary:focus-visible,
+[data-button="outline"] .primary:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--background),
+    0 0 0 4px rgb(161 161 161 / 0.6);
+}
+
 .ghost {
   border-color: transparent;
   background: transparent;

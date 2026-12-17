@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { formatEventWhen } from "@/lib/format";
-import { LOGO_MAX_BYTES } from "@/lib/logo";
+import { FONT_MAX_BYTES, LOGO_MAX_BYTES } from "@/lib/logo";
 import { r2FromEnv } from "@/lib/r2";
 import { eventUrl } from "@/lib/slug";
 import { DesignForm } from "../_components/DesignForm";
@@ -21,24 +21,23 @@ async function Design({ params }: Pick<Props, "params">) {
     event.timezone,
   ).split(" · ");
   const time = rest.join(" · ");
+  // A key is <folder>/<event id>/<file>; the file routes take <file>.
+  const file = (segment: string, key: string | null) =>
+    key ? `/e/${event.slug}/${segment}/${key.split("/").pop()}` : null;
 
   return (
     <DesignForm
       slug={event.slug}
       initial={event.theme}
       url={eventUrl(event)}
-      logo={{
-        // logoKey is logos/<event id>/<file>; the image route takes <file>.
-        src: event.logoKey
-          ? `/e/${event.slug}/logo/${event.logoKey.split("/").pop()}`
-          : null,
-        maxBytes: LOGO_MAX_BYTES,
+      uploads={{
         enabled: r2FromEnv() !== null,
+        logo: { src: file("logo", event.logoKey), maxBytes: LOGO_MAX_BYTES },
+        font: { src: file("font", event.fontKey), maxBytes: FONT_MAX_BYTES },
       }}
       preview={{
         title: event.title,
         orgName: event.orgName,
-        kind: event.kind === "irl" ? "In person" : "Online program",
         date,
         time: time || null,
         capacity: event.capacity,

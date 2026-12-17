@@ -436,6 +436,7 @@ describe("getEventBySlug", () => {
       theme: DEFAULT_THEME,
       questions: [],
       logoKey: null,
+      fontKey: null,
       customHost: null,
     });
   });

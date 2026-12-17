@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   eventUrl,
+  fontUrl,
   logoUrl,
   slugify,
   unfurlUrl,
@@ -176,5 +177,13 @@ describe("logoUrl", () => {
 
   it("is null without a logo", () => {
     expect(logoUrl({ ...event, logoKey: null })).toBeNull();
+  });
+
+  it("has a font counterpart", () => {
+    const withFont = { ...event, fontKey: "fonts/12/ab12cd34ef56ab78.woff2" };
+    expect(fontUrl(withFont)).toBe(
+      "https://hackclub.rsvp/my-ysws/font/ab12cd34ef56ab78.woff2",
+    );
+    expect(fontUrl({ ...event, fontKey: null })).toBeNull();
   });
 });

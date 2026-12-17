@@ -141,7 +141,6 @@ export default function ApiDocs() {
       </header>
 
       <main className={styles.main}>
-        <p className={styles.eyebrow}>API v1</p>
         <h1 className={styles.title}>Bring your own signup page.</h1>
         <p className={styles.lede}>
           Your YSWS already has a site. Keep it, and let hackclub.rsvp handle

@@ -1,56 +1,70 @@
 "use client";
 
-import Image from "next/image";
-import { useActionState, useState } from "react";
+import type { ReactNode } from "react";
+import { useActionState, useId, useState } from "react";
 import buttons from "@/components/buttons.module.css";
 import form from "../_components/form.module.css";
-import { removeLogoAction, uploadLogoAction, type LogoState } from "./actions";
+import {
+  removeFileAction,
+  uploadFileAction,
+  type UploadKind,
+  type UploadState,
+} from "./actions";
 import styles from "./design.module.css";
 
-const INITIAL: LogoState = { error: null, saved: null };
+const INITIAL: UploadState = { error: null, saved: null };
 
 type Props = {
   slug: string;
-  // Path of the current logo image, or null when the event has none.
-  logoSrc: string | null;
+  kind: UploadKind;
+  label: string;
+  // File types for the picker, e.g. "image/png,image/webp".
+  accept: string;
+  // One line under the control: accepted types and what works best.
+  hint: string;
+  // True when the event already has this file.
+  has: boolean;
   maxBytes: number;
   // False when the server has no storage configured.
   enabled: boolean;
+  // Shown beside the picker, e.g. a thumbnail of the current logo.
+  children?: ReactNode;
 };
 
-export function LogoUpload({ slug, logoSrc, maxBytes, enabled }: Props) {
+export function FileUpload({
+  slug,
+  kind,
+  label,
+  accept,
+  hint,
+  has,
+  maxBytes,
+  enabled,
+  children,
+}: Props) {
+  const id = useId();
   const [upload, uploadAction, uploading] = useActionState(
-    uploadLogoAction.bind(null, slug),
+    uploadFileAction.bind(null, slug, kind),
     INITIAL,
   );
   // Set before anything is sent, so an oversized file never leaves the browser.
   const [tooBig, setTooBig] = useState(false);
   const limit = `${maxBytes / 1024} KB`;
-  const error = tooBig ? `Keep the logo under ${limit}.` : upload.error;
+  const error = tooBig ? `Keep the file under ${limit}.` : upload.error;
 
   return (
     <div className={styles.group}>
-      <span className={form.label} id="logo-label">
-        Logo
+      <span className={form.label} id={`${id}-label`}>
+        {label}
       </span>
       <div className={styles.logoRow}>
-        {logoSrc ? (
-          <Image
-            className={styles.logoThumb}
-            src={logoSrc}
-            alt="Current logo"
-            width={48}
-            height={48}
-          />
-        ) : (
-          <span className={styles.logoThumb} aria-hidden="true" />
-        )}
+        {children}
         <form
           action={uploadAction}
           className={styles.logoForm}
           aria-busy={uploading}
           onSubmit={(event) => {
-            const file = new FormData(event.currentTarget).get("logo");
+            const file = new FormData(event.currentTarget).get("file");
             const over = file instanceof File && file.size > maxBytes;
             setTooBig(over);
             if (over) event.preventDefault();
@@ -58,12 +72,12 @@ export function LogoUpload({ slug, logoSrc, maxBytes, enabled }: Props) {
         >
           <input
             type="file"
-            name="logo"
-            accept="image/png,image/jpeg,image/webp"
+            name="file"
+            accept={accept}
             required
             disabled={!enabled}
-            aria-labelledby="logo-label"
-            aria-describedby="logo-hint"
+            aria-labelledby={`${id}-label`}
+            aria-describedby={`${id}-hint`}
             className={styles.logoFile}
           />
           <button
@@ -72,24 +86,25 @@ export function LogoUpload({ slug, logoSrc, maxBytes, enabled }: Props) {
             disabled={!enabled || uploading}
             aria-busy={uploading}
           >
-            {uploading ? "Uploading…" : logoSrc ? "Replace" : "Upload"}
+            {uploading ? "Uploading…" : has ? "Replace" : "Upload"}
           </button>
         </form>
-        {logoSrc && (
-          <form action={removeLogoAction.bind(null, slug)}>
+        {has && (
+          <form action={removeFileAction.bind(null, slug, kind)}>
             <button
               type="submit"
               className={`${buttons.btn} ${buttons.ghost} ${buttons.danger}`}
+              aria-label={`Remove ${label.toLowerCase()}`}
             >
               Remove
             </button>
           </form>
         )}
       </div>
-      <p className={form.hint} id="logo-hint">
+      <p className={form.hint} id={`${id}-hint`}>
         {enabled
-          ? `PNG, JPEG or WebP, up to ${limit}. Square works best.`
-          : "Logo uploads aren't set up on this server."}
+          ? `${hint} Up to ${limit}.`
+          : "File uploads aren't set up on this server."}
       </p>
       {error && (
         <p className={form.fieldError} role="alert">

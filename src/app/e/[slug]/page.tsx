@@ -1,4 +1,5 @@
 import { cache, Suspense } from "react";
+import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
@@ -8,7 +9,7 @@ import { getEventBySlug } from "@/lib/events";
 import { eventCountdown, formatEventWhen } from "@/lib/format";
 import { rsvpButtonState } from "@/lib/rsvp-state";
 import { getRsvpSummary } from "@/lib/rsvps";
-import { eventUrl, logoUrl, validateSlug } from "@/lib/slug";
+import { eventUrl, fontUrl, logoUrl, validateSlug } from "@/lib/slug";
 import { themeCss } from "@/lib/theme";
 import { fontFamily } from "@/lib/theme-fonts";
 import styles from "./page.module.css";
@@ -104,6 +105,10 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
   const { theme } = event;
   const url = eventUrl(event, rootDomain());
   const logo = logoUrl(event, rootDomain());
+  // The uploaded font is only downloaded when the theme uses it.
+  const usesCustomFont =
+    theme.font === "custom" || theme.titleFont === "custom";
+  const customFont = usesCustomFont ? fontUrl(event, rootDomain()) : null;
   const [date, ...rest] = formatEventWhen(
     event.startsAt,
     event.endsAt,
@@ -117,10 +122,19 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
       className={styles.shell}
       data-layout={theme.layout}
       data-backdrop={theme.backdrop}
+      data-button={theme.button}
+      data-panel={theme.panel}
       data-solo={event.cancelled || undefined}
-      style={{ fontFamily: fontFamily(theme.font) }}
+      style={
+        {
+          fontFamily: fontFamily(theme.font),
+          "--title-font": theme.titleFont
+            ? fontFamily(theme.titleFont)
+            : "inherit",
+        } as CSSProperties
+      }
     >
-      <style>{themeCss(theme)}</style>
+      <style>{themeCss(theme, customFont)}</style>
       <main className={styles.page}>
         <header className={styles.head}>
           {logo && (
@@ -134,13 +148,6 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
               unoptimized
             />
           )}
-          <p className={styles.eyebrow}>
-            {!logo && <span className={styles.mark} aria-hidden="true" />}
-            {event.orgName}
-            <span className={styles.kind}>
-              {event.kind === "irl" ? "In person" : "Online program"}
-            </span>
-          </p>
           <h1 className={styles.title}>{event.title}</h1>
           {event.cancelled && (
             <p className={styles.cancelled} role="status">
@@ -204,11 +211,19 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
               </dd>
             </div>
           )}
+          {theme.showHost && (
+            <div>
+              <dt>Hosted by</dt>
+              <dd>
+                <span className={styles.factMain}>{event.orgName}</span>
+              </dd>
+            </div>
+          )}
         </dl>
 
         {event.description && (
           <section className={styles.about} aria-labelledby="about-heading">
-            <h2 id="about-heading" className={styles.aboutHeading}>
+            <h2 id="about-heading" className="sr-only">
               About
             </h2>
             <p className={styles.description}>{event.description}</p>

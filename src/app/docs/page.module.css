@@ -52,14 +52,7 @@
   line-height: 1.6;
 }
 
-.eyebrow {
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-}
-
 .title {
-  margin-top: 8px;
   font-size: clamp(2rem, 6vw, 3rem);
   line-height: 1.08;
   letter-spacing: -0.035em;

@@ -12,7 +12,12 @@ import {
 import { GET as cdLogo } from "@/app/cd/[host]/logo/[file]/route";
 import { GET as eventLogo } from "@/app/e/[slug]/logo/[file]/route";
 import { closePool, getPool } from "@/lib/db";
-import { removeEventLogo, setEventLogo } from "@/lib/logo";
+import {
+  removeEventFont,
+  removeEventLogo,
+  setEventFont,
+  setEventLogo,
+} from "@/lib/logo";
 import type { ObjectStorage } from "@/lib/r2";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
@@ -181,6 +186,42 @@ describe("removeEventLogo", () => {
     expect(await logoKey()).toBeNull();
     // Nothing left to remove is fine.
     expect(await removeEventLogo(organizer, eventId, storage)).toBe(true);
+  });
+});
+
+describe("event font", () => {
+  const WOFF2 = new TextEncoder().encode("wOF2 pretend font");
+
+  async function keys() {
+    const { rows } = await getPool().query(
+      "SELECT logo_key, font_key FROM events",
+    );
+    return rows[0] as { logo_key: string | null; font_key: string | null };
+  }
+
+  it("is stored beside the logo without disturbing it", async () => {
+    const { organizer, outsider, eventId } = await setup();
+    const { storage, objects } = memoryStorage();
+    const logo = await setEventLogo(organizer, eventId, PNG, storage);
+    const font = await setEventFont(organizer, eventId, WOFF2, storage);
+    if (!logo.ok || !font.ok) throw new Error("upload failed");
+
+    expect(font.key).toMatch(
+      new RegExp(`^fonts/${eventId}/[0-9a-f]{16}\\.woff2$`),
+    );
+    expect(await keys()).toEqual({ logo_key: logo.key, font_key: font.key });
+    expect(objects.get(font.key)?.contentType).toBe("font/woff2");
+
+    // An image is not a font, and outsiders can't touch it.
+    expect(await setEventFont(organizer, eventId, PNG, storage)).toEqual({
+      ok: false,
+      reason: "type",
+    });
+    expect(await removeEventFont(outsider, eventId, storage)).toBe(false);
+
+    expect(await removeEventFont(organizer, eventId, storage)).toBe(true);
+    expect(await keys()).toEqual({ logo_key: logo.key, font_key: null });
+    expect([...objects.keys()]).toEqual([logo.key]);
   });
 });
 

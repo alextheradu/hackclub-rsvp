@@ -268,14 +268,19 @@ export async function deleteEventForever(
   remove: typeof removeDomain = removeDomain,
   storage: ObjectStorage | null = r2FromEnv(),
 ): Promise<DeleteEventResult> {
-  const event = await q().maybe<{ id: string; logo_key: string | null }>(sql`
-    SELECT id, logo_key FROM events WHERE slug = ${slug}`);
+  const event = await q().maybe<{
+    id: string;
+    logo_key: string | null;
+    font_key: string | null;
+  }>(sql`
+    SELECT id, logo_key, font_key FROM events WHERE slug = ${slug}`);
   if (!event) return "not_found";
   const domain = await remove(Number(event.id));
   if (!domain.ok && domain.reason === "cloudflare_error")
     return "cloudflare_error";
   await q().exec(sql`DELETE FROM events WHERE id = ${event.id}`);
   await discardLogo(storage, event.logo_key);
+  await discardLogo(storage, event.font_key);
   return "ok";
 }
 

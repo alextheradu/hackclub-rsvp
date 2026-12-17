@@ -71,6 +71,8 @@ export type PublicEvent = {
   questions: Question[];
   // Object key of the uploaded logo, if any. See src/lib/logo.ts.
   logoKey: string | null;
+  // Object key of the uploaded font file, if any.
+  fontKey: string | null;
   // The event's active custom domain, e.g. "rsvp.theirysws.org", if any.
   customHost: string | null;
 };
@@ -245,13 +247,14 @@ export async function getEventBySlug(
     theme: unknown;
     questions: unknown;
     logo_key: string | null;
+    font_key: string | null;
     custom_host: string | null;
   }>(sql`
     SELECT e.id, e.slug, e.title, e.kind, e.description, e.starts_at, e.ends_at,
            e.timezone, e.location_display, e.online_url, e.website, e.capacity,
            e.cancelled_at IS NOT NULL AS cancelled, o.name AS org_name,
            e.slack_channel_id, e.requires_verification, e.feedback_enabled,
-           e.theme, e.questions, e.logo_key,
+           e.theme, e.questions, e.logo_key, e.font_key,
            -- Same rule as lookupActiveHost: active and not past its expiry.
            -- At most one row, since an event has one live domain.
            (SELECT d.host FROM custom_domains d
@@ -282,6 +285,7 @@ export async function getEventBySlug(
     theme: parseTheme(row.theme),
     questions: parseQuestions(row.questions),
     logoKey: row.logo_key,
+    fontKey: row.font_key,
     customHost: row.custom_host,
   };
 }

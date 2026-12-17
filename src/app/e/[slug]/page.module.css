@@ -54,51 +54,27 @@
   grid-area: head;
 }
 
-.eyebrow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  margin-bottom: 16px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
 /* Height is fixed; width follows the image so wide wordmarks fit. */
 .logo {
   display: block;
   width: auto;
-  max-width: min(220px, 100%);
-  height: 56px;
-  margin-bottom: 20px;
+  max-width: min(calc(var(--logo-height, 56px) * 4), 100%);
+  height: var(--logo-height, 56px);
+  margin-bottom: 24px;
   border-radius: 8px;
   object-fit: contain;
   object-position: left center;
 }
 
-.mark {
-  width: 10px;
-  height: 10px;
-  border-radius: var(--btn-radius, 999px);
-  background: var(--accent);
-}
-
-.kind {
-  color: var(--muted);
-  font-weight: 500;
-}
-
-.kind::before {
-  content: "·";
-  margin-right: 10px;
-  color: var(--faint);
-}
-
 .title {
-  font-size: clamp(2.25rem, 7vw, 3.75rem);
-  font-weight: 700;
+  font-family: var(--title-font, inherit);
+  font-size: calc(clamp(2.25rem, 7vw, 3.75rem) * var(--title-scale, 1));
+  font-weight: var(--title-weight, 700);
+  /* A font with one weight stays as drawn instead of being smeared bold. */
+  font-synthesis: none;
   line-height: 1.04;
-  letter-spacing: -0.04em;
+  letter-spacing: var(--title-tracking, -0.04em);
+  text-transform: var(--title-transform, none);
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -122,6 +98,17 @@
   padding: 20px;
   border-radius: var(--radius-card);
   background: var(--surface);
+}
+
+.shell[data-panel="outline"] .panel {
+  border: 1px solid var(--line-strong);
+  background: transparent;
+}
+
+.shell[data-panel="plain"] .panel {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .panelBody {
@@ -393,13 +380,6 @@ textarea.questionInput {
   grid-area: about;
 }
 
-.aboutHeading {
-  margin-bottom: 10px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .description {
   max-width: 62ch;
   font-size: 17px;
@@ -438,10 +418,6 @@ textarea.questionInput {
 .shell[data-layout="center"] .facts,
 .shell[data-layout="center"] .about {
   text-align: center;
-}
-
-.shell[data-layout="center"] .eyebrow {
-  justify-content: center;
 }
 
 .shell[data-layout="center"] .logo {

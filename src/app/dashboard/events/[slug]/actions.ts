@@ -32,7 +32,14 @@ import {
   updateEventTheme,
   type UpdateEventResult,
 } from "@/lib/events";
-import { LOGO_MAX_BYTES, removeEventLogo, setEventLogo } from "@/lib/logo";
+import {
+  FONT_MAX_BYTES,
+  LOGO_MAX_BYTES,
+  removeEventFont,
+  removeEventLogo,
+  setEventFont,
+  setEventLogo,
+} from "@/lib/logo";
 import { containsProfanity, PROFANITY_MESSAGE } from "@/lib/profanity";
 import { parseQuestionsForm } from "@/lib/questions";
 import { r2FromEnv } from "@/lib/r2";
@@ -538,59 +545,93 @@ export async function testWebhookAction(
   return { message: "Test queued. It arrives within a few seconds." };
 }
 
-export type LogoState = { error: string | null; saved: string | null };
+export type UploadState = { error: string | null; saved: string | null };
 
-const LOGO_ERRORS = {
-  empty: "Choose an image first.",
-  too_big: `Keep the logo under ${LOGO_MAX_BYTES / 1024} KB.`,
-  type: "Use a PNG, JPEG or WebP image.",
-  not_member: "You can't edit an event you don't organize.",
-  storage: "The upload didn't go through. Try again.",
+// The two files an organizer can upload on the Design tab.
+const UPLOADS = {
+  logo: {
+    max: LOGO_MAX_BYTES,
+    set: setEventLogo,
+    remove: removeEventLogo,
+    wrongType: "Use a PNG, JPEG or WebP image.",
+    saved: "Logo saved.",
+  },
+  font: {
+    max: FONT_MAX_BYTES,
+    set: setEventFont,
+    remove: removeEventFont,
+    wrongType: "Use a WOFF2, WOFF, TTF or OTF font file.",
+    saved: "Font saved.",
+  },
 } as const;
-const LOGO_OFF = "Logo uploads aren't set up on this server.";
+export type UploadKind = keyof typeof UPLOADS;
 
-async function logoContext(slug: string) {
+const UPLOADS_OFF = "File uploads aren't set up on this server.";
+
+async function uploadContext(slug: string) {
   const user = await getCurrentUser();
   if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/design`);
-  const allowed = (await hit(`logo:user:${user.id}`, 10, 60)).allowed;
+  const allowed = (await hit(`upload:user:${user.id}`, 10, 60)).allowed;
   const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
   return { user, allowed, event, storage: r2FromEnv() };
 }
 
-function logoChanged(slug: string) {
+function uploadChanged(slug: string) {
   revalidatePath(`/dashboard/events/${slug}`, "layout");
   revalidatePath(`/e/${slug}`);
 }
 
-export async function uploadLogoAction(
+// `kind` arrives from the browser like any other argument, so it is checked.
+const uploadKind = (kind: string) =>
+  Object.hasOwn(UPLOADS, kind) ? UPLOADS[kind as UploadKind] : null;
+
+export async function uploadFileAction(
   slug: string,
-  _prev: LogoState,
+  kind: UploadKind,
+  _prev: UploadState,
   formData: FormData,
-): Promise<LogoState> {
-  const fail = (error: string): LogoState => ({ error, saved: null });
-  const { user, allowed, event, storage } = await logoContext(slug);
+): Promise<UploadState> {
+  const fail = (error: string): UploadState => ({ error, saved: null });
+  const upload = uploadKind(kind);
+  if (!upload) return fail("Unknown upload.");
+  const { user, allowed, event, storage } = await uploadContext(slug);
   if (!allowed) return fail(RATE_LIMIT_MESSAGE);
   if (!event) return fail("Event not found.");
-  if (!storage) return fail(LOGO_OFF);
+  if (!storage) return fail(UPLOADS_OFF);
 
-  const file = formData.get("logo");
-  if (!(file instanceof File)) return fail(LOGO_ERRORS.empty);
+  const tooBig = `Keep the file under ${upload.max / 1024} KB.`;
+  const file = formData.get("file");
+  if (!(file instanceof File)) return fail("Choose a file first.");
   // Before reading it into memory.
-  if (file.size > LOGO_MAX_BYTES) return fail(LOGO_ERRORS.too_big);
-  const result = await setEventLogo(
+  if (file.size > upload.max) return fail(tooBig);
+  const result = await upload.set(
     user.id,
     event.id,
     new Uint8Array(await file.arrayBuffer()),
     storage,
   );
-  if (!result.ok) return fail(LOGO_ERRORS[result.reason]);
+  if (!result.ok) {
+    return fail(
+      {
+        empty: "Choose a file first.",
+        too_big: tooBig,
+        type: upload.wrongType,
+        not_member: "You can't edit an event you don't organize.",
+        storage: "The upload didn't go through. Try again.",
+      }[result.reason],
+    );
+  }
 
-  logoChanged(slug);
-  return { error: null, saved: "Logo saved." };
+  uploadChanged(slug);
+  return { error: null, saved: upload.saved };
 }
 
-export async function removeLogoAction(slug: string): Promise<void> {
-  const { user, allowed, event, storage } = await logoContext(slug);
-  if (!allowed || !event || !storage) return;
-  if (await removeEventLogo(user.id, event.id, storage)) logoChanged(slug);
+export async function removeFileAction(
+  slug: string,
+  kind: UploadKind,
+): Promise<void> {
+  const upload = uploadKind(kind);
+  const { user, allowed, event, storage } = await uploadContext(slug);
+  if (!upload || !allowed || !event || !storage) return;
+  if (await upload.remove(user.id, event.id, storage)) uploadChanged(slug);
 }

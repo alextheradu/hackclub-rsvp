@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { checkLogo, LOGO_MAX_BYTES, logoResponse } from "@/lib/logo";
+import {
+  checkFont,
+  checkLogo,
+  FONT_MAX_BYTES,
+  fontResponse,
+  LOGO_MAX_BYTES,
+  logoResponse,
+} from "@/lib/logo";
 import type { ObjectStorage } from "@/lib/r2";
 
 const bytes = (...head: number[]) => Uint8Array.from([...head, 0, 0, 0, 0]);
@@ -113,5 +120,69 @@ describe("logoResponse", () => {
     const res = await logoResponse(event, file, down);
     expect(res.status).toBe(502);
     expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+describe("checkFont", () => {
+  it("recognizes WOFF2, WOFF, OpenType and TrueType by their first bytes", () => {
+    expect(checkFont(text("wOF2...."))).toEqual({
+      ok: true,
+      mime: "font/woff2",
+      ext: "woff2",
+    });
+    expect(
+      checkFont(text("wOFF....")).ok && checkFont(text("wOFF....")),
+    ).toMatchObject({ ext: "woff" });
+    expect(checkFont(text("OTTO...."))).toMatchObject({
+      ext: "otf",
+      mime: "font/otf",
+    });
+    expect(checkFont(bytes(0x00, 0x01, 0x00, 0x00))).toMatchObject({
+      ext: "ttf",
+    });
+    expect(checkFont(text("true...."))).toMatchObject({ ext: "ttf" });
+  });
+
+  it("rejects everything else, and empty or oversized files", () => {
+    for (const file of [
+      text("<svg></svg>"),
+      text("@font-face{}"),
+      bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a),
+    ]) {
+      expect(checkFont(file)).toEqual({ ok: false, reason: "type" });
+    }
+    expect(checkFont(new Uint8Array())).toEqual({ ok: false, reason: "empty" });
+    const big = new Uint8Array(FONT_MAX_BYTES + 1);
+    big.set(text("wOF2"));
+    expect(checkFont(big)).toEqual({ ok: false, reason: "too_big" });
+  });
+});
+
+describe("fontResponse", () => {
+  const event = { id: 12, fontKey: "fonts/12/ab12cd34ef56ab78.woff2" };
+  const font = new TextEncoder().encode("wOF2....");
+  const storage: ObjectStorage = {
+    get: async () => ({ bytes: font, contentType: "text/html" }),
+    put: async () => {},
+    delete: async () => {},
+  };
+
+  it("serves the current font to any origin, with a fixed type", async () => {
+    const res = await fontResponse(event, "ab12cd34ef56ab78.woff2", storage);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("font/woff2");
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
+  it("404s for other files, and never serves an image as a font", async () => {
+    expect(
+      (await fontResponse(event, "0000000000000000.woff2", storage)).status,
+    ).toBe(404);
+    const png = { id: 12, fontKey: "fonts/12/x.png" };
+    expect((await fontResponse(png, "x.png", storage)).status).toBe(404);
+    // The logo route doesn't serve fonts either.
+    const asLogo = { id: 12, logoKey: "logos/12/x.woff2" };
+    expect((await logoResponse(asLogo, "x.woff2", storage)).status).toBe(404);
   });
 });

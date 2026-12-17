@@ -31,6 +31,28 @@ export function buildAuthorizeUrl(state: string): string {
   return url.toString();
 }
 
+// The state cookie belongs to whichever host served /login, and Hack Club
+// Auth always returns to HCA_REDIRECT_URI's host. A login started on any
+// other host that serves the app (www., dev., an alias) could never finish:
+// the callback saw no cookie and answered "Invalid state". Returns where
+// /login has to be restarted, or null when this host is the right one.
+export function loginOnCallbackHost(
+  host: string,
+  params: URLSearchParams,
+): string | null {
+  const redirectUri = process.env.HCA_REDIRECT_URI;
+  // "moved" marks a request this already redirected, so a proxy that rewrites
+  // Host can't turn it into a loop.
+  if (!redirectUri || params.has("moved")) return null;
+  const callback = new URL(redirectUri);
+  if (host.trim().toLowerCase() === callback.host) return null;
+  const target = new URL("/login", callback.origin);
+  const returnTo = params.get("returnTo");
+  if (returnTo) target.searchParams.set("returnTo", returnTo);
+  target.searchParams.set("moved", "1");
+  return target.toString();
+}
+
 export function checkState(
   cookie: string | undefined,
   param: string | null,

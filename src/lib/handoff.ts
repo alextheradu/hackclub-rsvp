@@ -82,14 +82,19 @@ export function handoffUrl(
 }
 
 // Where a signed-out visitor to an event page on `host` goes to sign in.
-// Login only works on the app's own hosts, so on an organizer's custom domain
-// that is hackclub.rsvp, which hands them back here afterwards.
+// Login only exists on the root domain (and local dev hosts). An organizer's
+// custom domain sends them to hackclub.rsvp, which hands them back here
+// afterwards. An event's own subdomain (slug.hackclub.rsvp) sends them there
+// too: every path on it belongs to the event, so /login on it is a 404.
 export function signInUrl(
   host: string,
   slug: string,
   root: string = rootDomain(),
 ): string {
   const hostname = hostnameOf(host);
+  if (hostname.endsWith(`.${root}`)) {
+    return `https://${root}/login?returnTo=/e/${slug}`;
+  }
   if (isAppHost(hostname, root)) return `/login?returnTo=/e/${slug}`;
   const back = encodeURIComponent(`https://${hostname}/`);
   return `https://${root}/login?returnTo=${back}`;

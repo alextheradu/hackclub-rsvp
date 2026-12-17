@@ -49,19 +49,38 @@ export function eventUrl(
   return `https://${root}/${event.slug}`;
 }
 
-// Public address of the event's logo image, or null when it has none. The
-// image route takes the last part of the key (logos/<event id>/<file>).
+type Addressed = {
+  kind: EventKind;
+  slug: string;
+  customHost?: string | null;
+};
+
+// Uploaded files are served under the event's public address. The route
+// takes the last part of the storage key (logos/<event id>/<file>).
+function assetUrl(
+  event: Addressed,
+  key: string | null,
+  segment: string,
+  root: string,
+): string | null {
+  const file = key?.split("/").pop();
+  return file ? `${eventUrl(event, root)}/${segment}/${file}` : null;
+}
+
+// Public address of the event's logo image, or null when it has none.
 export function logoUrl(
-  event: {
-    kind: EventKind;
-    slug: string;
-    customHost?: string | null;
-    logoKey: string | null;
-  },
+  event: Addressed & { logoKey: string | null },
   root: string = ROOT_DOMAIN,
 ): string | null {
-  const file = event.logoKey?.split("/").pop();
-  return file ? `${eventUrl(event, root)}/logo/${file}` : null;
+  return assetUrl(event, event.logoKey, "logo", root);
+}
+
+// Public address of the event's uploaded font file, or null.
+export function fontUrl(
+  event: Addressed & { fontKey: string | null },
+  root: string = ROOT_DOMAIN,
+): string | null {
+  return assetUrl(event, event.fontKey, "font", root);
 }
 
 export function unfurlUrl(slug: string): string {

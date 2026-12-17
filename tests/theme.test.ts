@@ -6,6 +6,8 @@ import {
   parseTheme,
   parseThemeForm,
   themeCss,
+  themeMode,
+  themeVars,
 } from "@/lib/theme";
 
 describe("parseTheme", () => {
@@ -30,6 +32,7 @@ describe("parseTheme", () => {
       showCountdown: false,
     });
     expect(theme).toEqual({
+      ...DEFAULT_THEME,
       accent: "#33d6a6",
       mode: "light",
       font: "serif",
@@ -40,6 +43,35 @@ describe("parseTheme", () => {
       showCount: false,
       showCountdown: false,
     });
+  });
+
+  it("keeps the newer options, and drops junk in them", () => {
+    const set = {
+      background: "#F4EFE6",
+      titleFont: "anton",
+      titleSize: "lg",
+      titleWeight: "black",
+      titleCase: "upper",
+      button: "outline",
+      panel: "plain",
+      logoSize: "sm",
+      showHost: false,
+    };
+    expect(parseTheme(set)).toEqual({
+      ...DEFAULT_THEME,
+      ...set,
+      background: "#f4efe6",
+    });
+    expect(
+      parseTheme({
+        background: "beige",
+        titleFont: "comic sans",
+        titleSize: "huge",
+        button: "glass",
+        panel: 3,
+        showHost: "no",
+      }),
+    ).toEqual(DEFAULT_THEME);
   });
 
   it("rejects anything that could break out of a style tag", () => {
@@ -66,6 +98,32 @@ describe("parseThemeForm", () => {
         showCountdown: false,
         buttonLabel: null,
       },
+    });
+  });
+
+  it("reads the background, title font and host toggle", () => {
+    const base = { accent: "#338eda" };
+    expect(
+      parseThemeForm({
+        ...base,
+        background: "#F4EFE6",
+        titleFont: "caveat",
+        showHost: "on",
+      }),
+    ).toMatchObject({
+      ok: true,
+      theme: { background: "#f4efe6", titleFont: "caveat", showHost: true },
+    });
+    // Blank means none, and an unticked box is off.
+    expect(
+      parseThemeForm({ ...base, background: "", titleFont: "" }),
+    ).toMatchObject({
+      ok: true,
+      theme: { background: null, titleFont: null, showHost: false },
+    });
+    expect(parseThemeForm({ ...base, background: "beige" })).toMatchObject({
+      ok: false,
+      field: "background",
     });
   });
 
@@ -96,6 +154,81 @@ describe("themeCss", () => {
     expect(themeCss({ ...DEFAULT_THEME, mode: "light" })).toContain(
       "color-scheme:light",
     );
+  });
+});
+
+describe("custom background", () => {
+  const on = (background: string) => ({ ...DEFAULT_THEME, background });
+
+  it("picks dark or light text for the color, whatever the mode says", () => {
+    expect(themeMode(on("#f4efe6"))).toBe("light");
+    expect(themeMode(on("#ffd166"))).toBe("light");
+    expect(themeMode(on("#0b1d3a"))).toBe("dark");
+    expect(themeMode({ ...on("#0b1d3a"), mode: "light" })).toBe("dark");
+    expect(themeMode({ ...DEFAULT_THEME, mode: "light" })).toBe("light");
+    expect(themeCss(on("#f4efe6"))).toContain("color-scheme:light");
+  });
+
+  it("builds the surfaces from the color", () => {
+    const vars = themeVars(on("#0b1d3a"));
+    expect(vars["--background"]).toBe("#0b1d3a");
+    expect(vars["--surface"]).toBe("color-mix(in srgb, #0b1d3a 94%, white)");
+    expect(themeVars(on("#f4efe6"))["--border"]).toContain("black");
+  });
+
+  it("can't break out of the style tag", () => {
+    const theme = parseTheme({ background: "#fff;}</style><script>" });
+    expect(theme.background).toBeNull();
+  });
+});
+
+describe("title and logo options", () => {
+  it("turn into CSS variables", () => {
+    expect(themeVars(DEFAULT_THEME)).toMatchObject({
+      "--title-scale": "1",
+      "--title-weight": "700",
+      "--title-transform": "none",
+      "--logo-height": "56px",
+    });
+    expect(
+      themeVars({
+        ...DEFAULT_THEME,
+        titleSize: "lg",
+        titleWeight: "black",
+        titleCase: "upper",
+        logoSize: "lg",
+      }),
+    ).toMatchObject({
+      "--title-scale": "1.3",
+      "--title-weight": "900",
+      "--title-transform": "uppercase",
+      "--logo-height": "84px",
+    });
+  });
+});
+
+describe("custom font", () => {
+  it("adds a font-face for the uploaded file", () => {
+    const url = "https://hackclub.rsvp/my-ysws/font/ab12cd34ef56ab78.woff2";
+    const css = themeCss(DEFAULT_THEME, url);
+    expect(css).toContain(
+      `@font-face{font-family:"Event Custom";src:url("${url}")`,
+    );
+    expect(themeCss(DEFAULT_THEME, "/e/my-ysws/font/ab12.ttf")).toContain(
+      "@font-face",
+    );
+    expect(themeCss(DEFAULT_THEME)).not.toContain("@font-face");
+  });
+
+  it("refuses a URL that could break out of the style tag", () => {
+    for (const url of [
+      'https://x.org/a");}</style><script>',
+      "javascript:alert(1)",
+      "http://hackclub.rsvp/font/a.woff2",
+      "https://x.org/a b.woff2",
+    ]) {
+      expect(themeCss(DEFAULT_THEME, url), url).not.toContain("@font-face");
+    }
   });
 });
 

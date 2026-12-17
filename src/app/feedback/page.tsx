@@ -37,7 +37,6 @@ async function Feedback({ searchParams }: Pick<Props, "searchParams">) {
 
   return (
     <>
-      <p className={styles.eyebrow}>{ctx.orgName}</p>
       <h1 className={styles.title}>{ctx.eventTitle}</h1>
       <p className={styles.sub}>
         {ctx.rating === null

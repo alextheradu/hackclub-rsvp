@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth";
 import {
   checkState,
   exchangeCode,
@@ -16,6 +17,21 @@ import { upsertUser } from "@/lib/users";
 
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
 
+// Shown instead of a bare "Invalid state": the link back in is the way out.
+const TRY_AGAIN = `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-in didn't finish</title>
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#17171c;color:#f5f5f7;font:17px/1.5 system-ui,sans-serif">
+<main style="max-width:26rem;padding:24px">
+<h1 style="margin:0 0 8px;font-size:28px;line-height:1.2">Sign-in didn't finish</h1>
+<p style="margin:0 0 20px;color:#b4b4bd">That sign-in link expired or was already used. Nothing is wrong with your account.</p>
+<a href="/login" style="color:inherit;font-weight:600">Try again</a>
+</main>
+</body>
+</html>`;
+
 export async function GET(request: Request) {
   if (!(await hit(`callback:ip:${clientIp(request)}`, 20, 60)).allowed) {
     return tooManyRequests();
@@ -26,7 +42,15 @@ export async function GET(request: Request) {
 
   const params = new URL(request.url).searchParams;
   if (!checkState(store.get("hca_state")?.value, params.get("state"))) {
-    return new Response("Invalid state", { status: 400 });
+    // A callback opened twice lands here the second time, already signed in.
+    if (await getCurrentUser()) redirect(safeReturnTo(null));
+    return new Response(TRY_AGAIN, {
+      status: 400,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
   }
   // One try per state, so a failed login can't be replayed with made-up codes.
   store.delete("hca_state");

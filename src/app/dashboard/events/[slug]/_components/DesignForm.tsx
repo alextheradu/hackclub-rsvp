@@ -2,27 +2,28 @@
 
 import Image from "next/image";
 import { startTransition, useActionState, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import buttons from "@/components/buttons.module.css";
 import {
   ACCENT_PRESETS,
   BUTTON_LABEL_MAX,
   DEFAULT_THEME,
   THEME_FONTS,
+  customFontFace,
   normalizeHex,
   themeVars,
   type EventTheme,
+  type ThemeFont,
 } from "@/lib/theme";
 import { FONT_LABELS, fontFamily } from "@/lib/theme-fonts";
 import form from "../../_components/form.module.css";
 import { updateThemeAction, type UpdateThemeState } from "../actions";
-import { LogoUpload } from "../LogoUpload";
+import { FileUpload } from "../FileUpload";
 import styles from "../design.module.css";
 
 type PreviewData = {
   title: string;
   orgName: string;
-  kind: string;
   date: string;
   time: string | null;
   capacity: number | null;
@@ -33,30 +34,108 @@ type Props = {
   initial: EventTheme;
   url: string;
   preview: PreviewData;
-  logo: { src: string | null; maxBytes: number; enabled: boolean };
+  uploads: {
+    // False when the server has no storage configured.
+    enabled: boolean;
+    // Paths of the current files, or null when the event has none.
+    logo: { src: string | null; maxBytes: number };
+    font: { src: string | null; maxBytes: number };
+  };
 };
 
-type ChoiceKey = "mode" | "layout" | "shape" | "backdrop";
+type ChoiceKey =
+  | "mode"
+  | "layout"
+  | "shape"
+  | "backdrop"
+  | "titleSize"
+  | "titleWeight"
+  | "titleCase"
+  | "button"
+  | "panel"
+  | "logoSize";
 
-const CHOICES: {
+type Choice = {
   key: ChoiceKey;
   label: string;
   options: { value: string; label: string }[];
-}[] = [
+};
+
+const MODE: Choice = {
+  key: "mode",
+  label: "Mode",
+  options: [
+    { value: "dark", label: "Dark" },
+    { value: "light", label: "Light" },
+  ],
+};
+
+const TITLE: Choice[] = [
   {
-    key: "mode",
-    label: "Mode",
+    key: "titleSize",
+    label: "Title size",
     options: [
-      { value: "dark", label: "Dark" },
-      { value: "light", label: "Light" },
+      { value: "sm", label: "Small" },
+      { value: "md", label: "Medium" },
+      { value: "lg", label: "Large" },
     ],
   },
+  {
+    key: "titleWeight",
+    label: "Title weight",
+    options: [
+      { value: "regular", label: "Regular" },
+      { value: "bold", label: "Bold" },
+      { value: "black", label: "Heavy" },
+    ],
+  },
+  {
+    key: "titleCase",
+    label: "Title case",
+    options: [
+      { value: "normal", label: "As typed" },
+      { value: "upper", label: "ALL CAPS" },
+    ],
+  },
+];
+
+const LAYOUT: Choice[] = [
   {
     key: "layout",
     label: "Layout",
     options: [
       { value: "split", label: "Split" },
       { value: "center", label: "Centered" },
+    ],
+  },
+  {
+    key: "backdrop",
+    label: "Backdrop",
+    options: [
+      { value: "none", label: "None" },
+      { value: "grid", label: "Grid" },
+      { value: "dots", label: "Dots" },
+    ],
+  },
+  {
+    key: "logoSize",
+    label: "Logo size",
+    options: [
+      { value: "sm", label: "Small" },
+      { value: "md", label: "Medium" },
+      { value: "lg", label: "Large" },
+    ],
+  },
+];
+
+const BUTTON: Choice[] = [
+  {
+    key: "button",
+    label: "Button style",
+    options: [
+      { value: "classic", label: "Classic" },
+      { value: "flat", label: "Flat" },
+      { value: "outline", label: "Outline" },
     ],
   },
   {
@@ -69,24 +148,29 @@ const CHOICES: {
     ],
   },
   {
-    key: "backdrop",
-    label: "Backdrop",
+    key: "panel",
+    label: "RSVP box",
     options: [
-      { value: "none", label: "None" },
-      { value: "grid", label: "Grid" },
-      { value: "dots", label: "Dots" },
+      { value: "card", label: "Filled" },
+      { value: "outline", label: "Outlined" },
+      { value: "plain", label: "None" },
     ],
   },
 ];
+
+// The color a custom background starts on: warm paper.
+const FIRST_BACKGROUND = "#f4efe6";
 
 function Preview({
   theme,
   data,
   logoSrc,
+  fontSrc,
 }: {
   theme: EventTheme;
   data: PreviewData;
   logoSrc: string | null;
+  fontSrc: string | null;
 }) {
   const going = data.capacity === null ? 42 : Math.round(data.capacity * 0.6);
   return (
@@ -94,15 +178,20 @@ function Preview({
       className={styles.preview}
       data-layout={theme.layout}
       data-backdrop={theme.backdrop}
+      data-button={theme.button}
+      data-panel={theme.panel}
       style={
         {
           ...themeVars(theme),
           fontFamily: fontFamily(theme.font),
-          colorScheme: theme.mode,
+          "--title-font": theme.titleFont
+            ? fontFamily(theme.titleFont)
+            : "inherit",
         } as CSSProperties
       }
       aria-hidden="true"
     >
+      <style>{customFontFace(fontSrc)}</style>
       <div className={styles.previewHead}>
         {logoSrc && (
           <Image
@@ -114,14 +203,12 @@ function Preview({
             unoptimized
           />
         )}
-        <p className={styles.previewEyebrow}>
-          {!logoSrc && <span className={styles.previewMark} />}
-          {data.orgName}
-          <span className={styles.previewKind}>{data.kind}</span>
-        </p>
         <p className={styles.previewTitle}>{data.title}</p>
         <p className={styles.previewDate}>{data.date}</p>
         {data.time && <p className={styles.previewTime}>{data.time}</p>}
+        {theme.showHost && (
+          <p className={styles.previewTime}>Hosted by {data.orgName}</p>
+        )}
       </div>
       <div className={styles.previewPanel}>
         {theme.showCountdown && (
@@ -149,7 +236,16 @@ function Preview({
   );
 }
 
-export function DesignForm({ slug, initial, url, preview, logo }: Props) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className={styles.section}>
+      <h2 className={styles.sectionTitle}>{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export function DesignForm({ slug, initial, url, preview, uploads }: Props) {
   const [state, formAction, pending] = useActionState<
     UpdateThemeState,
     FormData
@@ -162,16 +258,102 @@ export function DesignForm({ slug, initial, url, preview, logo }: Props) {
     setDirty(true);
   }
 
+  // "Your font" is only offered once a font file is uploaded.
+  const fonts = THEME_FONTS.filter(
+    (font) => font !== "custom" || uploads.font.src,
+  );
+
+  function choices(group: Choice) {
+    return (
+      <fieldset key={group.key} className={styles.group}>
+        <legend className={form.label}>{group.label}</legend>
+        <div className={styles.choices}>
+          {group.options.map((option) => (
+            <label key={option.value} className={styles.choice}>
+              <input
+                type="radio"
+                name={group.key}
+                value={option.value}
+                checked={theme[group.key] === option.value}
+                onChange={() => set(group.key, option.value as never)}
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  }
+
+  function fontChoices(
+    key: "font" | "titleFont",
+    label: string,
+    options: (ThemeFont | null)[],
+  ) {
+    return (
+      <fieldset className={styles.group}>
+        <legend className={form.label}>{label}</legend>
+        <div className={styles.choices}>
+          {options.map((font) => (
+            <label key={font ?? "same"} className={styles.choice}>
+              <input
+                type="radio"
+                name={key}
+                value={font ?? ""}
+                checked={theme[key] === font}
+                onChange={() => set(key, font as never)}
+              />
+              <span style={font ? { fontFamily: fontFamily(font) } : undefined}>
+                {font ? FONT_LABELS[font] : "Same as text"}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  }
+
   return (
     <div className={styles.design}>
-      {/* The logo has its own forms, and a form can't sit inside another. */}
+      {/* Uploads have their own forms, and a form can't sit inside another,
+          so they come first and the theme form follows. */}
       <div className={styles.controls}>
-        <LogoUpload
-          slug={slug}
-          logoSrc={logo.src}
-          maxBytes={logo.maxBytes}
-          enabled={logo.enabled}
-        />
+        <Section title="Brand">
+          <FileUpload
+            slug={slug}
+            kind="logo"
+            label="Logo"
+            accept="image/png,image/jpeg,image/webp"
+            hint="PNG, JPEG or WebP. Square or wide both work."
+            has={uploads.logo.src !== null}
+            maxBytes={uploads.logo.maxBytes}
+            enabled={uploads.enabled}
+          >
+            {uploads.logo.src ? (
+              <Image
+                className={styles.logoThumb}
+                src={uploads.logo.src}
+                alt="Current logo"
+                width={48}
+                height={48}
+                unoptimized
+              />
+            ) : (
+              <span className={styles.logoThumb} aria-hidden="true" />
+            )}
+          </FileUpload>
+          <FileUpload
+            slug={slug}
+            kind="font"
+            label="Your own font"
+            accept=".woff2,.woff,.ttf,.otf,font/woff2,font/woff,font/ttf,font/otf"
+            hint="WOFF2, WOFF, TTF or OTF. Pick it under Type once uploaded."
+            has={uploads.font.src !== null}
+            maxBytes={uploads.font.maxBytes}
+            enabled={uploads.enabled}
+          />
+        </Section>
+
         <form
           method="post"
           className={styles.controls}
@@ -184,113 +366,145 @@ export function DesignForm({ slug, initial, url, preview, logo }: Props) {
           }}
         >
           <input type="hidden" name="accent" value={theme.accent} />
+          <input
+            type="hidden"
+            name="background"
+            value={theme.background ?? ""}
+          />
 
-          <fieldset className={styles.group}>
-            <legend className={form.label}>Accent</legend>
-            <div className={styles.swatches}>
-              {ACCENT_PRESETS.map((preset) => (
-                <button
-                  key={preset.value}
-                  type="button"
-                  className={styles.swatch}
-                  style={{ background: preset.value }}
-                  aria-label={preset.name}
-                  aria-pressed={theme.accent === preset.value}
-                  onClick={() => set("accent", preset.value)}
-                />
-              ))}
-              <label className={styles.custom}>
-                <input
-                  type="color"
-                  value={theme.accent}
-                  onChange={(event) => {
-                    const hex = normalizeHex(event.target.value);
-                    if (hex) set("accent", hex);
-                  }}
-                />
-                <span className={form.mono}>{theme.accent}</span>
-              </label>
-            </div>
-          </fieldset>
-
-          {CHOICES.map((group) => (
-            <fieldset key={group.key} className={styles.group}>
-              <legend className={form.label}>{group.label}</legend>
-              <div className={styles.choices}>
-                {group.options.map((option) => (
-                  <label key={option.value} className={styles.choice}>
-                    <input
-                      type="radio"
-                      name={group.key}
-                      value={option.value}
-                      checked={theme[group.key] === option.value}
-                      onChange={() => set(group.key, option.value as never)}
-                    />
-                    <span>{option.label}</span>
-                  </label>
+          <Section title="Color">
+            <fieldset className={styles.group}>
+              <legend className={form.label}>Accent</legend>
+              <div className={styles.swatches}>
+                {ACCENT_PRESETS.map((preset) => (
+                  <button
+                    key={preset.value}
+                    type="button"
+                    className={styles.swatch}
+                    style={{ background: preset.value }}
+                    aria-label={preset.name}
+                    aria-pressed={theme.accent === preset.value}
+                    onClick={() => set("accent", preset.value)}
+                  />
                 ))}
+                <label className={styles.custom}>
+                  <input
+                    type="color"
+                    value={theme.accent}
+                    aria-label="Custom accent color"
+                    onChange={(event) => {
+                      const hex = normalizeHex(event.target.value);
+                      if (hex) set("accent", hex);
+                    }}
+                  />
+                  <span className={form.mono}>{theme.accent}</span>
+                </label>
               </div>
             </fieldset>
-          ))}
 
-          <fieldset className={styles.group}>
-            <legend className={form.label}>Font</legend>
-            <div className={styles.choices}>
-              {THEME_FONTS.map((font) => (
-                <label key={font} className={styles.choice}>
-                  <input
-                    type="radio"
-                    name="font"
-                    value={font}
-                    checked={theme.font === font}
-                    onChange={() => set("font", font)}
-                  />
-                  <span style={{ fontFamily: fontFamily(font) }}>
-                    {FONT_LABELS[font]}
-                  </span>
-                </label>
-              ))}
+            <div className={styles.group}>
+              <label className={form.check}>
+                <input
+                  type="checkbox"
+                  checked={theme.background !== null}
+                  onChange={(event) =>
+                    set(
+                      "background",
+                      event.target.checked ? FIRST_BACKGROUND : null,
+                    )
+                  }
+                />
+                <span>Custom background color</span>
+              </label>
+              {theme.background !== null && (
+                <div className={styles.swatches}>
+                  <label className={styles.custom}>
+                    <input
+                      type="color"
+                      value={theme.background}
+                      aria-label="Background color"
+                      onChange={(event) => {
+                        const hex = normalizeHex(event.target.value);
+                        if (hex) set("background", hex);
+                      }}
+                    />
+                    <span className={form.mono}>{theme.background}</span>
+                  </label>
+                </div>
+              )}
+              {theme.background !== null && (
+                <p className={form.hint}>
+                  Text turns dark or light to stay readable on it.
+                </p>
+              )}
             </div>
-          </fieldset>
 
-          <div className={form.field}>
-            <label className={form.label} htmlFor="buttonLabel">
-              Button label
-            </label>
-            <input
-              id="buttonLabel"
-              name="buttonLabel"
-              className={form.input}
-              value={theme.buttonLabel ?? ""}
-              placeholder="RSVP"
-              maxLength={BUTTON_LABEL_MAX}
-              autoComplete="off"
-              onChange={(event) =>
-                set("buttonLabel", event.target.value || null)
-              }
-            />
-          </div>
+            {/* A custom background decides dark or light text on its own. */}
+            {theme.background === null && choices(MODE)}
+          </Section>
 
-          <div className={styles.toggles}>
-            <label className={form.check}>
+          <Section title="Type">
+            {fontChoices("font", "Text font", fonts)}
+            {fontChoices("titleFont", "Title font", [null, ...fonts])}
+            {TITLE.map(choices)}
+          </Section>
+
+          <Section title="Layout">{LAYOUT.map(choices)}</Section>
+
+          <Section title="Button and RSVP box">
+            {BUTTON.map(choices)}
+            <div className={form.field}>
+              <label className={form.label} htmlFor="buttonLabel">
+                Button label
+              </label>
               <input
-                type="checkbox"
-                name="showCount"
-                checked={theme.showCount}
-                onChange={(event) => set("showCount", event.target.checked)}
+                id="buttonLabel"
+                name="buttonLabel"
+                className={form.input}
+                value={theme.buttonLabel ?? ""}
+                placeholder="RSVP"
+                maxLength={BUTTON_LABEL_MAX}
+                autoComplete="off"
+                onChange={(event) =>
+                  set("buttonLabel", event.target.value || null)
+                }
               />
-              <span>Show RSVP count</span>
-            </label>
-            <label className={form.check}>
-              <input
-                type="checkbox"
-                name="showCountdown"
-                checked={theme.showCountdown}
-                onChange={(event) => set("showCountdown", event.target.checked)}
-              />
-              <span>Show countdown</span>
-            </label>
-          </div>
+            </div>
+          </Section>
+
+          <Section title="Show">
+            <div className={styles.toggles}>
+              <label className={form.check}>
+                <input
+                  type="checkbox"
+                  name="showCount"
+                  checked={theme.showCount}
+                  onChange={(event) => set("showCount", event.target.checked)}
+                />
+                <span>RSVP count</span>
+              </label>
+              <label className={form.check}>
+                <input
+                  type="checkbox"
+                  name="showCountdown"
+                  checked={theme.showCountdown}
+                  onChange={(event) =>
+                    set("showCountdown", event.target.checked)
+                  }
+                />
+                <span>Countdown</span>
+              </label>
+              <label className={form.check}>
+                <input
+                  type="checkbox"
+                  name="showHost"
+                  checked={theme.showHost}
+                  onChange={(event) => set("showHost", event.target.checked)}
+                />
+                <span>Hosted by {preview.orgName}</span>
+              </label>
+            </div>
+          </Section>
 
           {state.error && (
             <p className={form.error} role="alert">
@@ -336,7 +550,12 @@ export function DesignForm({ slug, initial, url, preview, logo }: Props) {
             Open page<span aria-hidden="true"> ↗</span>
           </a>
         </div>
-        <Preview theme={theme} data={preview} logoSrc={logo.src} />
+        <Preview
+          theme={theme}
+          data={preview}
+          logoSrc={uploads.logo.src}
+          fontSrc={uploads.font.src}
+        />
       </div>
     </div>
   );
