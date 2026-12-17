@@ -11,7 +11,12 @@ import { handoffUrl } from "@/lib/handoff";
 import { activeCustomReturnTo } from "@/lib/host-cache";
 import { inviteOrganizers } from "@/lib/organizer-invite";
 import { clientIp, hit, tooManyRequests } from "@/lib/ratelimit";
-import { signSession } from "@/lib/session";
+import {
+  LEGACY_SESSION_COOKIE,
+  SESSION_COOKIE,
+  sessionCookieDomain,
+  signSession,
+} from "@/lib/session";
 import { fetchSlackAvatar } from "@/lib/slack";
 import { upsertUser } from "@/lib/users";
 
@@ -99,13 +104,16 @@ export async function GET(request: Request) {
   // Checked again here: the domain may have been removed since /login.
   const custom = await activeCustomReturnTo(rawReturnTo);
   store.delete("hca_return_to");
-  store.set("session", signSession({ uid }, secret), {
+  store.set(SESSION_COOKIE, signSession({ uid }, secret), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: SESSION_MAX_AGE,
+    domain: sessionCookieDomain(request.headers.get("host") ?? ""),
   });
+  // Otherwise an older sign-in as someone else would outlive this one.
+  store.delete(LEGACY_SESSION_COOKIE);
   redirect(
     custom ? handoffUrl(custom, uid, secret) : safeReturnTo(rawReturnTo),
   );

@@ -1,4 +1,8 @@
-import { verifySession } from "@/lib/session";
+import {
+  LEGACY_SESSION_COOKIE,
+  SESSION_COOKIE,
+  verifySession,
+} from "@/lib/session";
 import { q, sql } from "./db";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
@@ -51,5 +55,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   await connection();
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error("SESSION_SECRET is not set");
-  return userFromSessionToken(store.get("session")?.value, secret);
+  const token =
+    store.get(SESSION_COOKIE)?.value ?? store.get(LEGACY_SESSION_COOKIE)?.value;
+  return userFromSessionToken(token, secret);
 });

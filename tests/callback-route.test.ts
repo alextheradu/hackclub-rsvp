@@ -1,14 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/oauth/callback/route";
+import { verifySession } from "@/lib/session";
 
 const jar = new Map<string, string>();
+const options = new Map<string, { domain?: string } | undefined>();
 let signedIn = false;
 
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) =>
       jar.has(name) ? { name, value: jar.get(name) } : undefined,
-    set: (name: string, value: string) => void jar.set(name, value),
+    set: (name: string, value: string, opts?: { domain?: string }) => {
+      jar.set(name, value);
+      options.set(name, opts);
+    },
     delete: (name: string) => void jar.delete(name),
   }),
 }));
@@ -19,12 +24,28 @@ vi.mock("@/lib/ratelimit", async (original) => ({
 vi.mock("@/lib/auth", () => ({
   getCurrentUser: async () => (signedIn ? { id: 1 } : null),
 }));
+vi.mock("@/lib/hca", async (original) => ({
+  ...(await original<typeof import("@/lib/hca")>()),
+  exchangeCode: async () => ({ accessToken: "token" }),
+  fetchUserinfo: async () => ({ slack_id: null }),
+}));
+vi.mock("@/lib/slack", () => ({ fetchSlackAvatar: async () => null }));
+vi.mock("@/lib/users", () => ({
+  upsertUser: async () => ({ id: 7, banned: false }),
+}));
+vi.mock("@/lib/organizer-invite", () => ({ inviteOrganizers: async () => {} }));
+vi.mock("@/lib/host-cache", () => ({ activeCustomReturnTo: async () => null }));
 
-const callback = (query: string) =>
-  GET(new Request(`https://hackclub.rsvp/oauth/callback?${query}`));
+const callback = (query: string, host = "hackclub.rsvp") =>
+  GET(
+    new Request(`https://${host}/oauth/callback?${query}`, {
+      headers: { host },
+    }),
+  );
 
 beforeEach(() => {
   jar.clear();
+  options.clear();
   signedIn = false;
   vi.stubEnv("SESSION_SECRET", "test-secret");
 });
@@ -54,5 +75,34 @@ describe("GET /oauth/callback with a state that doesn't match", () => {
       digest: expect.stringContaining(";/dashboard;"),
     });
     expect(jar.has("session")).toBe(false);
+  });
+});
+
+describe("GET /oauth/callback that signs someone in", () => {
+  const signIn = async (host?: string) => {
+    jar.set("hca_state", "expected");
+    await expect(callback("state=expected&code=abc", host)).rejects.toThrow();
+  };
+
+  it("shares the session with every event subdomain", async () => {
+    vi.stubEnv("ROOT_DOMAIN", "hackclub.rsvp");
+    await signIn();
+    expect(verifySession(jar.get("rsvp_session") ?? "", "test-secret")).toEqual(
+      { uid: 7 },
+    );
+    expect(options.get("rsvp_session")?.domain).toBe("hackclub.rsvp");
+  });
+
+  it("replaces a sign-in from before the cookie was shared", async () => {
+    jar.set("session", "someone-else");
+    await signIn();
+    expect(jar.has("session")).toBe(false);
+  });
+
+  it("keeps the cookie on the host in local development", async () => {
+    vi.stubEnv("ROOT_DOMAIN", "localhost");
+    await signIn("localhost:3000");
+    expect(jar.has("rsvp_session")).toBe(true);
+    expect(options.get("rsvp_session")?.domain).toBeUndefined();
   });
 });

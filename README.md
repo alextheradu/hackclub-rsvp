@@ -19,10 +19,8 @@ this platform is intended as a replacement (or a step up, if you will) for some 
 - a public api with per-event api keys, documented at `/docs`
 - slack: confirmation dms, link previews with an rsvp button, and auto-inviting attendees to an event's channel
 - custom domains: organizers can point their own subdomain (like `rsvp.theirysws.org`) at an event
-
-### coming soon
-
 - webhooks and an embeddable widget for ysws sites
+- a design tab for each event's page: colors, fonts, button styles, plus uploading your own logo and font
 
 ## tech stack
 
@@ -30,7 +28,6 @@ this platform is intended as a replacement (or a step up, if you will) for some 
 - Postgres for the data, with `pg` to run sql queries from Node.js
 - Hack Club Auth for login, Nodemailer for email (im too broke for resend lmao) and the Slack api for dms and link previews
 - Docker and Dokploy for deployment, plus Cloudflare for custom domains
-
 
 ## local development
 
@@ -62,21 +59,22 @@ and open [localhost:3000](http://localhost:3000)!
 
 ## env vars
 
-| var                                                             | needed?            | what it's for                                                                                                            |
-| --------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `ROOT_DOMAIN`                                                   | yes                | the main domain, `hackclub.rsvp` in prod (or `localhost` locally)                                                        |
-| `DATABASE_URL`                                                  | yes                | postgres connection string                                                                                               |
-| `SESSION_SECRET`                                                | yes                | signs login cookies, make it long and random (`openssl rand -hex 32`)                                                    |
-| `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET`                            | yes                | your Hack Club Auth app                                                                                                  |
-| `ADMIN_EMAILS`                                                  | no                 | comma-separated emails that can open the admin panel at `/admin`                                                         |
-| `HCA_REDIRECT_URI`                                              | yes                | `http://localhost:3000/oauth/callback` locally                                                                           |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | for emails         | smtp relay from your mail provider. if these are blank, emails just wait in the queue until you fill them in             |
-| `CF_TOKEN`, `CF_ZONE_ID`                                        | for custom domains | cloudflare for saas (see [custom domains](#custom-domains)). if blank, the domain jobs just stay off                     |
-| `CF_MAX_DOMAINS`, `CF_DOMAIN_TTL_DAYS`                          | no                 | cap on live custom domains and how many days each one lasts (both default to 90)                                         |
-| `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`                       | for slack          | your slack app (see [slack app setup](#slack-app-setup)). if blank, slack messages wait in the queue                     |
-| `SLACK_ORGANIZER_CHANNEL_ID`                                    | no                 | channel new organizers get invited to on their first login                                                               |
-| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`                            | for docker         | a docker **build arg**, not a runtime var. make it once (`openssl rand -base64 32`) and keep it the same for every build |
-| `OUTBOX_RETRY_FAILED`                                           | no                 | one-off: set to `slack` or `email,slack` to retry dead outbox jobs on the next start, then remove it                     |
+| var                                                                    | needed?            | what it's for                                                                                                                                                      |
+| ---------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ROOT_DOMAIN`                                                          | yes                | the main domain, `hackclub.rsvp` in prod (or `localhost` locally)                                                                                                  |
+| `DATABASE_URL`                                                         | yes                | postgres connection string                                                                                                                                         |
+| `SESSION_SECRET`                                                       | yes                | signs login cookies, make it long and random (`openssl rand -hex 32`)                                                                                              |
+| `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET`                                   | yes                | your Hack Club Auth app                                                                                                                                            |
+| `ADMIN_EMAILS`                                                         | no                 | comma-separated emails that can open the admin panel at `/admin`                                                                                                   |
+| `HCA_REDIRECT_URI`                                                     | yes                | `http://localhost:3000/oauth/callback` locally                                                                                                                     |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`        | for emails         | smtp relay from your mail provider. if these are blank, emails just wait in the queue until you fill them in                                                       |
+| `CF_TOKEN`, `CF_ZONE_ID`                                               | for custom domains | cloudflare for saas (see [custom domains](#custom-domains)). if blank, the domain jobs just stay off                                                               |
+| `CF_MAX_DOMAINS`, `CF_DOMAIN_TTL_DAYS`                                 | no                 | cap on live custom domains and how many days each one lasts (both default to 90)                                                                                   |
+| `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | for uploads        | a cloudflare r2 bucket (s3 api) that stores event logos and fonts. keep the bucket private, the app serves the files itself. if blank, uploads are just turned off |
+| `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`                              | for slack          | your slack app (see [slack app setup](#slack-app-setup)). if blank, slack messages wait in the queue                                                               |
+| `SLACK_ORGANIZER_CHANNEL_ID`                                           | no                 | channel new organizers get invited to on their first login                                                                                                         |
+| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`                                   | for docker         | a docker **build arg**, not a runtime var. make it once (`openssl rand -base64 32`) and keep it the same for every build                                           |
+| `OUTBOX_RETRY_FAILED`                                                  | no                 | one-off: set to `slack` or `email,slack` to retry dead outbox jobs on the next start, then remove it                                                               |
 
 > [!WARNING]
 > never commit your `.env`! it's already gitignored, so just don't force-add it pretty please :)

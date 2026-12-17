@@ -1,6 +1,28 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
+import { rootDomain } from "./domain";
 
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+// Not "session": that name belongs to the older cookie that only the main
+// site could read, and two cookies with one name can't be told apart.
+export const SESSION_COOKIE = "rsvp_session";
+// shortcut: still read so nobody is signed out by the rename; remove once
+// every cookie from before it has expired (30 days after the deploy).
+export const LEGACY_SESSION_COOKIE = "session";
+
+// The Domain to set on the session cookie so every event subdomain shares the
+// sign-in, or undefined to keep it on this host alone (custom domains, local
+// development). Every subdomain of the root domain is served by this app.
+export function sessionCookieDomain(
+  host: string,
+  root: string = rootDomain(),
+): string | undefined {
+  const name = host.trim().toLowerCase().replace(/:\d+$/, "");
+  const base = root.replace(/:\d+$/, "");
+  if (!base.includes(".") || isIP(base)) return undefined;
+  return name === base || name.endsWith(`.${base}`) ? base : undefined;
+}
 
 function sign(secret: string, signedPart: string): Buffer {
   return createHmac("sha256", secret).update(signedPart).digest();

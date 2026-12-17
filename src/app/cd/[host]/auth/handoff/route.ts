@@ -3,7 +3,7 @@ import { verifyHandoff } from "@/lib/handoff";
 import { safeReturnTo } from "@/lib/hca";
 import { cachedActiveHost } from "@/lib/host-cache";
 import { clientIp, hit, tooManyRequests } from "@/lib/ratelimit";
-import { SESSION_TTL_MS, signSession } from "@/lib/session";
+import { SESSION_COOKIE, SESSION_TTL_MS, signSession } from "@/lib/session";
 
 // Reached as https://<custom domain>/auth/handoff?token=...&next=/...
 // after signing in on hackclub.rsvp. Swaps the one-minute token for a
@@ -33,7 +33,7 @@ export async function GET(
   response.headers.set("Referrer-Policy", "no-referrer");
   response.headers.set("Cache-Control", "no-store");
   if (uid !== null) {
-    response.cookies.set("session", signSession({ uid }, secret), {
+    response.cookies.set(SESSION_COOKIE, signSession({ uid }, secret), {
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",

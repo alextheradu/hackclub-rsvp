@@ -35,7 +35,7 @@ function call(query: string, host = HOST) {
 
 function sessionUid(response: Response): number | null {
   const cookie = response.headers.get("set-cookie") ?? "";
-  const token = /(?:^|;\s*|,\s*)session=([^;]+)/.exec(cookie)?.[1];
+  const token = /(?:^|;\s*|,\s*)rsvp_session=([^;]+)/.exec(cookie)?.[1];
   return token ? (verifySession(token, SECRET)?.uid ?? null) : null;
 }
 
@@ -49,6 +49,8 @@ describe("GET /auth/handoff on a custom domain", () => {
     expect(response.headers.get("location")).toBe(`https://${HOST}/?a=b`);
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     expect(sessionUid(response)).toBe(42);
+    // Stays on the custom domain alone.
+    expect(response.headers.get("set-cookie")).not.toMatch(/domain=/i);
   });
 
   it("does not sign in with a token made for another host", async () => {

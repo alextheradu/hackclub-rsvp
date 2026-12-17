@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { signSession, verifySession } from "@/lib/session";
+import { sessionCookieDomain, signSession, verifySession } from "@/lib/session";
 
 const SECRET = "test-secret-at-least-32-characters-long";
 const DAY = 24 * 60 * 60 * 1000;
@@ -61,5 +61,29 @@ describe("session cookie", () => {
   it("returns null when the signature has the wrong length", () => {
     const [payload, expiry] = signSession({ uid: 42 }, SECRET, T0).split(".");
     expect(verifySession(`${payload}.${expiry}.AAAA`, SECRET, T0)).toBeNull();
+  });
+});
+
+describe("sessionCookieDomain", () => {
+  const ROOT = "hackclub.rsvp";
+
+  it.each([
+    ["hackclub.rsvp", ROOT],
+    ["my-ysws.hackclub.rsvp", ROOT],
+    ["MY-YSWS.hackclub.rsvp:443", ROOT],
+  ])("shares the cookie across the root domain from %s", (host, expected) => {
+    expect(sessionCookieDomain(host, ROOT)).toBe(expected);
+  });
+
+  it.each([
+    ["a custom domain", "rsvp.theirclub.org", ROOT],
+    ["a lookalike host", "evilhackclub.rsvp", ROOT],
+    ["the root as a prefix", "hackclub.rsvp.evil.com", ROOT],
+    ["no host", "", ROOT],
+    ["local development", "localhost:3000", "localhost"],
+    ["a local subdomain", "my-ysws.localhost:3000", "localhost:3000"],
+    ["an IP root", "127.0.0.1:3000", "127.0.0.1"],
+  ])("keeps the cookie on the host for %s", (_name, host, root) => {
+    expect(sessionCookieDomain(host, root)).toBeUndefined();
   });
 });

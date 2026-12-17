@@ -261,6 +261,7 @@ export default function ApiDocs() {
     "online_url": null,
     "website": "https://my-ysws.example",
     "url": "https://hackclub.rsvp/my-ysws",
+    "logo_url": "https://hackclub.rsvp/my-ysws/logo/9f2c4e1a7b3d5c60.png",
     "organizer": "My Club",
     "requires_verification": false,
     "capacity": 50,
@@ -307,6 +308,15 @@ export default function ApiDocs() {
             </dt>
             <dd>
               <code>null</code> for a YSWS program with no start date yet.
+            </dd>
+            <dt>
+              <code>logo_url</code>
+            </dt>
+            <dd>
+              The event&apos;s logo image (PNG, JPEG or WebP), or{" "}
+              <code>null</code> when the organizer hasn&apos;t uploaded one. The
+              address changes whenever the logo is replaced, so read it from
+              this response instead of saving it.
             </dd>
             <dt>
               <code>questions</code>
