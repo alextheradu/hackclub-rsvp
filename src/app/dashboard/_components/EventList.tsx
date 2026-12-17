@@ -3,6 +3,7 @@ import {
   capacityTone,
   groupEvents,
   isLive,
+  nestEvents,
   type EventTab,
 } from "@/lib/event-list";
 import type { EventSummary } from "@/lib/events";
@@ -59,12 +60,17 @@ function Capacity({ event, tab }: { event: EventSummary; tab: EventTab }) {
   );
 }
 
+// parent is set for a sub-RSVP's row, shown under its program's.
 function EventRow({
   event,
+  parent,
+  subs = [],
   tab,
   now,
 }: {
   event: EventSummary;
+  parent?: EventSummary;
+  subs?: EventSummary[];
   tab: EventTab;
   now: Date;
 }) {
@@ -76,8 +82,13 @@ function EventRow({
     <li>
       <Link
         className={styles.row}
-        href={`/dashboard/events/${event.slug}`}
+        href={
+          parent
+            ? `/dashboard/events/${parent.slug}/${event.slug}`
+            : `/dashboard/events/${event.slug}`
+        }
         data-cancelled={event.cancelled || undefined}
+        data-sub={parent ? true : undefined}
       >
         <span className={styles.tile} aria-hidden="true">
           <span className={styles.tileMonth}>{when ? when.month : "TBA"}</span>
@@ -101,14 +112,14 @@ function EventRow({
                 </span>
               </>
             ) : (
-              <span>
-                {formatEventWhen(null, event.endsAt, event.timezone)}
-              </span>
+              <span>{formatEventWhen(null, event.endsAt, event.timezone)}</span>
             )}
             <span className={styles.metaWhat}>
-              {event.kind === "irl" ? "In person" : "YSWS"}
+              {event.kind === "irl" ? "In person" : parent ? "Online" : "YSWS"}
               <span className={styles.dot} aria-hidden="true" />
-              <span className={styles.org}>{event.orgName}</span>
+              <span className={styles.org}>
+                {parent ? `Part of ${parent.title}` : event.orgName}
+              </span>
             </span>
           </span>
         </span>
@@ -117,6 +128,19 @@ function EventRow({
           ›
         </span>
       </Link>
+      {subs.length > 0 && (
+        <ul className={styles.subList}>
+          {subs.map((sub) => (
+            <EventRow
+              key={sub.id}
+              event={sub}
+              parent={event}
+              tab={tab}
+              now={now}
+            />
+          ))}
+        </ul>
+      )}
     </li>
   );
 }
@@ -130,16 +154,15 @@ export function EventListView({
   tab: EventTab;
   now: Date;
 }) {
-  const groups = groupEvents(events, now);
+  // A sub-RSVP follows its program into whichever tab the program is in.
+  const groups = groupEvents(nestEvents(events), now);
   const shown = groups[tab];
 
   if (events.length === 0) {
     return (
       <div className={styles.empty}>
         <p className={styles.emptyTitle}>No events yet</p>
-        <p>
-          Create one and share its link.
-        </p>
+        <p>Create one and share its link.</p>
         <Link
           className={`${buttons.btn} ${buttons.primary}`}
           href="/dashboard/events/new"
@@ -183,7 +206,13 @@ export function EventListView({
       ) : (
         <ul className={styles.list}>
           {shown.map((event) => (
-            <EventRow key={event.id} event={event} tab={tab} now={now} />
+            <EventRow
+              key={event.id}
+              event={event}
+              subs={event.subs}
+              tab={tab}
+              now={now}
+            />
           ))}
         </ul>
       )}

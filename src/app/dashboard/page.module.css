@@ -62,6 +62,17 @@
   background: var(--raised);
 }
 
+/* Sub-RSVPs, listed under their program */
+
+.subList {
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.row[data-sub] {
+  padding-left: 44px;
+}
+
 .row:focus-visible {
   outline-offset: -2px;
 }

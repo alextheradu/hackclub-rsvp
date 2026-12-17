@@ -94,6 +94,8 @@ export type PublicEvent = {
 
 export type EventSummary = {
   id: number;
+  // The program this is a sub-RSVP of, or null for a top-level event.
+  parentId: number | null;
   slug: string;
   title: string;
   kind: EventKind;
@@ -186,6 +188,7 @@ export async function createEvent(
 
 type SummaryRow = {
   id: string;
+  parent_id: string | null;
   slug: string;
   title: string;
   kind: EventKind;
@@ -202,6 +205,7 @@ type SummaryRow = {
 
 const toSummary = (row: SummaryRow): EventSummary => ({
   id: Number(row.id),
+  parentId: row.parent_id === null ? null : Number(row.parent_id),
   slug: row.slug,
   title: row.title,
   kind: row.kind,
@@ -220,7 +224,7 @@ export async function listEventsForUser(
   userId: number,
 ): Promise<EventSummary[]> {
   const rows = await q().many<SummaryRow>(sql`
-    SELECT e.id, e.slug, e.title, e.kind, e.starts_at, e.ends_at, e.timezone, o.name AS org_name,
+    SELECT e.id, e.parent_id, e.slug, e.title, e.kind, e.starts_at, e.ends_at, e.timezone, o.name AS org_name,
            e.cancelled_at IS NOT NULL AS cancelled,
            e.published_at IS NOT NULL AS published, e.capacity, c.confirmed, c.waitlisted
     FROM events e
@@ -244,7 +248,7 @@ export async function listEventsForUser(
 // whose published is false.
 export async function listSubRsvps(parentId: number): Promise<EventSummary[]> {
   const rows = await q().many<SummaryRow>(sql`
-    SELECT e.id, e.slug, e.title, e.kind, e.starts_at, e.ends_at, e.timezone, o.name AS org_name,
+    SELECT e.id, e.parent_id, e.slug, e.title, e.kind, e.starts_at, e.ends_at, e.timezone, o.name AS org_name,
            e.cancelled_at IS NOT NULL AS cancelled,
            e.published_at IS NOT NULL AS published, e.capacity, c.confirmed, c.waitlisted
     FROM events e

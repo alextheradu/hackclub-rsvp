@@ -480,11 +480,13 @@ describe("listSubRsvps", () => {
       eventInput(orgId, { slug: "elsewhere", parentId: other.id }),
     );
 
-    expect((await listSubRsvps(parentId)).map((e) => e.slug)).toEqual([
-      "sooner",
-      "later",
-      "no-date",
-    ]);
+    const subs = await listSubRsvps(parentId);
+    expect(subs.map((e) => e.slug)).toEqual(["sooner", "later", "no-date"]);
+    expect(subs.map((e) => e.parentId)).toEqual([parentId, parentId, parentId]);
+    // The organizer's own list carries the same link back to the program.
+    const mine = await listEventsForUser(userId);
+    expect(mine.find((e) => e.slug === "sooner")?.parentId).toBe(parentId);
+    expect(mine.find((e) => e.id === parentId)?.parentId).toBeNull();
     expect(await listSubRsvps(other.id)).toHaveLength(1);
   });
 

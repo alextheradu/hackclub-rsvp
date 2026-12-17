@@ -3,6 +3,7 @@ import {
   capacityTone,
   groupEvents,
   isLive,
+  nestEvents,
   parseEventTab,
 } from "@/lib/event-list";
 
@@ -117,5 +118,51 @@ describe("capacityTone", () => {
   it("is filling from 80% and full at capacity", () => {
     expect(capacityTone(8, 10)).toBe("filling");
     expect(capacityTone(10, 10)).toBe("full");
+  });
+});
+
+describe("nestEvents", () => {
+  const row = (id: number, parentId: number | null, startsAt: Date | null) => ({
+    id,
+    parentId,
+    startsAt,
+  });
+
+  it("puts sub-RSVPs under their program and off the top level", () => {
+    const nested = nestEvents([
+      row(1, null, hours(48)),
+      row(2, 1, hours(24)),
+      row(3, null, hours(72)),
+      row(4, 3, hours(80)),
+      row(5, 1, hours(30)),
+    ]);
+    expect(nested.map((e) => e.id)).toEqual([1, 3]);
+    expect(nested[0].subs.map((e) => e.id)).toEqual([2, 5]);
+    expect(nested[1].subs.map((e) => e.id)).toEqual([4]);
+  });
+
+  it("orders a program's sub-RSVPs soonest first, undated last", () => {
+    const [program] = nestEvents([
+      row(1, null, null),
+      row(2, 1, null),
+      row(3, 1, hours(50)),
+      row(4, 1, hours(5)),
+    ]);
+    expect(program.subs.map((e) => e.id)).toEqual([4, 3, 2]);
+  });
+
+  it("gives an event with no sub-RSVPs an empty list", () => {
+    expect(nestEvents([row(1, null, hours(1))])[0].subs).toEqual([]);
+  });
+
+  it("keeps the events' other fields, so they can still be grouped by tab", () => {
+    const nested = nestEvents([
+      { ...ev("old", hours(-72), hours(-70)), id: 1, parentId: null },
+      { ...ev("later-sub", hours(48)), id: 2, parentId: 1 },
+    ]);
+    const groups = groupEvents(nested, NOW);
+    // The sub-RSVP is still upcoming, but it stays with its program.
+    expect(groups.upcoming).toEqual([]);
+    expect(groups.past[0].subs.map((e) => e.name)).toEqual(["later-sub"]);
   });
 });

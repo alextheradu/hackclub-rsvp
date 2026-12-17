@@ -53,6 +53,23 @@ export function groupEvents<
   return groups;
 }
 
+// Puts each sub-RSVP under its program, soonest first with undated ones
+// last, and returns only the top-level events. A sub-RSVP always shares its
+// program's org, so its program is in the same list.
+export function nestEvents<
+  T extends Pick<EventSummary, "id" | "parentId" | "startsAt">,
+>(events: T[]): (T & { subs: T[] })[] {
+  const time = (e: T) => e.startsAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+  return events
+    .filter((event) => event.parentId === null)
+    .map((event) => ({
+      ...event,
+      subs: events
+        .filter((sub) => sub.parentId === event.id)
+        .sort((a, b) => time(a) - time(b)),
+    }));
+}
+
 export function capacityTone(
   confirmed: number,
   capacity: number | null,
