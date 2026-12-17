@@ -1,15 +1,15 @@
 # hackclub.rsvp
-
-the one Hack Club rsvp platform to rule them all!
-
-[try it out at hackclub.rsvp](https://hackclub.rsvp)
-
 ![hackatime](https://hackatime.hackclub.com/api/v1/badge/U0AFWJX9CP2/project/hackclub-rsvp,rsvp)
 [![ci](https://github.com/alextheradu/hackclub-rsvp/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/alextheradu/hackclub-rsvp/actions/workflows/ci.yml)
 ![next.js](https://img.shields.io/github/package-json/dependency-version/alextheradu/hackclub-rsvp/next?logo=nextdotjs&label=next.js)
 ![typescript](https://img.shields.io/badge/typescript-3178c6?logo=typescript&logoColor=white)
 ![postgres](https://img.shields.io/badge/postgres-4169e1?logo=postgresql&logoColor=white)
 [![license](https://img.shields.io/badge/license-MIT%20%2B%20Commons%20Clause-blue)](LICENSE)
+
+the one Hack Club rsvp platform to rule them all!
+
+[try it out at hackclub.rsvp](https://hackclub.rsvp)
+
 
 ## what is this for?
 
