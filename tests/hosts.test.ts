@@ -234,3 +234,18 @@ describe("rewriteTarget: /cd is internal", () => {
     );
   });
 });
+
+describe("logo paths", () => {
+  it("reach the logo route from every kind of host", () => {
+    const file = "/logo/ab12cd34ef56ab78.png";
+    expect(
+      rewriteTarget("hackclub.rsvp", `/my-ysws${file}`, "hackclub.rsvp"),
+    ).toBe(`/e/my-ysws${file}`);
+    expect(rewriteTarget("my-ysws.hackclub.rsvp", file, "hackclub.rsvp")).toBe(
+      `/e/my-ysws${file}`,
+    );
+    expect(rewriteTarget("rsvp.theirysws.org", file, "hackclub.rsvp")).toBe(
+      `/cd/rsvp.theirysws.org${file}`,
+    );
+  });
+});

@@ -1,10 +1,27 @@
 import { resolve } from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { GET as cdLogo } from "@/app/cd/[host]/logo/[file]/route";
+import { GET as eventLogo } from "@/app/e/[slug]/logo/[file]/route";
 import { closePool, getPool } from "@/lib/db";
 import { removeEventLogo, setEventLogo } from "@/lib/logo";
 import type { ObjectStorage } from "@/lib/r2";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
+
+// The real one uses Next's "use cache", which only exists inside the app.
+vi.mock("@/lib/host-cache", async () => {
+  const { lookupActiveHost } = await import("@/lib/domains");
+  return { cachedActiveHost: lookupActiveHost };
+});
 
 beforeAll(async () => {
   await wipeSchema();
@@ -13,6 +30,11 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await resetDb();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 afterAll(async () => {
@@ -159,5 +181,78 @@ describe("removeEventLogo", () => {
     expect(await logoKey()).toBeNull();
     // Nothing left to remove is fine.
     expect(await removeEventLogo(organizer, eventId, storage)).toBe(true);
+  });
+});
+
+describe("GET /logo/[file]", () => {
+  const req = () => new Request("https://my-event.hackclub.rsvp/logo/x.png");
+  const params = <T>(value: T) => ({ params: Promise.resolve(value) });
+
+  // R2 configured, answering every read with a PNG.
+  function stubR2() {
+    vi.stubEnv("R2_ENDPOINT", "https://acct.r2.cloudflarestorage.com");
+    vi.stubEnv("R2_ACCESS_KEY_ID", "id");
+    vi.stubEnv("R2_SECRET_ACCESS_KEY", "secret");
+    vi.stubEnv("R2_BUCKET", "bucket");
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", async (input: Request) => {
+      urls.push(input.url);
+      return new Response(PNG);
+    });
+    return urls;
+  }
+
+  it("serves the event's logo from the bucket", async () => {
+    const { organizer, eventId } = await setup();
+    const { storage } = memoryStorage();
+    const made = await setEventLogo(organizer, eventId, PNG, storage);
+    if (!made.ok) throw new Error(made.reason);
+    const file = made.key.split("/").pop()!;
+    const urls = stubR2();
+
+    const res = await eventLogo(req(), params({ slug: "my-event", file }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(PNG);
+    expect(urls).toEqual([
+      `https://acct.r2.cloudflarestorage.com/bucket/${made.key}`,
+    ]);
+
+    const wrong = await eventLogo(
+      req(),
+      params({ slug: "my-event", file: "0000000000000000.png" }),
+    );
+    expect(wrong.status).toBe(404);
+    const noEvent = await eventLogo(req(), params({ slug: "nope-nope", file }));
+    expect(noEvent.status).toBe(404);
+    expect(urls).toHaveLength(1);
+  });
+
+  it("serves it on the event's active custom domain, and 404s on other hosts", async () => {
+    const { organizer, eventId } = await setup();
+    const made = await setEventLogo(
+      organizer,
+      eventId,
+      PNG,
+      memoryStorage().storage,
+    );
+    if (!made.ok) throw new Error(made.reason);
+    const file = made.key.split("/").pop()!;
+    await getPool().query(
+      `INSERT INTO custom_domains (event_id, host, status, expires_at)
+       VALUES ($1, 'rsvp.example.org', 'active', now() + interval '90 days')`,
+      [eventId],
+    );
+    stubR2();
+
+    const res = await cdLogo(req(), params({ host: "rsvp.example.org", file }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+
+    const other = await cdLogo(
+      req(),
+      params({ host: "nope.example.org", file }),
+    );
+    expect(other.status).toBe(404);
   });
 });

@@ -3,7 +3,6 @@ import { q, sql } from "@/lib/db";
 import { canManageEvent } from "@/lib/events";
 import type { ObjectStorage } from "@/lib/r2";
 
-// Event logos. Kept small: a logo is shown at a few dozen pixels.
 export const LOGO_MAX_BYTES = 512 * 1024;
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -107,4 +106,50 @@ async function swapLogoKey(
     WHERE e.id = old.id
     RETURNING old.logo_key`);
   return row?.logo_key ?? null;
+}
+
+const MIME: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  webp: "image/webp",
+};
+const NO_STORE = { "Cache-Control": "no-store" };
+
+// Serves /logo/<file>, where <file> is the last part of the event's logo key
+// (e.g. ab12cd34ef56ab78.png). Only the current logo resolves, so a removed
+// or replaced one stops being served.
+export async function logoResponse(
+  event: { id: number; logoKey: string | null },
+  file: string,
+  storage: ObjectStorage | null,
+): Promise<Response> {
+  const notFound = () =>
+    new Response("Not found", { status: 404, headers: NO_STORE });
+  const mime = MIME[file.split(".").pop() ?? ""];
+  if (!storage || !mime || event.logoKey !== `logos/${event.id}/${file}`) {
+    return notFound();
+  }
+
+  let object;
+  try {
+    object = await storage.get(event.logoKey);
+  } catch (error) {
+    console.error(
+      "logo: read failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+    return new Response("Storage unavailable", {
+      status: 502,
+      headers: NO_STORE,
+    });
+  }
+  if (!object) return notFound();
+  return new Response(object.bytes as BodyInit, {
+    headers: {
+      "Content-Type": mime,
+      "Cache-Control": "public, max-age=31536000, s-maxage=86400, immutable",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+    },
+  });
 }

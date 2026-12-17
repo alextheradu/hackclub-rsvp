@@ -32,8 +32,10 @@ import {
   updateEventTheme,
   type UpdateEventResult,
 } from "@/lib/events";
+import { LOGO_MAX_BYTES, removeEventLogo, setEventLogo } from "@/lib/logo";
 import { containsProfanity, PROFANITY_MESSAGE } from "@/lib/profanity";
 import { parseQuestionsForm } from "@/lib/questions";
+import { r2FromEnv } from "@/lib/r2";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { deleteRsvp } from "@/lib/rsvps";
 import { CHANNEL_CHECK_MESSAGES, checkSlackChannel } from "@/lib/slack-channel";
@@ -534,4 +536,61 @@ export async function testWebhookAction(
     return { message: "That webhook is gone. Refresh the page." };
   }
   return { message: "Test queued. It arrives within a few seconds." };
+}
+
+export type LogoState = { error: string | null; saved: string | null };
+
+const LOGO_ERRORS = {
+  empty: "Choose an image first.",
+  too_big: `Keep the logo under ${LOGO_MAX_BYTES / 1024} KB.`,
+  type: "Use a PNG, JPEG or WebP image.",
+  not_member: "You can't edit an event you don't organize.",
+  storage: "The upload didn't go through. Try again.",
+} as const;
+const LOGO_OFF = "Logo uploads aren't set up on this server.";
+
+async function logoContext(slug: string) {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/design`);
+  const allowed = (await hit(`logo:user:${user.id}`, 10, 60)).allowed;
+  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  return { user, allowed, event, storage: r2FromEnv() };
+}
+
+function logoChanged(slug: string) {
+  revalidatePath(`/dashboard/events/${slug}`, "layout");
+  revalidatePath(`/e/${slug}`);
+}
+
+export async function uploadLogoAction(
+  slug: string,
+  _prev: LogoState,
+  formData: FormData,
+): Promise<LogoState> {
+  const fail = (error: string): LogoState => ({ error, saved: null });
+  const { user, allowed, event, storage } = await logoContext(slug);
+  if (!allowed) return fail(RATE_LIMIT_MESSAGE);
+  if (!event) return fail("Event not found.");
+  if (!storage) return fail(LOGO_OFF);
+
+  const file = formData.get("logo");
+  if (!(file instanceof File)) return fail(LOGO_ERRORS.empty);
+  // Before reading it into memory.
+  if (file.size > LOGO_MAX_BYTES) return fail(LOGO_ERRORS.too_big);
+  const result = await setEventLogo(
+    user.id,
+    event.id,
+    new Uint8Array(await file.arrayBuffer()),
+    storage,
+  );
+  if (!result.ok) return fail(LOGO_ERRORS[result.reason]);
+
+  logoChanged(slug);
+  return { error: null, saved: "Logo saved." };
+}
+
+export async function removeLogoAction(slug: string): Promise<void> {
+  const { user, allowed, event, storage } = await logoContext(slug);
+  if (!allowed || !event || !storage) return;
+  if (await removeEventLogo(user.id, event.id, storage)) logoChanged(slug);
 }

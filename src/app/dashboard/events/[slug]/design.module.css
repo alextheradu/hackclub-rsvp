@@ -371,3 +371,37 @@
     transform: none;
   }
 }
+
+.logoRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.logoThumb {
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  object-fit: contain;
+}
+
+.logoForm {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.logoFile {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}

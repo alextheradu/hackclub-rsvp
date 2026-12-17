@@ -23,6 +23,7 @@ const event: PublicEvent = {
   feedbackEnabled: true,
   theme: DEFAULT_THEME,
   questions: [],
+  logoKey: null,
   customHost: null,
 };
 

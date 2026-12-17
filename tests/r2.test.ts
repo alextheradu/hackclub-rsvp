@@ -6,7 +6,7 @@ const SECRET = "super-secret-value";
 function r2(answer: (req: Request) => Response) {
   const seen: Request[] = [];
   const storage = createR2({
-    accountId: "acct123",
+    endpoint: "https://acct123.r2.cloudflarestorage.com",
     accessKeyId: "AKID",
     secretAccessKey: SECRET,
     bucket: "logos-bucket",
@@ -101,13 +101,15 @@ describe("createR2", () => {
 });
 
 describe("r2FromEnv", () => {
-  it("is null until all four variables are set", () => {
-    vi.stubEnv("R2_ACCOUNT_ID", "acct");
+  it("is null until all four variables are set, and for a non-https endpoint", () => {
+    vi.stubEnv("R2_ENDPOINT", "https://acct.r2.cloudflarestorage.com/");
     vi.stubEnv("R2_ACCESS_KEY_ID", "id");
     vi.stubEnv("R2_SECRET_ACCESS_KEY", "secret");
     vi.stubEnv("R2_BUCKET", "");
     expect(r2FromEnv()).toBeNull();
     vi.stubEnv("R2_BUCKET", "bucket");
     expect(r2FromEnv()).not.toBeNull();
+    vi.stubEnv("R2_ENDPOINT", "http://acct.r2.cloudflarestorage.com");
+    expect(r2FromEnv()).toBeNull();
   });
 });

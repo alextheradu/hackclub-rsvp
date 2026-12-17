@@ -1,16 +1,6 @@
-// Cloudflare R2 over its S3-compatible API, for event logos.
-//
-// Checked against developers.cloudflare.com/r2/examples/aws/aws4fetch and
-// /r2/api/tokens on 2026-12-16:
-// - Endpoint https://<ACCOUNT_ID>.r2.cloudflarestorage.com/<bucket>/<key>.
-// - Signed with SigV4, service "s3", region "auto".
-// - Credentials are an R2 API token's Access Key ID and Secret Access Key;
-//   "Object Read & Write" scoped to the one bucket is enough.
-// The bucket stays private: the app reads objects and serves them itself.
 import { AwsClient } from "aws4fetch";
 
 const TIMEOUT_MS = 15_000;
-// Keys are built by this app; anything else never reaches a URL.
 const KEY = /^[a-z0-9][a-z0-9/._-]{0,200}$/;
 
 export type StoredObject = { bytes: Uint8Array; contentType: string };
@@ -18,12 +8,11 @@ export type StoredObject = { bytes: Uint8Array; contentType: string };
 export type ObjectStorage = {
   put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
   get(key: string): Promise<StoredObject | null>;
-  // Succeeds when the object is already gone.
   delete(key: string): Promise<void>;
 };
 
 export type R2Config = {
-  accountId: string;
+  endpoint: string;
   accessKeyId: string;
   secretAccessKey: string;
   bucket: string;
@@ -43,7 +32,7 @@ export function createR2(config: R2Config): ObjectStorage {
     if (!KEY.test(key) || key.includes("..")) {
       throw new Error("r2: invalid object key");
     }
-    const url = `https://${config.accountId}.r2.cloudflarestorage.com/${config.bucket}/${key}`;
+    const url = `${config.endpoint}/${config.bucket}/${key}`;
     const signed = await client.sign(url, init);
     return send(signed, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   }
@@ -80,10 +69,17 @@ export function createR2(config: R2Config): ObjectStorage {
 
 // Null when R2 isn't configured, so the rest of the app runs without it.
 export function r2FromEnv(): ObjectStorage | null {
-  const accountId = process.env.R2_ACCOUNT_ID?.trim();
+  const endpoint = process.env.R2_ENDPOINT?.trim().replace(/\/+$/, "");
   const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim();
   const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim();
   const bucket = process.env.R2_BUCKET?.trim();
-  if (!accountId || !accessKeyId || !secretAccessKey || !bucket) return null;
-  return createR2({ accountId, accessKeyId, secretAccessKey, bucket });
+  if (!endpoint || !accessKeyId || !secretAccessKey || !bucket) return null;
+  // Credentials must never travel over plain http.
+  if (!endpoint.startsWith("https://")) {
+    console.warn(
+      "r2: R2_ENDPOINT must start with https://, logo uploads are off",
+    );
+    return null;
+  }
+  return createR2({ endpoint, accessKeyId, secretAccessKey, bucket });
 }

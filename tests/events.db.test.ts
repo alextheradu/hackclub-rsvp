@@ -435,6 +435,7 @@ describe("getEventBySlug", () => {
       feedbackEnabled: false,
       theme: DEFAULT_THEME,
       questions: [],
+      logoKey: null,
       customHost: null,
     });
   });

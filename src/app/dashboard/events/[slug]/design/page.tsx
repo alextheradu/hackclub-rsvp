@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { formatEventWhen } from "@/lib/format";
+import { LOGO_MAX_BYTES } from "@/lib/logo";
+import { r2FromEnv } from "@/lib/r2";
 import { eventUrl } from "@/lib/slug";
 import { DesignForm } from "../_components/DesignForm";
 import { getManagedEvent } from "../data";
@@ -25,6 +27,14 @@ async function Design({ params }: Pick<Props, "params">) {
       slug={event.slug}
       initial={event.theme}
       url={eventUrl(event)}
+      logo={{
+        // logoKey is logos/<event id>/<file>; the image route takes <file>.
+        src: event.logoKey
+          ? `/e/${event.slug}/logo/${event.logoKey.split("/").pop()}`
+          : null,
+        maxBytes: LOGO_MAX_BYTES,
+        enabled: r2FromEnv() !== null,
+      }}
       preview={{
         title: event.title,
         orgName: event.orgName,

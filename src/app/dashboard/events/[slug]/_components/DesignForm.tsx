@@ -15,6 +15,7 @@ import {
 import { FONT_LABELS, fontFamily } from "@/lib/theme-fonts";
 import form from "../../_components/form.module.css";
 import { updateThemeAction, type UpdateThemeState } from "../actions";
+import { LogoUpload } from "../LogoUpload";
 import styles from "../design.module.css";
 
 type PreviewData = {
@@ -31,6 +32,7 @@ type Props = {
   initial: EventTheme;
   url: string;
   preview: PreviewData;
+  logo: { src: string | null; maxBytes: number; enabled: boolean };
 };
 
 type ChoiceKey = "mode" | "layout" | "shape" | "backdrop";
@@ -128,7 +130,7 @@ function Preview({ theme, data }: { theme: EventTheme; data: PreviewData }) {
   );
 }
 
-export function DesignForm({ slug, initial, url, preview }: Props) {
+export function DesignForm({ slug, initial, url, preview, logo }: Props) {
   const [state, formAction, pending] = useActionState<
     UpdateThemeState,
     FormData
@@ -143,154 +145,165 @@ export function DesignForm({ slug, initial, url, preview }: Props) {
 
   return (
     <div className={styles.design}>
-      <form
-        method="post"
-        className={styles.controls}
-        aria-busy={pending}
-        onSubmit={(event) => {
-          event.preventDefault();
-          setDirty(false);
-          const data = new FormData(event.currentTarget);
-          startTransition(() => formAction(data));
-        }}
-      >
-        <input type="hidden" name="accent" value={theme.accent} />
+      {/* The logo has its own forms, and a form can't sit inside another. */}
+      <div className={styles.controls}>
+        <LogoUpload
+          slug={slug}
+          logoSrc={logo.src}
+          maxBytes={logo.maxBytes}
+          enabled={logo.enabled}
+        />
+        <form
+          method="post"
+          className={styles.controls}
+          aria-busy={pending}
+          onSubmit={(event) => {
+            event.preventDefault();
+            setDirty(false);
+            const data = new FormData(event.currentTarget);
+            startTransition(() => formAction(data));
+          }}
+        >
+          <input type="hidden" name="accent" value={theme.accent} />
 
-        <fieldset className={styles.group}>
-          <legend className={form.label}>Accent</legend>
-          <div className={styles.swatches}>
-            {ACCENT_PRESETS.map((preset) => (
-              <button
-                key={preset.value}
-                type="button"
-                className={styles.swatch}
-                style={{ background: preset.value }}
-                aria-label={preset.name}
-                aria-pressed={theme.accent === preset.value}
-                onClick={() => set("accent", preset.value)}
-              />
-            ))}
-            <label className={styles.custom}>
-              <input
-                type="color"
-                value={theme.accent}
-                onChange={(event) => {
-                  const hex = normalizeHex(event.target.value);
-                  if (hex) set("accent", hex);
-                }}
-              />
-              <span className={form.mono}>{theme.accent}</span>
-            </label>
-          </div>
-        </fieldset>
+          <fieldset className={styles.group}>
+            <legend className={form.label}>Accent</legend>
+            <div className={styles.swatches}>
+              {ACCENT_PRESETS.map((preset) => (
+                <button
+                  key={preset.value}
+                  type="button"
+                  className={styles.swatch}
+                  style={{ background: preset.value }}
+                  aria-label={preset.name}
+                  aria-pressed={theme.accent === preset.value}
+                  onClick={() => set("accent", preset.value)}
+                />
+              ))}
+              <label className={styles.custom}>
+                <input
+                  type="color"
+                  value={theme.accent}
+                  onChange={(event) => {
+                    const hex = normalizeHex(event.target.value);
+                    if (hex) set("accent", hex);
+                  }}
+                />
+                <span className={form.mono}>{theme.accent}</span>
+              </label>
+            </div>
+          </fieldset>
 
-        {CHOICES.map((group) => (
-          <fieldset key={group.key} className={styles.group}>
-            <legend className={form.label}>{group.label}</legend>
+          {CHOICES.map((group) => (
+            <fieldset key={group.key} className={styles.group}>
+              <legend className={form.label}>{group.label}</legend>
+              <div className={styles.choices}>
+                {group.options.map((option) => (
+                  <label key={option.value} className={styles.choice}>
+                    <input
+                      type="radio"
+                      name={group.key}
+                      value={option.value}
+                      checked={theme[group.key] === option.value}
+                      onChange={() => set(group.key, option.value as never)}
+                    />
+                    <span>{option.label}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+
+          <fieldset className={styles.group}>
+            <legend className={form.label}>Font</legend>
             <div className={styles.choices}>
-              {group.options.map((option) => (
-                <label key={option.value} className={styles.choice}>
+              {THEME_FONTS.map((font) => (
+                <label key={font} className={styles.choice}>
                   <input
                     type="radio"
-                    name={group.key}
-                    value={option.value}
-                    checked={theme[group.key] === option.value}
-                    onChange={() => set(group.key, option.value as never)}
+                    name="font"
+                    value={font}
+                    checked={theme.font === font}
+                    onChange={() => set("font", font)}
                   />
-                  <span>{option.label}</span>
+                  <span style={{ fontFamily: fontFamily(font) }}>
+                    {FONT_LABELS[font]}
+                  </span>
                 </label>
               ))}
             </div>
           </fieldset>
-        ))}
 
-        <fieldset className={styles.group}>
-          <legend className={form.label}>Font</legend>
-          <div className={styles.choices}>
-            {THEME_FONTS.map((font) => (
-              <label key={font} className={styles.choice}>
-                <input
-                  type="radio"
-                  name="font"
-                  value={font}
-                  checked={theme.font === font}
-                  onChange={() => set("font", font)}
-                />
-                <span style={{ fontFamily: fontFamily(font) }}>
-                  {FONT_LABELS[font]}
-                </span>
-              </label>
-            ))}
+          <div className={form.field}>
+            <label className={form.label} htmlFor="buttonLabel">
+              Button label
+            </label>
+            <input
+              id="buttonLabel"
+              name="buttonLabel"
+              className={form.input}
+              value={theme.buttonLabel ?? ""}
+              placeholder="RSVP"
+              maxLength={BUTTON_LABEL_MAX}
+              autoComplete="off"
+              onChange={(event) =>
+                set("buttonLabel", event.target.value || null)
+              }
+            />
           </div>
-        </fieldset>
 
-        <div className={form.field}>
-          <label className={form.label} htmlFor="buttonLabel">
-            Button label
-          </label>
-          <input
-            id="buttonLabel"
-            name="buttonLabel"
-            className={form.input}
-            value={theme.buttonLabel ?? ""}
-            placeholder="RSVP"
-            maxLength={BUTTON_LABEL_MAX}
-            autoComplete="off"
-            onChange={(event) => set("buttonLabel", event.target.value || null)}
-          />
-        </div>
+          <div className={styles.toggles}>
+            <label className={form.check}>
+              <input
+                type="checkbox"
+                name="showCount"
+                checked={theme.showCount}
+                onChange={(event) => set("showCount", event.target.checked)}
+              />
+              <span>Show RSVP count</span>
+            </label>
+            <label className={form.check}>
+              <input
+                type="checkbox"
+                name="showCountdown"
+                checked={theme.showCountdown}
+                onChange={(event) => set("showCountdown", event.target.checked)}
+              />
+              <span>Show countdown</span>
+            </label>
+          </div>
 
-        <div className={styles.toggles}>
-          <label className={form.check}>
-            <input
-              type="checkbox"
-              name="showCount"
-              checked={theme.showCount}
-              onChange={(event) => set("showCount", event.target.checked)}
-            />
-            <span>Show RSVP count</span>
-          </label>
-          <label className={form.check}>
-            <input
-              type="checkbox"
-              name="showCountdown"
-              checked={theme.showCountdown}
-              onChange={(event) => set("showCountdown", event.target.checked)}
-            />
-            <span>Show countdown</span>
-          </label>
-        </div>
+          {state.error && (
+            <p className={form.error} role="alert">
+              {state.error}
+            </p>
+          )}
 
-        {state.error && (
-          <p className={form.error} role="alert">
-            {state.error}
-          </p>
-        )}
-
-        <div className={styles.save}>
-          <button
-            type="button"
-            className={`${buttons.btn} ${buttons.ghost}`}
-            onClick={() => {
-              setTheme(DEFAULT_THEME);
-              setDirty(true);
-            }}
-          >
-            Reset
-          </button>
-          <p className={styles.saved} role="status">
-            {!pending && !dirty && state.saved}
-          </p>
-          <button
-            type="submit"
-            className={`${buttons.btn} ${buttons.primary}`}
-            disabled={pending}
-            aria-busy={pending}
-          >
-            {pending ? "Saving…" : "Save"}
-          </button>
-        </div>
-      </form>
+          <div className={styles.save}>
+            <button
+              type="button"
+              className={`${buttons.btn} ${buttons.ghost}`}
+              onClick={() => {
+                setTheme(DEFAULT_THEME);
+                setDirty(true);
+              }}
+            >
+              Reset
+            </button>
+            <p className={styles.saved} role="status">
+              {!pending && !dirty && state.saved}
+            </p>
+            <button
+              type="submit"
+              className={`${buttons.btn} ${buttons.primary}`}
+              disabled={pending}
+              aria-busy={pending}
+            >
+              {pending ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </form>
+      </div>
 
       <div className={styles.previewCol}>
         <div className={styles.previewBar}>
