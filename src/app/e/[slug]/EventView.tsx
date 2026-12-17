@@ -1,0 +1,357 @@
+import { cache, Suspense } from "react";
+import type { CSSProperties } from "react";
+import type { Metadata } from "next";
+import Image from "next/image";
+import { notFound } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth";
+import { rootDomain } from "@/lib/domain";
+import {
+  canManageEvent,
+  getEventBySlug,
+  listSubRsvps,
+  type EventSummary,
+} from "@/lib/events";
+import { eventCountdown, formatEventWhen } from "@/lib/format";
+import { rsvpButtonState } from "@/lib/rsvp-state";
+import { getRsvpSummary } from "@/lib/rsvps";
+import {
+  eventUrl,
+  fontUrl,
+  logoUrl,
+  subRsvpUrl,
+  validateSlug,
+} from "@/lib/slug";
+import { themeCss } from "@/lib/theme";
+import { fontFamily } from "@/lib/theme-fonts";
+import styles from "./page.module.css";
+import { RsvpAction } from "./RsvpAction";
+import { ShareButton } from "./ShareButton";
+
+// The page for /e/[slug] and, with sub, for the sub-RSVP at /e/[slug]/[sub].
+
+// parent is the program a sub-RSVP sits under, null for a top-level event.
+const loadEvent = cache(async (slug: string, sub: string | null) => {
+  if (!validateSlug(slug).ok) return null;
+  if (sub !== null && !validateSlug(sub, true).ok) return null;
+  const [event, parent] = await Promise.all([
+    getEventBySlug(slug, sub),
+    sub === null ? null : getEventBySlug(slug),
+  ]);
+  if (!event) return null;
+  // A sub-RSVP is public only once its program is.
+  const published = event.published && (parent?.published ?? true);
+  // A draft is a 404 to everyone but its organizers, who get a preview.
+  if (!published) {
+    const user = await getCurrentUser();
+    if (!user || !(await canManageEvent(user.id, event.id))) return null;
+  }
+  return {
+    event,
+    parent,
+    published,
+    url: eventUrl(event, rootDomain()),
+  };
+});
+
+export async function eventMetadata(
+  slug: string,
+  sub: string | null = null,
+): Promise<Metadata> {
+  const loaded = await loadEvent(slug, sub);
+  if (!loaded) return { title: "Event not found" };
+  const { event, published, url } = loaded;
+  const when = formatEventWhen(event.startsAt, event.endsAt, event.timezone);
+  const description =
+    event.description?.slice(0, 200) || `${event.orgName} · ${when}`;
+  return {
+    title: `${event.title} · ${rootDomain()}`,
+    description,
+    alternates: { canonical: url },
+    robots: published ? undefined : { index: false, follow: false },
+    openGraph: {
+      title: event.title,
+      description,
+      url,
+      type: "website",
+    },
+  };
+}
+
+type Loaded = NonNullable<Awaited<ReturnType<typeof loadEvent>>>;
+
+async function RsvpSection({
+  slug,
+  sub,
+  loaded: { event, parent },
+  hasSubs,
+}: {
+  slug: string;
+  sub: string | null;
+  loaded: Loaded;
+  hasSubs: boolean;
+}) {
+  const user = await getCurrentUser();
+  const summary = await getRsvpSummary(event.id, user?.id ?? null);
+  // Same rule createRsvp enforces: confirmed for the program, not waitlisted.
+  const needsParent =
+    !!parent?.subsRequireParent &&
+    !!user &&
+    (await getRsvpSummary(parent.id, user.id)).myStatus !== "confirmed";
+  const now = new Date();
+  const state = rsvpButtonState({
+    cancelled: event.cancelled,
+    startsAt: event.startsAt,
+    endsAt: event.endsAt,
+    capacity: event.capacity,
+    confirmedCount: summary.confirmedCount,
+    myStatus: summary.myStatus,
+    signedIn: user !== null,
+    needsParent,
+    now,
+  });
+  // A sub-RSVP wears its program's design.
+  const { theme } = parent ?? event;
+  return (
+    <RsvpAction
+      slug={slug}
+      sub={sub}
+      parent={
+        parent && {
+          title: parent.title,
+          url: eventUrl(parent, rootDomain()),
+        }
+      }
+      state={state}
+      leavingEndsSubs={hasSubs && event.subsRequireParent}
+      capacity={event.capacity}
+      confirmedCount={summary.confirmedCount}
+      waitlistedCount={summary.waitlistedCount}
+      buttonLabel={theme.buttonLabel}
+      showCount={theme.showCount}
+      countdown={
+        theme.showCountdown
+          ? eventCountdown(event.startsAt, event.endsAt, now)
+          : null
+      }
+      verifiedOnly={event.requiresVerification}
+      muted={summary.muted}
+      questions={event.questions}
+    />
+  );
+}
+
+// The line under a sub-RSVP's name in its program's list.
+function subLine(item: EventSummary, showCount: boolean): string {
+  if (item.cancelled) return "Cancelled";
+  const when = formatEventWhen(item.startsAt, item.endsAt, item.timezone);
+  if (!showCount || item.capacity === null) return when;
+  const left = item.capacity - item.confirmedCount;
+  return `${when} · ${left > 0 ? `${left} left` : "Full, waitlist open"}`;
+}
+
+function ExternalLink({ href }: { href: string }) {
+  return (
+    <a href={href} rel="noopener noreferrer nofollow" target="_blank">
+      {new URL(href).host.replace(/^www\./, "")}
+      <span aria-hidden="true"> ↗</span>
+    </a>
+  );
+}
+
+export async function EventView({
+  slug,
+  sub = null,
+}: {
+  slug: string;
+  sub?: string | null;
+}) {
+  const loaded = await loadEvent(slug, sub);
+  if (!loaded) notFound();
+  const { event, parent, published, url } = loaded;
+
+  // A sub-RSVP wears its program's design, logo and font.
+  const look = parent ?? event;
+  const { theme } = look;
+  const logo = logoUrl(look, rootDomain());
+  // The uploaded font is only downloaded when the theme uses it.
+  const usesCustomFont =
+    theme.font === "custom" || theme.titleFont === "custom";
+  const customFont = usesCustomFont ? fontUrl(look, rootDomain()) : null;
+  // Only a program has sub-RSVPs. Drafts among them stay in the dashboard.
+  const subs =
+    parent || event.kind !== "ysws"
+      ? []
+      : (await listSubRsvps(event.id)).filter((item) => item.published);
+  const [date, ...rest] = formatEventWhen(
+    event.startsAt,
+    event.endsAt,
+    event.timezone,
+  ).split(" · ");
+  const time = rest.join(" · ");
+  const where = event.locationDisplay || event.onlineUrl;
+
+  return (
+    <div
+      className={styles.shell}
+      data-layout={theme.layout}
+      data-backdrop={theme.backdrop}
+      data-button={theme.button}
+      data-panel={theme.panel}
+      data-solo={event.cancelled || undefined}
+      style={
+        {
+          fontFamily: fontFamily(theme.font),
+          "--title-font": theme.titleFont
+            ? fontFamily(theme.titleFont)
+            : "inherit",
+        } as CSSProperties
+      }
+    >
+      <style>{themeCss(theme, customFont)}</style>
+      {!published && (
+        <p className={styles.draft} role="status">
+          <strong>Draft.</strong> Only organizers can see this page.{" "}
+          <a href={`https://${rootDomain()}/dashboard/events/${look.slug}`}>
+            {parent && event.published
+              ? `It goes public once ${parent.title} is published.`
+              : "Publish it from the dashboard."}
+          </a>
+        </p>
+      )}
+      <main className={styles.page}>
+        <header className={styles.head}>
+          {logo && (
+            // Decorative: the title right below names the event.
+            <Image
+              className={styles.logo}
+              src={logo}
+              alt=""
+              width={56}
+              height={56}
+              unoptimized
+            />
+          )}
+          <h1 className={styles.title}>{event.title}</h1>
+          {event.cancelled && (
+            <p className={styles.cancelled} role="status">
+              This event was cancelled.
+            </p>
+          )}
+        </header>
+
+        {!event.cancelled && (
+          <aside className={styles.panel} aria-label="RSVP">
+            <Suspense fallback={<div className={styles.panelFallback} />}>
+              <RsvpSection
+                slug={slug}
+                sub={sub}
+                loaded={loaded}
+                hasSubs={subs.length > 0}
+              />
+            </Suspense>
+            <div className={styles.panelFoot}>
+              {event.startsAt && (
+                <a className={styles.link} href={`${url}/calendar.ics`}>
+                  Add to calendar
+                </a>
+              )}
+              <ShareButton url={url} title={event.title} />
+            </div>
+          </aside>
+        )}
+
+        <dl className={styles.facts}>
+          {parent && (
+            <div>
+              <dt>Part of</dt>
+              <dd>
+                <span className={styles.factMain}>
+                  <a href={eventUrl(parent, rootDomain())}>{parent.title}</a>
+                </span>
+              </dd>
+            </div>
+          )}
+          <div>
+            <dt>When</dt>
+            <dd>
+              <span className={styles.factMain}>{date}</span>
+              {time && <span className={styles.factSub}>{time}</span>}
+            </dd>
+          </div>
+          {where && (
+            <div>
+              <dt>Where</dt>
+              <dd>
+                {event.locationDisplay && (
+                  <span className={styles.factMain}>
+                    {event.locationDisplay}
+                  </span>
+                )}
+                {event.onlineUrl && (
+                  <span
+                    className={
+                      event.locationDisplay ? styles.factSub : styles.factMain
+                    }
+                  >
+                    <ExternalLink href={event.onlineUrl} />
+                  </span>
+                )}
+              </dd>
+            </div>
+          )}
+          {event.website && (
+            <div>
+              <dt>Website</dt>
+              <dd>
+                <span className={styles.factMain}>
+                  <ExternalLink href={event.website} />
+                </span>
+              </dd>
+            </div>
+          )}
+          {theme.showHost && (
+            <div>
+              <dt>Hosted by</dt>
+              <dd>
+                <span className={styles.factMain}>{event.orgName}</span>
+              </dd>
+            </div>
+          )}
+        </dl>
+
+        {(event.description || subs.length > 0) && (
+          <div className={styles.about}>
+            {event.description && (
+              <section aria-labelledby="about-heading">
+                <h2 id="about-heading" className="sr-only">
+                  About
+                </h2>
+                <p className={styles.description}>{event.description}</p>
+              </section>
+            )}
+            {subs.length > 0 && (
+              <section aria-labelledby="subs-heading">
+                <h2 id="subs-heading" className={styles.subsTitle}>
+                  Events
+                </h2>
+                <ul className={styles.subs}>
+                  {subs.map((item) => (
+                    <li key={item.id}>
+                      <a href={subRsvpUrl(event, item, rootDomain())}>
+                        <span className={styles.factMain}>{item.title}</span>
+                        <span className={styles.factSub}>
+                          {subLine(item, theme.showCount)}
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
+      </main>
+      <footer className={styles.footer}>{rootDomain()}</footer>
+    </div>
+  );
+}

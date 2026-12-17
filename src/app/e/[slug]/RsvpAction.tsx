@@ -15,7 +15,13 @@ import styles from "./page.module.css";
 
 type Props = {
   slug: string;
+  // The sub-RSVP under slug that this panel is for, or null for slug itself.
+  sub: string | null;
+  // For a sub-RSVP: the program it is part of.
+  parent: { title: string; url: string } | null;
   state: RsvpButtonState;
+  // True on a program whose sub-RSVPs are cancelled for whoever leaves it.
+  leavingEndsSubs: boolean;
   capacity: number | null;
   confirmedCount: number;
   waitlistedCount: number;
@@ -158,7 +164,10 @@ function MuteButton({ muted }: { muted: boolean }) {
 
 export function RsvpAction({
   slug,
+  sub,
+  parent,
   state,
+  leavingEndsSubs,
   capacity,
   confirmedCount,
   waitlistedCount,
@@ -169,7 +178,7 @@ export function RsvpAction({
   muted,
   questions,
 }: Props) {
-  const [form, formAction] = useActionState(rsvpAction.bind(null, slug), {
+  const [form, formAction] = useActionState(rsvpAction.bind(null, slug, sub), {
     message: null,
   } as RsvpFormState);
 
@@ -188,6 +197,11 @@ export function RsvpAction({
       {STATUS[state] && (
         <p className={styles.status} data-state={state} role="status">
           {STATUS[state]}
+        </p>
+      )}
+      {state === "parent_required" && parent && (
+        <p className={styles.status} data-state={state} role="status">
+          RSVP to {parent.title} first
         </p>
       )}
 
@@ -242,8 +256,20 @@ export function RsvpAction({
         </form>
       )}
 
+      {state === "parent_required" && parent && (
+        <>
+          <a
+            className={`${buttons.btn} ${buttons.primary} ${styles.cta}`}
+            href={parent.url}
+          >
+            Take me there
+          </a>
+          <p className={styles.note}>Then come back here to join.</p>
+        </>
+      )}
+
       {mine && (
-        <form action={cancelAction.bind(null, slug)}>
+        <form action={cancelAction.bind(null, slug, sub)}>
           <SubmitButton
             idle={state === "confirmed" ? "Cancel RSVP" : "Leave waitlist"}
             pending="Cancelling…"
@@ -251,10 +277,15 @@ export function RsvpAction({
           />
         </form>
       )}
+      {mine && leavingEndsSubs && (
+        <p className={styles.note}>
+          Cancelling also cancels your RSVPs to its events.
+        </p>
+      )}
 
       {mine && (
         // Turns notifications on when muted, off when not.
-        <form action={notificationsAction.bind(null, slug, muted)}>
+        <form action={notificationsAction.bind(null, slug, sub, muted)}>
           <MuteButton muted={muted} />
         </form>
       )}

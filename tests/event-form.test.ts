@@ -26,6 +26,8 @@ const event: PublicEvent = {
   logoKey: null,
   fontKey: null,
   customHost: null,
+  subsRequireParent: false,
+  parentSlug: null,
   published: true,
 };
 

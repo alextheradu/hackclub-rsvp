@@ -547,3 +547,139 @@ describe("setNotifications", () => {
     expect((await getRsvpSummary(eventId, a)).muted).toBe(false);
   });
 });
+
+describe("createRsvp on a sub-RSVP", () => {
+  // A published sub-RSVP under makeEvent()'s event.
+  async function setup(opts: {
+    requireParent: boolean;
+    parentCapacity?: number;
+  }) {
+    const { eventId: parentId, orgId } = await makeEvent({
+      capacity: opts.parentCapacity,
+    });
+    await getPool().query(
+      "UPDATE events SET subs_require_parent = $2 WHERE id = $1",
+      [parentId, opts.requireParent],
+    );
+    const sub = await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, starts_at, kind)
+       VALUES (now(), $1, $2, 'kickoff', 'Kickoff', now() + interval '7 days', 'ysws')
+       RETURNING id`,
+      [orgId, parentId],
+    );
+    return { parentId, subId: Number(sub.rows[0].id) };
+  }
+
+  it("needs no parent RSVP when the program doesn't ask for one", async () => {
+    const { parentId, subId } = await setup({ requireParent: false });
+    const [ada] = await makeUsers(1);
+    expect(await createRsvp(subId, ada)).toMatchObject({ status: "confirmed" });
+    expect(await statuses(parentId)).toEqual({});
+  });
+
+  it("refuses someone who hasn't RSVPed to the parent, then lets them in", async () => {
+    const { parentId, subId } = await setup({ requireParent: true });
+    const [ada] = await makeUsers(1);
+    expect(await createRsvp(subId, ada)).toEqual({ error: "parent_required" });
+    expect(await statuses(subId)).toEqual({});
+
+    await createRsvp(parentId, ada);
+    expect(await createRsvp(subId, ada)).toMatchObject({ status: "confirmed" });
+  });
+
+  it("doesn't count being waitlisted on the parent", async () => {
+    const { parentId, subId } = await setup({
+      requireParent: true,
+      parentCapacity: 1,
+    });
+    const [ada, bob] = await makeUsers(2);
+    await createRsvp(parentId, ada);
+    expect(await createRsvp(parentId, bob)).toMatchObject({
+      status: "waitlisted",
+    });
+    expect(await createRsvp(subId, bob)).toEqual({ error: "parent_required" });
+  });
+
+  it("doesn't count a parent RSVP that was cancelled", async () => {
+    const { parentId, subId } = await setup({ requireParent: true });
+    const [ada] = await makeUsers(1);
+    await createRsvp(parentId, ada);
+    await cancelRsvp(parentId, ada);
+    expect(await createRsvp(subId, ada)).toEqual({ error: "parent_required" });
+  });
+
+  it("is a rule of the parent, not of the sub-RSVP", async () => {
+    // The flag on a sub-RSVP itself means nothing: it has no sub-RSVPs.
+    const { subId } = await setup({ requireParent: false });
+    await getPool().query(
+      "UPDATE events SET subs_require_parent = true WHERE id = $1",
+      [subId],
+    );
+    const [ada] = await makeUsers(1);
+    expect(await createRsvp(subId, ada)).toMatchObject({ status: "confirmed" });
+  });
+});
+
+describe("leaving a parent that sub-RSVPs require", () => {
+  // Parent with two published sub-RSVPs; "workshop" has one seat.
+  async function setup(requireParent: boolean) {
+    const { eventId: parentId, orgId } = await makeEvent();
+    await getPool().query(
+      "UPDATE events SET subs_require_parent = $2 WHERE id = $1",
+      [parentId, requireParent],
+    );
+    const { rows } = await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, starts_at, kind, capacity)
+       VALUES (now(), $1, $2, 'kickoff', 'Kickoff', now() + interval '7 days', 'ysws', NULL),
+              (now(), $1, $2, 'workshop', 'Workshop', now() + interval '8 days', 'ysws', 1)
+       RETURNING id`,
+      [orgId, parentId],
+    );
+    const [ada, bob] = await makeUsers(2);
+    for (const user of [ada, bob]) await createRsvp(parentId, user);
+    const [kickoff, workshop] = rows.map((r) => Number(r.id));
+    await createRsvp(kickoff, ada);
+    await createRsvp(workshop, ada);
+    await createRsvp(workshop, bob);
+    return { parentId, kickoff, workshop, ada, bob };
+  }
+
+  it("cancels that person's sub-RSVPs and frees their seats", async () => {
+    const { parentId, kickoff, workshop, ada, bob } = await setup(true);
+    expect(await statusOf(workshop, bob)).toBe("waitlisted");
+
+    await cancelRsvp(parentId, ada);
+    expect(await statusOf(kickoff, ada)).toBeUndefined();
+    expect(await statusOf(workshop, ada)).toBeUndefined();
+    // Bob is still in the program, and takes the seat Ada left.
+    expect(await statusOf(parentId, bob)).toBe("confirmed");
+    expect(await statusOf(workshop, bob)).toBe("confirmed");
+    // Kept as history, like any cancelled RSVP.
+    expect(await statuses(kickoff)).toEqual({ cancelled: 1 });
+  });
+
+  it("leaves sub-RSVPs alone when the program doesn't require the parent", async () => {
+    const { parentId, kickoff, workshop, ada } = await setup(false);
+    await cancelRsvp(parentId, ada);
+    expect(await statusOf(kickoff, ada)).toBe("confirmed");
+    expect(await statusOf(workshop, ada)).toBe("confirmed");
+  });
+
+  it("does nothing to the parent when someone leaves only a sub-RSVP", async () => {
+    const { parentId, kickoff, workshop, ada } = await setup(true);
+    await cancelRsvp(kickoff, ada);
+    expect(await statusOf(parentId, ada)).toBe("confirmed");
+    expect(await statusOf(workshop, ada)).toBe("confirmed");
+  });
+
+  it("also applies when an admin deletes the parent RSVP for good", async () => {
+    const { parentId, kickoff, workshop, ada, bob } = await setup(true);
+    const { rows } = await getPool().query(
+      "SELECT id FROM rsvps WHERE event_id = $1 AND user_id = $2",
+      [parentId, ada],
+    );
+    expect(await deleteRsvp(parentId, Number(rows[0].id))).toBe(true);
+    expect(await statusOf(kickoff, ada)).toBeUndefined();
+    expect(await statusOf(workshop, bob)).toBe("confirmed");
+  });
+});

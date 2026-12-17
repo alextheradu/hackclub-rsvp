@@ -79,6 +79,7 @@ const CREATE_ERRORS = {
   own_event: [403, "own_event"],
   not_eligible: [403, "not_eligible"],
   banned: [403, "attendee_banned"],
+  parent_required: [403, "parent_rsvp_required"],
 } as const;
 
 export async function POST(request: Request, ctx: Ctx) {

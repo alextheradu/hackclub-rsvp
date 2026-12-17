@@ -4,6 +4,7 @@ import {
   fontUrl,
   logoUrl,
   slugify,
+  subRsvpUrl,
   unfurlUrl,
   validateSlug,
 } from "@/lib/slug";
@@ -89,6 +90,35 @@ describe("eventUrl", () => {
     expect(
       eventUrl({ kind: "ysws", slug: "my-ysws" }, "dev.hackclub.rsvp"),
     ).toBe("https://dev.hackclub.rsvp/my-ysws");
+  });
+});
+
+describe("eventUrl: sub-RSVP", () => {
+  it("is a path under its program", () => {
+    expect(
+      eventUrl({ kind: "irl", slug: "kickoff", parentSlug: "my-ysws" }),
+    ).toBe("https://hackclub.rsvp/my-ysws/kickoff");
+  });
+
+  it("treats a missing or null parentSlug as a top-level event", () => {
+    expect(eventUrl({ kind: "ysws", slug: "kickoff", parentSlug: null })).toBe(
+      "https://hackclub.rsvp/kickoff",
+    );
+  });
+});
+
+describe("subRsvpUrl", () => {
+  it("is a path under the program's address", () => {
+    expect(subRsvpUrl({ slug: "my-ysws" }, { slug: "kickoff" })).toBe(
+      "https://hackclub.rsvp/my-ysws/kickoff",
+    );
+  });
+
+  it("stays on the root domain while custom domains can't serve it", () => {
+    const parent = { slug: "my-ysws", customHost: "rsvp.theirysws.org" };
+    expect(subRsvpUrl(parent, { slug: "kickoff" })).toBe(
+      "https://hackclub.rsvp/my-ysws/kickoff",
+    );
   });
 });
 

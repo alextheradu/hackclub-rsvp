@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import { GET as getEvent } from "@/app/api/v1/events/[slug]/route";
+import { GET as getSubIcs } from "@/app/e/[slug]/[sub]/calendar.ics/route";
 import { GET as getIcs } from "@/app/e/[slug]/calendar.ics/route";
 import { closePool, getPool } from "@/lib/db";
 import { createEvent, createOrg, publishEvent } from "@/lib/events";
@@ -58,6 +59,21 @@ async function setup() {
     eventId: event.id,
     publish: async () => {
       expect(await publishEvent(organizer, event.id)).toBe("ok");
+    },
+    // A draft sub-RSVP at /my-event/kickoff and a function that publishes it.
+    addSub: async () => {
+      const sub = await createEvent(organizer, {
+        orgId: org.id,
+        parentId: event.id,
+        slug: "kickoff",
+        title: "Kickoff call",
+        kind: "ysws",
+        startsAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
+      });
+      if (!sub.ok) throw new Error(`sub setup failed: ${sub.reason}`);
+      return async () => {
+        expect(await publishEvent(organizer, sub.id)).toBe("ok");
+      };
     },
   };
 }
@@ -118,5 +134,35 @@ describe("GET /e/[slug]/calendar.ics", () => {
     expect(live.status).toBe(200);
     expect(live.headers.get("content-type")).toContain("text/calendar");
     expect(await live.text()).toContain("BEGIN:VCALENDAR");
+  });
+});
+
+describe("GET /e/[slug]/[sub]/calendar.ics", () => {
+  const call = (sub = "kickoff") =>
+    getSubIcs(new Request(`https://${ROOT}/e/my-event/${sub}/calendar.ics`), {
+      params: Promise.resolve({ slug: "my-event", sub }),
+    });
+
+  it("serves the sub-RSVP's calendar only once it and its program are published", async () => {
+    const { publish, addSub } = await setup();
+    const publishSub = await addSub();
+    expect((await call()).status).toBe(404);
+    await publishSub();
+    expect((await call()).status).toBe(404);
+
+    await publish();
+    const live = await call();
+    expect(live.status).toBe(200);
+    const body = await live.text();
+    expect(body).toContain("SUMMARY:Kickoff call");
+    expect(body).toContain(`https://${ROOT}/my-event/kickoff`);
+    expect(live.headers.get("content-disposition")).toContain("kickoff.ics");
+  });
+
+  it("404s for a sub-RSVP that doesn't exist or has a page's name", async () => {
+    const { publish } = await setup();
+    await publish();
+    expect((await call("nope")).status).toBe(404);
+    expect((await call("settings")).status).toBe(404);
   });
 });

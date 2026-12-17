@@ -405,6 +405,43 @@ textarea.questionInput {
 
 .about {
   grid-area: about;
+  display: grid;
+  gap: 40px;
+}
+
+/* A program's sub-RSVPs */
+
+.subsTitle {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.subs {
+  list-style: none;
+}
+
+.subs li + li {
+  border-top: 1px solid var(--border);
+}
+
+.subs a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 0;
+}
+
+.subs a .factMain {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 4px;
+  transition: text-decoration-color 150ms var(--ease-out);
+}
+
+.subs a:hover .factMain {
+  text-decoration-color: var(--foreground);
 }
 
 .description {

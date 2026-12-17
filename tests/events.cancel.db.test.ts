@@ -162,3 +162,99 @@ describe("cancelEvent", () => {
     });
   });
 });
+
+describe("cancelEvent on a program with sub-RSVPs", () => {
+  async function setupSubs() {
+    const base = await setup();
+    const { rows } = await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, starts_at, kind)
+       VALUES (now(), $1, $2, 'kickoff', 'Kickoff', now() + interval '7 days', 'ysws'),
+              (now(), $1, $2, 'workshop', 'Workshop', now() + interval '8 days', 'ysws')
+       RETURNING id`,
+      [base.orgId, base.eventId],
+    );
+    const [kickoff, workshop] = rows.map((r) => Number(r.id));
+    return { ...base, kickoff, workshop };
+  }
+
+  it("cancels every sub-RSVP too", async () => {
+    const { organizer, eventId, kickoff, workshop } = await setupSubs();
+    expect(await cancelEvent(organizer, eventId)).toBe("ok");
+    expect(await isCancelled(kickoff)).toBe(true);
+    expect(await isCancelled(workshop)).toBe(true);
+    expect(await createRsvp(kickoff, await makeUser("ada"))).toEqual({
+      error: "cancelled",
+    });
+  });
+
+  it("tells someone in the program once, not again for each sub-RSVP", async () => {
+    const { organizer, eventId, kickoff, workshop } = await setupSubs();
+    const ada = await makeUser("ada");
+    await createRsvp(eventId, ada);
+    await createRsvp(kickoff, ada);
+    await createRsvp(workshop, ada);
+
+    await cancelEvent(organizer, eventId);
+
+    expect(await cancellationEmails()).toEqual([await rsvpId(eventId, ada)]);
+    expect(await cancellationEmails("slack")).toEqual([
+      await rsvpId(eventId, ada),
+    ]);
+  });
+
+  it("still tells someone who only joined sub-RSVPs, for each one", async () => {
+    const { organizer, eventId, kickoff, workshop } = await setupSubs();
+    const bob = await makeUser("bob");
+    await createRsvp(kickoff, bob);
+    await createRsvp(workshop, bob);
+    // Left the program earlier, so only the sub-RSVP still counts.
+    const cal = await makeUser("cal");
+    await createRsvp(eventId, cal);
+    await createRsvp(kickoff, cal);
+    await cancelRsvp(eventId, cal);
+
+    await cancelEvent(organizer, eventId);
+
+    expect((await cancellationEmails()).sort()).toEqual(
+      [
+        await rsvpId(kickoff, bob),
+        await rsvpId(workshop, bob),
+        await rsvpId(kickoff, cal),
+      ].sort(),
+    );
+  });
+
+  it("sends nothing new for a sub-RSVP that was cancelled earlier", async () => {
+    const { organizer, eventId, kickoff } = await setupSubs();
+    const ada = await makeUser("ada");
+    await createRsvp(kickoff, ada);
+    await cancelEvent(organizer, kickoff);
+    expect(await cancellationEmails()).toHaveLength(1);
+
+    await cancelEvent(organizer, eventId);
+    expect(await cancellationEmails()).toHaveLength(1);
+  });
+
+  it("leaves the program and its other sub-RSVPs alone when one sub-RSVP is cancelled", async () => {
+    const { organizer, eventId, kickoff, workshop } = await setupSubs();
+    expect(await cancelEvent(organizer, kickoff)).toBe("ok");
+    expect(await isCancelled(eventId)).toBe(false);
+    expect(await isCancelled(workshop)).toBe(false);
+  });
+
+  it("leaves another program's sub-RSVPs alone", async () => {
+    const { organizer, orgId, eventId } = await setupSubs();
+    const other = await getPool().query(
+      `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind)
+       VALUES (now(), $1, 'other-ysws', 'Other', now() + interval '7 days', 'ysws') RETURNING id`,
+      [orgId],
+    );
+    const otherSub = await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, starts_at, kind)
+       VALUES (now(), $1, $2, 'kickoff', 'Kickoff', now() + interval '7 days', 'ysws') RETURNING id`,
+      [orgId, other.rows[0].id],
+    );
+    await cancelEvent(organizer, eventId);
+    expect(await isCancelled(Number(otherSub.rows[0].id))).toBe(false);
+  });
+});

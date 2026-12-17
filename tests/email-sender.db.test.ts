@@ -99,6 +99,21 @@ describe("emailSender", () => {
     return transport.sent[0].text;
   }
 
+  it("links a sub-RSVP's email to its own page under the program", async () => {
+    const { ada, eventId } = await setup();
+    const sub = await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, starts_at, kind)
+       SELECT now(), org_id, id, 'kickoff', 'Kickoff', now() + interval '3 days', 'ysws'
+       FROM events WHERE id = $1 RETURNING id`,
+      [eventId],
+    );
+    // The program's custom domain can't serve sub-RSVP pages yet.
+    await attachDomain(eventId, "active");
+    const text = await confirmationText(Number(sub.rows[0].id), ada);
+    expect(text).toContain("https://hackclub.rsvp/hack-night/kickoff");
+    expect(text).not.toContain("theirysws.org");
+  });
+
   it("links to the event's active custom domain", async () => {
     const { ada, eventId } = await setup();
     await attachDomain(eventId, "active");

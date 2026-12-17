@@ -15,12 +15,20 @@ import {
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { validateSlug } from "@/lib/slug";
 
-async function resolve(slug: string) {
+// sub names a sub-RSVP of the event at slug; null is the event itself.
+type Sub = string | null;
+
+const pathOf = (slug: string, sub: Sub) => (sub ? `${slug}/${sub}` : slug);
+
+async function resolve(slug: string, sub: Sub) {
   if (!validateSlug(slug).ok) return null;
-  const event = await getPublishedEventBySlug(slug);
+  if (sub !== null && !validateSlug(sub, true).ok) return null;
+  const event = await getPublishedEventBySlug(slug, sub);
   if (!event) return null;
   const user = await getCurrentUser();
-  if (!user) redirect(signInUrl((await headers()).get("host") ?? "", slug));
+  if (!user) {
+    redirect(signInUrl((await headers()).get("host") ?? "", pathOf(slug, sub)));
+  }
   return { event, user };
 }
 
@@ -49,17 +57,18 @@ async function allowed(userId: number): Promise<boolean> {
 
 export async function rsvpAction(
   slug: string,
+  sub: Sub,
   _prev: RsvpFormState,
   formData: FormData,
 ): Promise<RsvpFormState> {
-  const ctx = await resolve(slug);
+  const ctx = await resolve(slug, sub);
   if (!ctx) return { message: "Event not found." };
   const values = answerValues(formData);
   if (!(await allowed(ctx.user.id))) {
     return { message: RATE_LIMIT_MESSAGE, values };
   }
   const result = await createRsvp(ctx.event.id, ctx.user.id, values);
-  revalidatePath(`/e/${slug}`);
+  revalidatePath(`/e/${pathOf(slug, sub)}`);
   if (!("error" in result)) return { message: null };
   return {
     message: RSVP_ERROR_MESSAGES[result.error],
@@ -69,21 +78,22 @@ export async function rsvpAction(
   };
 }
 
-export async function cancelAction(slug: string): Promise<void> {
-  const ctx = await resolve(slug);
+export async function cancelAction(slug: string, sub: Sub): Promise<void> {
+  const ctx = await resolve(slug, sub);
   if (!ctx) return;
   if (!(await allowed(ctx.user.id))) return;
   await cancelRsvp(ctx.event.id, ctx.user.id);
-  revalidatePath(`/e/${slug}`);
+  revalidatePath(`/e/${pathOf(slug, sub)}`);
 }
 
 export async function notificationsAction(
   slug: string,
+  sub: Sub,
   enabled: boolean,
 ): Promise<void> {
-  const ctx = await resolve(slug);
+  const ctx = await resolve(slug, sub);
   if (!ctx) return;
   if (!(await allowed(ctx.user.id))) return;
   await setNotifications(ctx.event.id, ctx.user.id, enabled);
-  revalidatePath(`/e/${slug}`);
+  revalidatePath(`/e/${pathOf(slug, sub)}`);
 }

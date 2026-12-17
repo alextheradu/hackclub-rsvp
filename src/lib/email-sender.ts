@@ -92,6 +92,7 @@ export function emailSender(transport: MailTransport, from: string): Sender {
       cancelled_at: Date | null;
       org_name: string;
       custom_host: string | null;
+      parent_slug: string | null;
     }>(sql`
       SELECT r.status, r.notifications_enabled, u.email, u.name,
              e.slug, e.kind, e.title, e.starts_at, e.ends_at, e.timezone, e.cancelled_at,
@@ -100,11 +101,13 @@ export function emailSender(transport: MailTransport, from: string): Sender {
              -- Same rule as getEventBySlug: active and not past its expiry.
              (SELECT d.host FROM custom_domains d
               WHERE d.event_id = e.id AND d.status = 'active'
-                AND d.expires_at > now()) AS custom_host
+                AND d.expires_at > now()) AS custom_host,
+             p.slug AS parent_slug
       FROM rsvps r
       JOIN users u ON u.id = r.user_id
       JOIN events e ON e.id = r.event_id
       JOIN orgs o ON o.id = e.org_id
+      LEFT JOIN events p ON p.id = e.parent_id
       WHERE r.id = ${job.payload.rsvpId}`);
     if (!row) return;
     if (!row.notifications_enabled) return;
@@ -124,7 +127,10 @@ export function emailSender(transport: MailTransport, from: string): Sender {
       where:
         [row.location_display, row.online_url].filter(Boolean).join(" · ") ||
         null,
-      url: eventUrl({ ...row, customHost: row.custom_host }, rootDomain()),
+      url: eventUrl(
+        { ...row, customHost: row.custom_host, parentSlug: row.parent_slug },
+        rootDomain(),
+      ),
     });
     await transport.sendMail({ from, to: row.email, ...mail });
   };

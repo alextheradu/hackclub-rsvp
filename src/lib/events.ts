@@ -86,6 +86,10 @@ export type PublicEvent = {
   fontKey: string | null;
   // The event's active custom domain, e.g. "rsvp.theirysws.org", if any.
   customHost: string | null;
+  // Set on a program: its sub-RSVPs only take people who RSVPed to it.
+  subsRequireParent: boolean;
+  // For a sub-RSVP: the slug of the program it is under. Null otherwise.
+  parentSlug: string | null;
 };
 
 export type EventSummary = {
@@ -310,18 +314,21 @@ export async function getEventBySlug(
     logo_key: string | null;
     font_key: string | null;
     custom_host: string | null;
+    subs_require_parent: boolean;
+    parent_slug: string | null;
   }>(sql`
     SELECT e.id, e.slug, e.title, e.kind, e.description, e.starts_at, e.ends_at,
            e.timezone, e.location_display, e.online_url, e.website, e.capacity,
            e.cancelled_at IS NOT NULL AS cancelled,
            e.published_at IS NOT NULL AS published, o.name AS org_name,
            e.slack_channel_id, e.requires_verification, e.feedback_enabled,
-           e.theme, e.questions, e.logo_key, e.font_key,
+           e.theme, e.questions, e.logo_key, e.font_key, e.subs_require_parent,
            -- Same rule as lookupActiveHost: active and not past its expiry.
            -- At most one row, since an event has one live domain.
            (SELECT d.host FROM custom_domains d
             WHERE d.event_id = e.id AND d.status = 'active'
-              AND d.expires_at > now()) AS custom_host
+              AND d.expires_at > now()) AS custom_host,
+           p.slug AS parent_slug
     FROM events e
     JOIN orgs o ON o.id = e.org_id
     LEFT JOIN events p ON p.id = e.parent_id
@@ -352,6 +359,8 @@ export async function getEventBySlug(
     logoKey: row.logo_key,
     fontKey: row.font_key,
     customHost: row.custom_host,
+    subsRequireParent: row.subs_require_parent,
+    parentSlug: row.parent_slug,
   };
 }
 
@@ -361,7 +370,10 @@ export async function getPublishedEventBySlug(
   sub: string | null = null,
 ): Promise<PublicEvent | null> {
   const event = await getEventBySlug(slug, sub);
-  return event?.published ? event : null;
+  if (!event?.published) return null;
+  // A sub-RSVP is public only once its program is.
+  if (sub !== null && !(await getEventBySlug(slug))?.published) return null;
+  return event;
 }
 
 export type PublishEventResult = "ok" | "not_member" | "already_published";
@@ -451,6 +463,7 @@ export async function queueBroadcast(
 export type CancelEventResult = "ok" | "not_member" | "already_cancelled";
 
 // userId null is a site admin, who needs no membership.
+// Cancelling a program cancels its sub-RSVPs with it.
 export async function cancelEvent(
   userId: number | null,
   eventId: number,
@@ -466,16 +479,25 @@ export async function cancelEvent(
       FOR UPDATE`);
     if (!event) return "not_member";
     if (event.cancelled_at !== null) return "already_cancelled";
-    await db.exec(
-      sql`UPDATE events SET cancelled_at = now() WHERE id = ${eventId}`,
-    );
+    // Sub-RSVPs that were already cancelled told their people back then.
+    const cancelled = await db.many<{ id: string }>(sql`
+      UPDATE events SET cancelled_at = now()
+      WHERE id = ${eventId} OR (parent_id = ${eventId} AND cancelled_at IS NULL)
+      RETURNING id`);
+    // One notice per person where possible: someone in the program hears
+    // about the program, not once more for each sub-RSVP they joined.
     await db.exec(sql`
       INSERT INTO outbox (channel, kind, payload, dedupe_key)
       SELECT c.channel, 'event_cancelled', json_build_object('rsvpId', r.id), c.key_prefix || r.id
       FROM rsvps r
       CROSS JOIN (VALUES ('email', 'event_cancelled_'), ('slack', 'slack:event_cancelled:'))
         AS c(channel, key_prefix)
-      WHERE r.event_id = ${eventId} AND r.status IN ('confirmed', 'waitlisted')
+      WHERE r.event_id = ANY(${cancelled.map((row) => row.id)}::bigint[])
+        AND r.status IN ('confirmed', 'waitlisted')
+        AND (r.event_id = ${eventId} OR NOT EXISTS (
+          SELECT 1 FROM rsvps mine
+          WHERE mine.event_id = ${eventId} AND mine.user_id = r.user_id
+            AND mine.status IN ('confirmed', 'waitlisted')))
       ORDER BY r.id, c.channel
       ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`);
     return "ok";

@@ -645,7 +645,9 @@ describe("looking up events once sub-RSVPs share names", () => {
       id: subId,
       slug: "kickoff",
       title: "Sub kickoff",
+      parentSlug: "my-ysws",
     });
+    expect((await getEventBySlug("my-ysws"))?.parentSlug).toBeNull();
   });
 
   it("finds nothing for the wrong parent or a missing sub-RSVP", async () => {
@@ -660,17 +662,31 @@ describe("looking up events once sub-RSVPs share names", () => {
     expect(await getEventBySlug("my-ysws", "my-ysws")).toBeNull();
   });
 
-  it("keeps a draft sub-RSVP away from the public lookup", async () => {
-    const { subId } = await setup();
+  it("keeps a sub-RSVP from the public until it and its program are published", async () => {
+    const { parentId, subId } = await setup();
+    const publish = (id: number) =>
+      getPool().query("UPDATE events SET published_at = now() WHERE id = $1", [
+        id,
+      ]);
     expect(await getPublishedEventBySlug("my-ysws", "kickoff")).toBeNull();
-    await getPool().query(
-      "UPDATE events SET published_at = now() WHERE id = $1",
-      [subId],
-    );
+    // Published itself, but its program is still a draft.
+    await publish(subId);
+    expect(await getPublishedEventBySlug("my-ysws", "kickoff")).toBeNull();
+    await publish(parentId);
     expect(await getPublishedEventBySlug("my-ysws", "kickoff")).toMatchObject({
       id: subId,
     });
     expect(await getPublishedEventBySlug("kickoff")).toBeNull();
+  });
+
+  it("keeps a draft sub-RSVP hidden under a published program", async () => {
+    const { parentId } = await setup();
+    await getPool().query(
+      "UPDATE events SET published_at = now() WHERE id = $1",
+      [parentId],
+    );
+    expect(await getPublishedEventBySlug("my-ysws")).not.toBeNull();
+    expect(await getPublishedEventBySlug("my-ysws", "kickoff")).toBeNull();
   });
 
   it("only counts top-level events when checking a name is free", async () => {
@@ -722,6 +738,8 @@ describe("getEventBySlug", () => {
       logoKey: null,
       fontKey: null,
       customHost: null,
+      subsRequireParent: false,
+      parentSlug: null,
     });
   });
 

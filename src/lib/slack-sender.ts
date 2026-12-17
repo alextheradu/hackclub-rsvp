@@ -41,6 +41,7 @@ type SlackRow = {
   slack_channel_id: string | null;
   requires_verification: boolean;
   org_name: string;
+  parent_slug: string | null;
 };
 
 async function loadRsvp(rsvpId: unknown): Promise<SlackRow | undefined> {
@@ -48,11 +49,12 @@ async function loadRsvp(rsvpId: unknown): Promise<SlackRow | undefined> {
     SELECT r.status, r.notifications_enabled, u.slack_id,
            e.slug, e.kind, e.title, e.starts_at, e.ends_at, e.timezone,
            e.cancelled_at, e.slack_channel_id, e.requires_verification,
-           o.name AS org_name
+           o.name AS org_name, p.slug AS parent_slug
     FROM rsvps r
     JOIN users u ON u.id = r.user_id
     JOIN events e ON e.id = r.event_id
     JOIN orgs o ON o.id = e.org_id
+    LEFT JOIN events p ON p.id = e.parent_id
     WHERE r.id = ${rsvpId}`);
 }
 
@@ -90,7 +92,7 @@ async function sendDm(
   // Always the hackclub.rsvp address, even when the event has a custom
   // domain: Slack only unfurls links on our own domain, and the unfurl is
   // what carries the inline RSVP button.
-  const url = eventUrl(row, rootDomain());
+  const url = eventUrl({ ...row, parentSlug: row.parent_slug }, rootDomain());
   const mail = renderEmail(kind, {
     name: null,
     eventTitle: escapeSlack(row.title),

@@ -109,6 +109,22 @@ describe("slackSender DMs", () => {
     expect(slack.dms[0].text).toContain("/hack-night");
   });
 
+  it("links a sub-RSVP's DM to its own page under the program", async () => {
+    const { ada, eventId } = await setup();
+    const sub = await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, starts_at, kind)
+       SELECT now(), org_id, id, 'kickoff', 'Kickoff', now() + interval '3 days', 'ysws'
+       FROM events WHERE id = $1 RETURNING id`,
+      [eventId],
+    );
+    const rsvpId = await rsvp(Number(sub.rows[0].id), ada);
+    const slack = fakeSlack();
+    await slackSender(slack.deps)(job("rsvp_confirmed", rsvpId));
+
+    expect(slack.dms[0].text).toContain("Kickoff");
+    expect(slack.dms[0].text).toContain("/hack-night/kickoff");
+  });
+
   it("keeps the hackclub.rsvp link when the event has a custom domain, so it still unfurls", async () => {
     const { ada, eventId } = await setup();
     await getPool().query(

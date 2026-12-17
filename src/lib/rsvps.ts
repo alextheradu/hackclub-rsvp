@@ -8,7 +8,13 @@ import { decideStatus, promotionCount } from "@/lib/waitlist";
 export type CreateRsvpResult =
   | { id: number; status: "confirmed" | "waitlisted" }
   | {
-      error: "closed" | "cancelled" | "own_event" | "not_eligible" | "banned";
+      error:
+        | "closed"
+        | "cancelled"
+        | "own_event"
+        | "not_eligible"
+        | "banned"
+        | "parent_required";
     }
   | { error: "invalid_answers"; fieldErrors: Record<string, string> };
 
@@ -18,6 +24,7 @@ export const RSVP_ERROR_MESSAGES = {
   own_event: "You cannot RSVP to your own event.",
   not_eligible: "This event is only for HCA verified people.",
   banned: "This account is suspended.",
+  parent_required: "RSVP to the program this is part of first.",
   invalid_answers: "Answer the event's questions to RSVP.",
 } as const satisfies Record<
   Extract<CreateRsvpResult, { error: string }>["error"],
@@ -90,6 +97,16 @@ export async function createRsvp(
 ): Promise<CreateRsvpResult> {
   return withTx(async (client) => {
     const db = q(client);
+    // For a sub-RSVP. Locked before the event itself, parent first, so that
+    // leaving or cancelling the parent can't slip in between the check below
+    // and the insert, and never waits on a lock this transaction wants next.
+    const parent = await db.maybe<{
+      id: string;
+      subs_require_parent: boolean;
+    }>(sql`
+      SELECT p.id, p.subs_require_parent FROM events e
+      JOIN events p ON p.id = e.parent_id
+      WHERE e.id = ${eventId} FOR SHARE OF p`);
     const event = await db.maybe<{
       org_id: string;
       capacity: number | null;
@@ -130,6 +147,13 @@ export async function createRsvp(
     if (event.requires_verification && user?.ysws_eligible !== true) {
       return { error: "not_eligible" };
     }
+    if (parent?.subs_require_parent) {
+      // Confirmed only: someone waitlisted on the parent isn't in it yet.
+      const joined = await db.exec(sql`
+        SELECT 1 FROM rsvps
+        WHERE event_id = ${parent.id} AND user_id = ${userId} AND status = 'confirmed'`);
+      if (!joined) return { error: "parent_required" };
+    }
 
     const checked = validateAnswers(parseQuestions(event.questions), values);
     if (!checked.ok) {
@@ -155,29 +179,59 @@ export async function createRsvp(
   });
 }
 
+type LockedEvent = { capacity: number | null; subs_require_parent: boolean };
+
+// Cancels the person's live RSVP and gives the seat to the waitlist. Returns
+// null when they had none. Caller must hold FOR UPDATE on the event row.
+async function cancelLocked(
+  client: Queryable,
+  eventId: number,
+  event: LockedEvent,
+  userId: number,
+): Promise<number[] | null> {
+  const cancelled = await q(client).maybe<{ id: string }>(sql`
+    UPDATE rsvps SET status = 'cancelled', status_changed_at = now()
+    WHERE event_id = ${eventId} AND user_id = ${userId} AND status <> 'cancelled'
+    RETURNING id`);
+  if (!cancelled) return null;
+  await queueWebhooks(client, eventId, "rsvp.cancelled", Number(cancelled.id));
+  const promoted = await promoteWaitlist(client, eventId, event.capacity);
+  if (event.subs_require_parent) await leaveSubRsvps(client, eventId, userId);
+  return promoted;
+}
+
+// Someone who is no longer in a program that requires it loses their places
+// in its sub-RSVPs. Caller must hold FOR UPDATE on the parent event row;
+// sub-RSVPs are then locked in id order, the same order everywhere.
+async function leaveSubRsvps(
+  client: Queryable,
+  parentId: number,
+  userId: number,
+): Promise<void> {
+  const subs = await q(client).many<LockedEvent & { id: string }>(sql`
+    SELECT e.id, e.capacity, e.subs_require_parent FROM events e
+    WHERE e.parent_id = ${parentId}
+      AND EXISTS (
+        SELECT 1 FROM rsvps r
+        WHERE r.event_id = e.id AND r.user_id = ${userId} AND r.status <> 'cancelled')
+    ORDER BY e.id
+    FOR UPDATE OF e`);
+  for (const sub of subs) {
+    await cancelLocked(client, Number(sub.id), sub, userId);
+  }
+}
+
 export async function cancelRsvp(
   eventId: number,
   userId: number,
 ): Promise<{ promoted: number[] }> {
   return withTx(async (client) => {
-    const db = q(client);
-    const event = await db.maybe<{ capacity: number | null }>(sql`
-      SELECT capacity FROM events WHERE id = ${eventId} FOR UPDATE`);
+    const event = await q(client).maybe<LockedEvent>(sql`
+      SELECT capacity, subs_require_parent FROM events
+      WHERE id = ${eventId} FOR UPDATE`);
     if (!event) return { promoted: [] };
-
-    const cancelled = await db.maybe<{ id: string }>(sql`
-      UPDATE rsvps SET status = 'cancelled', status_changed_at = now()
-      WHERE event_id = ${eventId} AND user_id = ${userId} AND status <> 'cancelled'
-      RETURNING id`);
-    if (!cancelled) return { promoted: [] };
-    await queueWebhooks(
-      client,
-      eventId,
-      "rsvp.cancelled",
-      Number(cancelled.id),
-    );
-
-    return { promoted: await promoteWaitlist(client, eventId, event.capacity) };
+    const promoted = await cancelLocked(client, eventId, event, userId);
+    return { promoted: promoted ?? [] };
   });
 }
 
@@ -358,13 +412,18 @@ export async function deleteRsvp(
 ): Promise<boolean> {
   return withTx(async (client) => {
     const db = q(client);
-    const event = await db.maybe<{ capacity: number | null }>(sql`
-      SELECT capacity FROM events WHERE id = ${eventId} FOR UPDATE`);
+    const event = await db.maybe<LockedEvent>(sql`
+      SELECT capacity, subs_require_parent FROM events
+      WHERE id = ${eventId} FOR UPDATE`);
     if (!event) return false;
-    const deleted = await db.exec(sql`
-      DELETE FROM rsvps WHERE id = ${rsvpId} AND event_id = ${eventId}`);
+    const deleted = await db.maybe<{ user_id: string }>(sql`
+      DELETE FROM rsvps WHERE id = ${rsvpId} AND event_id = ${eventId}
+      RETURNING user_id`);
     if (!deleted) return false;
     await promoteWaitlist(client, eventId, event.capacity);
+    if (event.subs_require_parent) {
+      await leaveSubRsvps(client, eventId, Number(deleted.user_id));
+    }
     return true;
   });
 }

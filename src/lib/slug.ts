@@ -53,18 +53,33 @@ const ROOT_DOMAIN = "hackclub.rsvp";
 // The event's public address: its active custom domain when it has one,
 // otherwise <root>/<slug>. Callers pass customHost only for a domain that is
 // active, so a pending or expired one never ends up in a link.
-export function eventUrl(
-  event: { kind: EventKind; slug: string; customHost?: string | null },
-  root: string = ROOT_DOMAIN,
-): string {
+// A sub-RSVP (parentSlug set) lives under its program instead.
+export function eventUrl(event: Addressed, root: string = ROOT_DOMAIN): string {
+  if (event.parentSlug) {
+    return subRsvpUrl({ slug: event.parentSlug }, event, root);
+  }
   if (event.customHost) return `https://${event.customHost}`;
   return `https://${root}/${event.slug}`;
+}
+
+// A sub-RSVP's public address: a path under its program's.
+// shortcut: always on the root domain, even when the program has a custom
+// domain, because custom domains don't serve sub-RSVP pages yet; switch to
+// eventUrl(parent) once they do.
+export function subRsvpUrl(
+  parent: { slug: string },
+  sub: { slug: string },
+  root: string = ROOT_DOMAIN,
+): string {
+  return `https://${root}/${parent.slug}/${sub.slug}`;
 }
 
 type Addressed = {
   kind: EventKind;
   slug: string;
   customHost?: string | null;
+  // The slug of the program this is a sub-RSVP of, if it is one.
+  parentSlug?: string | null;
 };
 
 // Uploaded files are served under the event's public address. The route

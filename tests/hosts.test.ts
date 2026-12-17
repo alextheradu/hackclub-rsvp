@@ -19,6 +19,15 @@ describe("rewriteTarget: slug.hackclub.rsvp", () => {
     expect(rewriteTarget("My-YSWS.HackClub.rsvp:443", "/")).toBe("/e/my-ysws");
   });
 
+  it("serves a sub-RSVP and its calendar file under the program", () => {
+    expect(rewriteTarget("my-ysws.hackclub.rsvp", "/kickoff")).toBe(
+      "/e/my-ysws/kickoff",
+    );
+    expect(
+      rewriteTarget("my-ysws.hackclub.rsvp", "/kickoff/calendar.ics"),
+    ).toBe("/e/my-ysws/kickoff/calendar.ics");
+  });
+
   it.each(["www", "origin", "domains", "events", "dev", "api", "admin"])(
     "leaves the reserved subdomain %s alone",
     (name) => {
@@ -59,6 +68,15 @@ describe("rewriteTarget: events.hackclub.rsvp", () => {
 describe("rewriteTarget: hackclub.rsvp (apex, used for Slack unfurls)", () => {
   it("serves /<slug> as the event page", () => {
     expect(rewriteTarget("hackclub.rsvp", "/my-ysws")).toBe("/e/my-ysws");
+  });
+
+  it("serves /<slug>/<sub> as the sub-RSVP page", () => {
+    expect(rewriteTarget("hackclub.rsvp", "/my-ysws/kickoff")).toBe(
+      "/e/my-ysws/kickoff",
+    );
+    expect(
+      rewriteTarget("hackclub.rsvp", "/my-ysws/kickoff/calendar.ics"),
+    ).toBe("/e/my-ysws/kickoff/calendar.ics");
   });
 
   it("never touches the app's own routes", () => {

@@ -118,6 +118,15 @@ describe("signInUrl", () => {
     );
   });
 
+  it("returns to a sub-RSVP's page after signing in", () => {
+    expect(signInUrl("hackclub.rsvp", "my-ysws/kickoff", "hackclub.rsvp")).toBe(
+      "/login?returnTo=/e/my-ysws/kickoff",
+    );
+    expect(
+      signInUrl("my-ysws.hackclub.rsvp", "my-ysws/kickoff", "hackclub.rsvp"),
+    ).toBe("https://hackclub.rsvp/login?returnTo=/e/my-ysws/kickoff");
+  });
+
   it("sends visitors on an event's own subdomain to the root domain's login", () => {
     // /login on my-ysws.hackclub.rsvp would be the event's path: a 404.
     expect(signInUrl("my-ysws.hackclub.rsvp", "my-ysws", "hackclub.rsvp")).toBe(

@@ -28,6 +28,34 @@ describe("rsvpButtonState", () => {
     ).toBe("open");
   });
 
+  it("sends someone to the program first when a sub-RSVP requires it", () => {
+    expect(rsvpButtonState(input({ needsParent: true }))).toBe(
+      "parent_required",
+    );
+    // Even when full: the waitlist is not open to them either.
+    expect(
+      rsvpButtonState(input({ needsParent: true, confirmedCount: 10 })),
+    ).toBe("parent_required");
+  });
+
+  it("puts every other state ahead of needing the program", () => {
+    const needs = { needsParent: true };
+    expect(rsvpButtonState(input({ ...needs, signedIn: false }))).toBe(
+      "signed_out",
+    );
+    expect(rsvpButtonState(input({ ...needs, myStatus: "confirmed" }))).toBe(
+      "confirmed",
+    );
+    expect(rsvpButtonState(input({ ...needs, cancelled: true }))).toBe(
+      "cancelled",
+    );
+    expect(
+      rsvpButtonState(
+        input({ ...needs, now: new Date("2026-12-11T00:00:00Z") }),
+      ),
+    ).toBe("closed");
+  });
+
   it("asks signed-out visitors to sign in", () => {
     expect(rsvpButtonState(input({ signedIn: false }))).toBe("signed_out");
   });
