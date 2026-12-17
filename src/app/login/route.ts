@@ -42,7 +42,9 @@ export async function GET(request: Request) {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: 600, // 10 minutes
+    // Long enough to create a Hack Club account and verify an email on the
+    // way; at 10 minutes, slow first sign-ins came back to "Invalid state".
+    maxAge: 3600,
   } as const;
   store.set("hca_state", state, cookieOptions);
   store.set("hca_return_to", returnTo, cookieOptions);
