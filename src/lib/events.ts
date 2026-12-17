@@ -22,6 +22,9 @@ export type CreateOrgResult =
 
 export type NewEvent = {
   orgId: number;
+  // Makes this a sub-RSVP of that event, which must be a live top-level YSWS
+  // in the same org.
+  parentId?: number | null;
   slug: string;
   title: string;
   kind: EventKind;
@@ -40,7 +43,13 @@ export type CreateEventResult =
   | {
       ok: false;
       reason:
-        "title" | "dates" | "format" | "reserved" | "taken" | "not_member";
+        | "title"
+        | "dates"
+        | "format"
+        | "reserved"
+        | "taken"
+        | "not_member"
+        | "parent";
     };
 
 export type OrgSummary = {
@@ -131,7 +140,8 @@ export async function createEvent(
   if (event.endsAt && event.startsAt && event.endsAt <= event.startsAt) {
     return { ok: false, reason: "dates" };
   }
-  const slug = validateSlug(event.slug);
+  const parentId = event.parentId ?? null;
+  const slug = validateSlug(event.slug, parentId !== null);
   if (!slug.ok) return slug;
   try {
     return await withTx(async (client) => {
@@ -141,11 +151,21 @@ export async function createEvent(
       if (!isMember) {
         return { ok: false as const, reason: "not_member" as const };
       }
+      if (parentId !== null) {
+        // FOR SHARE: the parent can't be cancelled while this is added, or
+        // the new sub-RSVP would be left out of that cancellation.
+        const parent = await db.exec(sql`
+          SELECT 1 FROM events
+          WHERE id = ${parentId} AND org_id = ${event.orgId}
+            AND parent_id IS NULL AND kind = 'ysws' AND cancelled_at IS NULL
+          FOR SHARE`);
+        if (!parent) return { ok: false as const, reason: "parent" as const };
+      }
       const row = await db.one<{ id: string }>(sql`
         INSERT INTO events
-          (org_id, slug, title, description, kind, starts_at, ends_at,
+          (org_id, parent_id, slug, title, description, kind, starts_at, ends_at,
            timezone, capacity, website, online_url, location_display)
-        VALUES (${event.orgId}, ${event.slug}, ${title}, ${event.description ?? null},
+        VALUES (${event.orgId}, ${parentId}, ${event.slug}, ${title}, ${event.description ?? null},
                 ${event.kind}, ${event.startsAt}, ${event.endsAt ?? null},
                 ${event.timezone ?? "UTC"}, ${event.capacity ?? null}, ${event.website ?? null},
                 ${event.onlineUrl ?? null}, ${event.locationDisplay ?? null})
@@ -160,24 +180,42 @@ export async function createEvent(
   }
 }
 
+type SummaryRow = {
+  id: string;
+  slug: string;
+  title: string;
+  kind: EventKind;
+  starts_at: Date | null;
+  ends_at: Date | null;
+  timezone: string;
+  org_name: string;
+  cancelled: boolean;
+  published: boolean;
+  capacity: number | null;
+  confirmed: number;
+  waitlisted: number;
+};
+
+const toSummary = (row: SummaryRow): EventSummary => ({
+  id: Number(row.id),
+  slug: row.slug,
+  title: row.title,
+  kind: row.kind,
+  startsAt: row.starts_at,
+  endsAt: row.ends_at,
+  timezone: row.timezone,
+  orgName: row.org_name,
+  cancelled: row.cancelled,
+  published: row.published,
+  capacity: row.capacity,
+  confirmedCount: row.confirmed,
+  waitlistedCount: row.waitlisted,
+});
+
 export async function listEventsForUser(
   userId: number,
 ): Promise<EventSummary[]> {
-  const rows = await q().many<{
-    id: string;
-    slug: string;
-    title: string;
-    kind: EventKind;
-    starts_at: Date | null;
-    ends_at: Date | null;
-    timezone: string;
-    org_name: string;
-    cancelled: boolean;
-    published: boolean;
-    capacity: number | null;
-    confirmed: number;
-    waitlisted: number;
-  }>(sql`
+  const rows = await q().many<SummaryRow>(sql`
     SELECT e.id, e.slug, e.title, e.kind, e.starts_at, e.ends_at, e.timezone, o.name AS org_name,
            e.cancelled_at IS NOT NULL AS cancelled,
            e.published_at IS NOT NULL AS published, e.capacity, c.confirmed, c.waitlisted
@@ -194,21 +232,28 @@ export async function listEventsForUser(
     -- events aren't theirs, so they stay out of "Your events".
     WHERE m.user_id = ${userId} AND m.role <> 'admin'
     ORDER BY e.starts_at ASC, e.id ASC`);
-  return rows.map((row) => ({
-    id: Number(row.id),
-    slug: row.slug,
-    title: row.title,
-    kind: row.kind,
-    startsAt: row.starts_at,
-    endsAt: row.ends_at,
-    timezone: row.timezone,
-    orgName: row.org_name,
-    cancelled: row.cancelled,
-    published: row.published,
-    capacity: row.capacity,
-    confirmedCount: row.confirmed,
-    waitlistedCount: row.waitlisted,
-  }));
+  return rows.map(toSummary);
+}
+
+// Every sub-RSVP of an event, soonest first, ones with no date last. Drafts
+// and cancelled ones are included: a public page must leave out anything
+// whose published is false.
+export async function listSubRsvps(parentId: number): Promise<EventSummary[]> {
+  const rows = await q().many<SummaryRow>(sql`
+    SELECT e.id, e.slug, e.title, e.kind, e.starts_at, e.ends_at, e.timezone, o.name AS org_name,
+           e.cancelled_at IS NOT NULL AS cancelled,
+           e.published_at IS NOT NULL AS published, e.capacity, c.confirmed, c.waitlisted
+    FROM events e
+    JOIN orgs o ON o.id = e.org_id
+    CROSS JOIN LATERAL (
+      SELECT count(*) FILTER (WHERE r.status = 'confirmed')::int AS confirmed,
+             count(*) FILTER (WHERE r.status = 'waitlisted')::int AS waitlisted
+      FROM rsvps r
+      WHERE r.event_id = e.id
+    ) c
+    WHERE e.parent_id = ${parentId}
+    ORDER BY e.starts_at ASC, e.id ASC`);
+  return rows.map(toSummary);
 }
 
 export async function listOrgsForUser(userId: number): Promise<OrgSummary[]> {
@@ -225,14 +270,21 @@ export async function listOrgsForUser(userId: number): Promise<OrgSummary[]> {
   }));
 }
 
+// Top-level names only: a sub-RSVP's name is taken per parent, not site-wide.
 export async function isEventSlugTaken(slug: string): Promise<boolean> {
-  return (await q().exec(sql`SELECT 1 FROM events WHERE slug = ${slug}`)) !== 0;
+  return (
+    (await q().exec(sql`
+      SELECT 1 FROM events WHERE slug = ${slug} AND parent_id IS NULL`)) !== 0
+  );
 }
 
 // Drafts included: for the dashboard and anything else that checks membership.
 // Public surfaces use getPublishedEventBySlug.
+// With sub, returns the sub-RSVP of that name under the top-level event slug.
+// Without it, only ever a top-level event, never a sub-RSVP of the same name.
 export async function getEventBySlug(
   slug: string,
+  sub: string | null = null,
 ): Promise<PublicEvent | null> {
   const row = await q().maybe<{
     id: string;
@@ -272,7 +324,9 @@ export async function getEventBySlug(
               AND d.expires_at > now()) AS custom_host
     FROM events e
     JOIN orgs o ON o.id = e.org_id
-    WHERE e.slug = ${slug}`);
+    LEFT JOIN events p ON p.id = e.parent_id
+    WHERE (${sub}::text IS NULL AND e.slug = ${slug} AND e.parent_id IS NULL)
+       OR (e.slug = ${sub} AND p.slug = ${slug})`);
   if (!row) return null;
   return {
     id: Number(row.id),
@@ -304,8 +358,9 @@ export async function getEventBySlug(
 // A draft doesn't exist as far as the public is concerned.
 export async function getPublishedEventBySlug(
   slug: string,
+  sub: string | null = null,
 ): Promise<PublicEvent | null> {
-  const event = await getEventBySlug(slug);
+  const event = await getEventBySlug(slug, sub);
   return event?.published ? event : null;
 }
 

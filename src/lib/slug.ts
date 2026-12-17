@@ -26,11 +26,23 @@ const RESERVED = new Set([
   "docs",
   "feedback",
 ]);
-export function validateSlug(slug: string): SlugResult {
+// A sub-RSVP lives at <parent>/<slug>, so its slug must not be a page that
+// already exists under an event, publicly or in the dashboard.
+const SUB_RESERVED = new Set([
+  "logo",
+  "font",
+  "auth",
+  "roster",
+  "settings",
+  "design",
+  "new",
+]);
+// sub: the slug is for a sub-RSVP, which shares no names with the site itself.
+export function validateSlug(slug: string, sub = false): SlugResult {
   if (!SLUG_FORMAT.test(slug)) {
     return { ok: false, reason: "format" };
   }
-  if (RESERVED.has(slug)) {
+  if ((sub ? SUB_RESERVED : RESERVED).has(slug)) {
     return { ok: false, reason: "reserved" };
   }
   return { ok: true };

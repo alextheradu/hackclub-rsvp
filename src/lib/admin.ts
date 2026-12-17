@@ -121,7 +121,10 @@ export async function listAllEvents(
              count(*) FILTER (WHERE r.status = 'waitlisted')::int AS waitlisted
       FROM rsvps r WHERE r.event_id = e.id
     ) c
-    WHERE e.title ILIKE ${pattern} OR e.slug ILIKE ${pattern} OR o.name ILIKE ${pattern}
+    -- shortcut: sub-RSVPs are left out, because every action on this page
+    -- finds its event by top-level slug; list them once actions can name one.
+    WHERE e.parent_id IS NULL
+      AND (e.title ILIKE ${pattern} OR e.slug ILIKE ${pattern} OR o.name ILIKE ${pattern})
     ORDER BY e.created_at DESC, e.id DESC
     LIMIT ${LIMIT}`);
   return rows.map((row) => ({
@@ -246,10 +249,14 @@ export async function joinEventOrg(
 ): Promise<boolean> {
   const added = await q().exec(sql`
     INSERT INTO org_members (org_id, user_id, role)
-    SELECT org_id, ${adminId}, 'admin' FROM events WHERE slug = ${slug}
+    SELECT org_id, ${adminId}, 'admin' FROM events
+    WHERE slug = ${slug} AND parent_id IS NULL
     ON CONFLICT (org_id, user_id) DO NOTHING`);
   if (added > 0) return true;
-  return (await q().exec(sql`SELECT 1 FROM events WHERE slug = ${slug}`)) > 0;
+  return (
+    (await q().exec(sql`
+      SELECT 1 FROM events WHERE slug = ${slug} AND parent_id IS NULL`)) > 0
+  );
 }
 
 export async function leaveEventOrg(
@@ -258,7 +265,7 @@ export async function leaveEventOrg(
 ): Promise<void> {
   await q().exec(sql`
     DELETE FROM org_members m USING events e
-    WHERE e.slug = ${slug} AND m.org_id = e.org_id
+    WHERE e.slug = ${slug} AND e.parent_id IS NULL AND m.org_id = e.org_id
       AND m.user_id = ${adminId} AND m.role = 'admin'`);
 }
 
@@ -277,7 +284,8 @@ export async function deleteEventForever(
     logo_key: string | null;
     font_key: string | null;
   }>(sql`
-    SELECT id, logo_key, font_key FROM events WHERE slug = ${slug}`);
+    SELECT id, logo_key, font_key FROM events
+    WHERE slug = ${slug} AND parent_id IS NULL`);
   if (!event) return "not_found";
   const domain = await remove(Number(event.id));
   if (!domain.ok && domain.reason === "cloudflare_error")

@@ -48,7 +48,8 @@ async function loadUnfurlEvent(slug: string): Promise<UnfurlEvent | null> {
            coalesce(e.ends_at, e.starts_at) < now() AS ended
     FROM events e
     JOIN orgs o ON o.id = e.org_id
-    WHERE e.slug = ${slug} AND e.published_at IS NOT NULL`);
+    WHERE e.slug = ${slug} AND e.parent_id IS NULL
+      AND e.published_at IS NOT NULL`);
   if (!row) return null;
   return {
     id: Number(row.id),

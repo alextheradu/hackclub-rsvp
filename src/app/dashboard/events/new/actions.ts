@@ -34,6 +34,8 @@ const EVENT_ERRORS: Record<
   reserved: "That URL name is reserved. Try another.",
   taken: "That URL name is already taken. Try another.",
   not_member: "You are not a member of that organization.",
+  parent:
+    "Sub-RSVPs can only go under a YSWS you organize that isn't cancelled.",
 };
 
 const ERROR_FIELD: Record<
@@ -46,6 +48,7 @@ const ERROR_FIELD: Record<
   reserved: "slug",
   taken: "slug",
   not_member: "org",
+  parent: "parent",
 };
 
 async function createOrgForUser(

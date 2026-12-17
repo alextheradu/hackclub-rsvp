@@ -258,3 +258,47 @@ describe("setUserBanned", () => {
     expect((await userFromSessionToken(token, secret))?.id).toBe(bad);
   });
 });
+
+describe("admin actions when a sub-RSVP shares a top-level name", () => {
+  // "kickoff" exists twice: under the YSWS "my-ysws", and as its own event.
+  async function setup() {
+    const parentId = await makeEvent("my-ysws", "My YSWS");
+    const sub = await getPool().query(
+      `INSERT INTO events (org_id, parent_id, slug, title, kind)
+       SELECT org_id, id, 'kickoff', 'Sub kickoff', 'ysws' FROM events
+       WHERE id = $1 RETURNING id`,
+      [parentId],
+    );
+    const topId = await makeEvent("kickoff", "Top kickoff", "Other Club");
+    return { parentId, subId: Number(sub.rows[0].id), topId };
+  }
+
+  it("lists top-level events only", async () => {
+    const admin = await makeUser("admin");
+    await setup();
+    expect((await listAllEvents(admin)).map((e) => e.title).sort()).toEqual([
+      "My YSWS",
+      "Top kickoff",
+    ]);
+  });
+
+  it("joins and leaves the top-level event's org", async () => {
+    const admin = await makeUser("admin");
+    const { parentId, topId } = await setup();
+    expect(await joinEventOrg(admin, "kickoff")).toBe(true);
+    expect(await canManageEvent(admin, topId)).toBe(true);
+    expect(await canManageEvent(admin, parentId)).toBe(false);
+    await leaveEventOrg(admin, "kickoff");
+    expect(await canManageEvent(admin, topId)).toBe(false);
+  });
+
+  it("deletes the top-level event and leaves the sub-RSVP alone", async () => {
+    const { subId } = await setup();
+    const remove = async () => ({ ok: false, reason: "no_domain" }) as const;
+    expect(await deleteEventForever("kickoff", remove)).toBe("ok");
+    const { rows } = await getPool().query(
+      "SELECT id FROM events WHERE slug = 'kickoff'",
+    );
+    expect(rows.map((r) => Number(r.id))).toEqual([subId]);
+  });
+});

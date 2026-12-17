@@ -54,6 +54,22 @@ describe("validateSlug", () => {
     expect(validateSlug(slug)).toEqual({ ok: false, reason: "reserved" });
   });
 
+  it.each(["logo", "font", "auth", "roster", "settings", "design", "new"])(
+    "rejects %s for a sub-RSVP, where it would shadow a page",
+    (slug) => {
+      expect(validateSlug(slug, true)).toEqual({
+        ok: false,
+        reason: "reserved",
+      });
+      expect(validateSlug(slug)).toEqual({ ok: true });
+    },
+  );
+
+  it("lets a sub-RSVP use a name only the site itself reserves", () => {
+    expect(validateSlug("docs", true)).toEqual({ ok: true });
+    expect(validateSlug("ab", true)).toEqual({ ok: false, reason: "format" });
+  });
+
   it("rejects the unicode lookalike for www", () => {
     expect(validateSlug("ｗｗｗ")).toEqual({ ok: false, reason: "format" });
   });

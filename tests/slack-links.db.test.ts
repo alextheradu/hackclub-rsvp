@@ -110,6 +110,24 @@ describe("unfurlLinks", () => {
     expect(JSON.stringify(unfurls[url])).toContain("10 spots left");
   });
 
+  it("does not unfurl a sub-RSVP that shares a name with the link", async () => {
+    const { eventId } = await setup();
+    await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, kind)
+       SELECT now(), org_id, id, 'kickoff', 'Kickoff', 'ysws' FROM events
+       WHERE id = $1`,
+      [eventId],
+    );
+    const chatUnfurl = vi.fn<ChatUnfurl>(async () => ({}));
+    expect(
+      await unfurlLinks(
+        linkEvent(["https://hackclub.rsvp/kickoff"]),
+        chatUnfurl,
+        ROOT,
+      ),
+    ).toBe(0);
+  });
+
   it("falls back to channel and ts when there is no unfurl_id", async () => {
     await setup();
     const chatUnfurl = vi.fn<ChatUnfurl>(async () => ({}));

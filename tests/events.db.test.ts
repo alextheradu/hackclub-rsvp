@@ -6,8 +6,10 @@ import {
   createEvent,
   createOrg,
   getEventBySlug,
+  getPublishedEventBySlug,
   isEventSlugTaken,
   listEventsForUser,
+  listSubRsvps,
   listOrgsForUser,
   type NewEvent,
 } from "@/lib/events";
@@ -232,6 +234,117 @@ describe("createEvent", () => {
   });
 });
 
+describe("createEvent with a parent (sub-RSVP)", () => {
+  async function setup() {
+    const userId = await makeUser();
+    const orgId = await makeOrg(userId);
+    const parent = await createEvent(userId, eventInput(orgId));
+    if (!parent.ok) throw new Error(`parent setup failed: ${parent.reason}`);
+    const subInput = (extra: Partial<NewEvent> = {}) =>
+      eventInput(orgId, { slug: "kickoff", parentId: parent.id, ...extra });
+    return { userId, orgId, parentId: parent.id, subInput };
+  }
+
+  it("creates a sub-RSVP under a YSWS, of either kind", async () => {
+    const { userId, parentId, subInput } = await setup();
+    const result = await createEvent(userId, subInput());
+    expect(result).toMatchObject({ ok: true, slug: "kickoff" });
+    expect(
+      await createEvent(userId, subInput({ slug: "meetup", kind: "irl" })),
+    ).toMatchObject({ ok: true });
+    const { rows } = await getPool().query(
+      "SELECT parent_id FROM events WHERE slug IN ('kickoff', 'meetup')",
+    );
+    expect(rows.map((r) => Number(r.parent_id))).toEqual([parentId, parentId]);
+  });
+
+  it("lets the same name exist under two parents, but once per parent", async () => {
+    const { userId, orgId, subInput } = await setup();
+    const other = await createEvent(
+      userId,
+      eventInput(orgId, { slug: "other-ysws" }),
+    );
+    if (!other.ok) throw new Error("setup failed");
+    expect(await createEvent(userId, subInput())).toMatchObject({ ok: true });
+    expect(
+      await createEvent(userId, subInput({ parentId: other.id })),
+    ).toMatchObject({ ok: true });
+    expect(await createEvent(userId, subInput())).toEqual({
+      ok: false,
+      reason: "taken",
+    });
+  });
+
+  it("uses the sub-RSVP name rules, not the site's", async () => {
+    const { userId, subInput } = await setup();
+    expect(await createEvent(userId, subInput({ slug: "settings" }))).toEqual({
+      ok: false,
+      reason: "reserved",
+    });
+    expect(
+      await createEvent(userId, subInput({ slug: "events" })),
+    ).toMatchObject({ ok: true });
+  });
+
+  it("refuses a second level", async () => {
+    const { userId, subInput } = await setup();
+    const sub = await createEvent(userId, subInput());
+    if (!sub.ok) throw new Error("setup failed");
+    expect(
+      await createEvent(userId, subInput({ slug: "deeper", parentId: sub.id })),
+    ).toEqual({ ok: false, reason: "parent" });
+  });
+
+  it("refuses a parent that is an IRL event, cancelled, or missing", async () => {
+    const { userId, orgId, parentId, subInput } = await setup();
+    const irl = await createEvent(
+      userId,
+      eventInput(orgId, { slug: "a-meetup", kind: "irl" }),
+    );
+    if (!irl.ok) throw new Error("setup failed");
+    expect(await createEvent(userId, subInput({ parentId: irl.id }))).toEqual({
+      ok: false,
+      reason: "parent",
+    });
+    expect(await createEvent(userId, subInput({ parentId: 999_999 }))).toEqual({
+      ok: false,
+      reason: "parent",
+    });
+    await getPool().query(
+      "UPDATE events SET cancelled_at = now() WHERE id = $1",
+      [parentId],
+    );
+    expect(await createEvent(userId, subInput())).toEqual({
+      ok: false,
+      reason: "parent",
+    });
+  });
+
+  it("refuses a parent from another org, even for a member of both", async () => {
+    const { userId, subInput } = await setup();
+    const otherOrg = await makeOrg(userId, "other-club");
+    expect(await createEvent(userId, subInput({ orgId: otherOrg }))).toEqual({
+      ok: false,
+      reason: "parent",
+    });
+  });
+
+  it("refuses someone who doesn't organize the parent", async () => {
+    const { subInput } = await setup();
+    const grace = await makeUser("ident!grace", "grace@example.com");
+    expect(await createEvent(grace, subInput())).toEqual({
+      ok: false,
+      reason: "not_member",
+    });
+    // Nor by naming their own org with someone else's parent.
+    const graceOrg = await makeOrg(grace, "grace-club");
+    expect(await createEvent(grace, subInput({ orgId: graceOrg }))).toEqual({
+      ok: false,
+      reason: "parent",
+    });
+  });
+});
+
 describe("listEventsForUser", () => {
   it("lists only events from the user's orgs, soonest first", async () => {
     const ada = await makeUser();
@@ -331,6 +444,100 @@ describe("listEventsForUser", () => {
   });
 });
 
+describe("listSubRsvps", () => {
+  async function setup() {
+    const userId = await makeUser();
+    const orgId = await makeOrg(userId);
+    const parent = await createEvent(userId, eventInput(orgId));
+    if (!parent.ok) throw new Error("setup failed");
+    const addSub = async (extra: Partial<NewEvent>) => {
+      const sub = await createEvent(
+        userId,
+        eventInput(orgId, { parentId: parent.id, ...extra }),
+      );
+      if (!sub.ok) throw new Error(`sub setup failed: ${sub.reason}`);
+      return sub.id;
+    };
+    return { userId, orgId, parentId: parent.id, addSub };
+  }
+
+  it("lists a parent's sub-RSVPs soonest first, undated last", async () => {
+    const { userId, orgId, parentId, addSub } = await setup();
+    await addSub({ slug: "no-date", startsAt: null });
+    await addSub({ slug: "later", startsAt: new Date("2026-12-20T10:00:00Z") });
+    await addSub({
+      slug: "sooner",
+      startsAt: new Date("2026-12-02T10:00:00Z"),
+    });
+    // Not this parent's: another YSWS's sub-RSVP and a top-level event.
+    const other = await createEvent(
+      userId,
+      eventInput(orgId, { slug: "other-ysws" }),
+    );
+    if (!other.ok) throw new Error("setup failed");
+    await createEvent(
+      userId,
+      eventInput(orgId, { slug: "elsewhere", parentId: other.id }),
+    );
+
+    expect((await listSubRsvps(parentId)).map((e) => e.slug)).toEqual([
+      "sooner",
+      "later",
+      "no-date",
+    ]);
+    expect(await listSubRsvps(other.id)).toHaveLength(1);
+  });
+
+  it("returns nothing for an event with no sub-RSVPs", async () => {
+    const { parentId } = await setup();
+    expect(await listSubRsvps(parentId)).toEqual([]);
+  });
+
+  it("carries each one's own counts and its draft and cancelled state", async () => {
+    const { parentId, addSub } = await setup();
+    const kickoff = await addSub({ slug: "kickoff", capacity: 5 });
+    const finale = await addSub({
+      slug: "finale",
+      startsAt: new Date("2026-12-30T10:00:00Z"),
+    });
+    const ada = await makeUser("ident!a", "a@example.com");
+    const bob = await makeUser("ident!b", "b@example.com");
+    await getPool().query(
+      `INSERT INTO rsvps (event_id, user_id, status) VALUES
+         ($1, $3, 'confirmed'), ($1, $4, 'waitlisted'), ($2, $3, 'cancelled')`,
+      [kickoff, finale, ada, bob],
+    );
+    await getPool().query(
+      "UPDATE events SET published_at = now() WHERE id = $1",
+      [kickoff],
+    );
+    await getPool().query(
+      "UPDATE events SET cancelled_at = now() WHERE id = $1",
+      [finale],
+    );
+
+    expect(await listSubRsvps(parentId)).toMatchObject([
+      {
+        id: kickoff,
+        slug: "kickoff",
+        orgName: "Club",
+        capacity: 5,
+        confirmedCount: 1,
+        waitlistedCount: 1,
+        published: true,
+        cancelled: false,
+      },
+      {
+        id: finale,
+        confirmedCount: 0,
+        waitlistedCount: 0,
+        published: false,
+        cancelled: true,
+      },
+    ]);
+  });
+});
+
 describe("listOrgsForUser", () => {
   it("lists only the user's orgs, by name", async () => {
     const ada = await makeUser();
@@ -394,6 +601,82 @@ describe("isEventSlugTaken", () => {
     await createEvent(userId, eventInput(orgId, { slug: "already-here" }));
     expect(await isEventSlugTaken("already-here")).toBe(true);
     expect(await isEventSlugTaken("still-free")).toBe(false);
+  });
+});
+
+describe("looking up events once sub-RSVPs share names", () => {
+  // A sub-RSVP "kickoff" under my-ysws, made before a top-level "kickoff".
+  async function setup() {
+    const userId = await makeUser();
+    const orgId = await makeOrg(userId);
+    const parent = await createEvent(
+      userId,
+      eventInput(orgId, { slug: "my-ysws" }),
+    );
+    if (!parent.ok) throw new Error("setup failed");
+    const sub = await createEvent(
+      userId,
+      eventInput(orgId, {
+        slug: "kickoff",
+        title: "Sub kickoff",
+        parentId: parent.id,
+      }),
+    );
+    if (!sub.ok) throw new Error("setup failed");
+    return { userId, orgId, parentId: parent.id, subId: sub.id };
+  }
+
+  it("finds a top-level event by its slug, never a sub-RSVP of that name", async () => {
+    const { userId, orgId, subId } = await setup();
+    expect(await getEventBySlug("kickoff")).toBeNull();
+    const top = await createEvent(
+      userId,
+      eventInput(orgId, { slug: "kickoff", title: "Top kickoff" }),
+    );
+    if (!top.ok) throw new Error("setup failed");
+    const found = await getEventBySlug("kickoff");
+    expect(found).toMatchObject({ id: top.id, title: "Top kickoff" });
+    expect(found?.id).not.toBe(subId);
+  });
+
+  it("finds a sub-RSVP by its parent's slug and its own", async () => {
+    const { subId } = await setup();
+    expect(await getEventBySlug("my-ysws", "kickoff")).toMatchObject({
+      id: subId,
+      slug: "kickoff",
+      title: "Sub kickoff",
+    });
+  });
+
+  it("finds nothing for the wrong parent or a missing sub-RSVP", async () => {
+    const { userId, orgId } = await setup();
+    await createEvent(userId, eventInput(orgId, { slug: "other-ysws" }));
+    await createEvent(userId, eventInput(orgId, { slug: "top-only" }));
+    expect(await getEventBySlug("other-ysws", "kickoff")).toBeNull();
+    expect(await getEventBySlug("no-such-ysws", "kickoff")).toBeNull();
+    expect(await getEventBySlug("my-ysws", "nope")).toBeNull();
+    // A top-level event is not a sub-RSVP of anything.
+    expect(await getEventBySlug("my-ysws", "top-only")).toBeNull();
+    expect(await getEventBySlug("my-ysws", "my-ysws")).toBeNull();
+  });
+
+  it("keeps a draft sub-RSVP away from the public lookup", async () => {
+    const { subId } = await setup();
+    expect(await getPublishedEventBySlug("my-ysws", "kickoff")).toBeNull();
+    await getPool().query(
+      "UPDATE events SET published_at = now() WHERE id = $1",
+      [subId],
+    );
+    expect(await getPublishedEventBySlug("my-ysws", "kickoff")).toMatchObject({
+      id: subId,
+    });
+    expect(await getPublishedEventBySlug("kickoff")).toBeNull();
+  });
+
+  it("only counts top-level events when checking a name is free", async () => {
+    await setup();
+    expect(await isEventSlugTaken("kickoff")).toBe(false);
+    expect(await isEventSlugTaken("my-ysws")).toBe(true);
   });
 });
 
