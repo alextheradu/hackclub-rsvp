@@ -1,5 +1,6 @@
+import { serializeRsvp } from "@/lib/api/serialize-rsvp";
 import { queueChannelInvites } from "@/lib/channel-invites";
-import { q, sql, withTx, type Queryable } from "@/lib/db";
+import { getPool, q, sql, withTx, type Queryable } from "@/lib/db";
 import { enqueue } from "@/lib/outbox";
 import { parseQuestions, validateAnswers, type Answers } from "@/lib/questions";
 import { decideStatus, promotionCount } from "@/lib/waitlist";
@@ -22,6 +23,38 @@ export const RSVP_ERROR_MESSAGES = {
   Extract<CreateRsvpResult, { error: string }>["error"],
   string
 >;
+
+export type WebhookType = "rsvp.created" | "rsvp.cancelled" | "rsvp.promoted";
+
+// One outbox job per live endpoint, in the caller's transaction, so a webhook
+// goes out exactly when the change commits. The RSVP is snapshotted now, so a
+// delayed retry still describes the change it announces.
+async function queueWebhooks(
+  client: Queryable,
+  eventId: number,
+  type: WebhookType,
+  rsvpId: number,
+): Promise<void> {
+  const endpoints = await q(client).many<{ id: string; slug: string }>(sql`
+    SELECT w.id, e.slug FROM webhook_endpoints w
+    JOIN events e ON e.id = w.event_id
+    WHERE w.event_id = ${eventId} AND w.revoked_at IS NULL`);
+  if (endpoints.length === 0) return;
+  const record = await getRsvpRecord(eventId, rsvpId, client);
+  if (!record) return;
+  const data = {
+    event: { slug: endpoints[0].slug },
+    rsvp: serializeRsvp(record),
+  };
+  for (const endpoint of endpoints) {
+    await enqueue(client, {
+      channel: "webhook",
+      kind: type,
+      payload: { endpointId: Number(endpoint.id), type, data },
+      dedupeKey: `webhook:${type}:${rsvpId}:${endpoint.id}`,
+    });
+  }
+}
 
 type NoticeKind = "rsvp_confirmed" | "rsvp_waitlisted" | "waitlist_promoted";
 
@@ -114,6 +147,7 @@ export async function createRsvp(
     const id = Number(inserted.id);
     const kind = status === "confirmed" ? "rsvp_confirmed" : "rsvp_waitlisted";
     await enqueueNotices(client, kind, id);
+    await queueWebhooks(client, eventId, "rsvp.created", id);
     return { id, status };
   });
 }
@@ -128,10 +162,17 @@ export async function cancelRsvp(
       SELECT capacity FROM events WHERE id = ${eventId} FOR UPDATE`);
     if (!event) return { promoted: [] };
 
-    const cancelled = await db.exec(sql`
+    const cancelled = await db.maybe<{ id: string }>(sql`
       UPDATE rsvps SET status = 'cancelled', status_changed_at = now()
-      WHERE event_id = ${eventId} AND user_id = ${userId} AND status <> 'cancelled'`);
+      WHERE event_id = ${eventId} AND user_id = ${userId} AND status <> 'cancelled'
+      RETURNING id`);
     if (!cancelled) return { promoted: [] };
+    await queueWebhooks(
+      client,
+      eventId,
+      "rsvp.cancelled",
+      Number(cancelled.id),
+    );
 
     return { promoted: await promoteWaitlist(client, eventId, event.capacity) };
   });
@@ -163,6 +204,7 @@ export async function promoteWaitlist(
     WHERE id = ANY(${next.map((row) => row.id)}::bigint[])`);
   for (const row of next) {
     await enqueueNotices(client, "waitlist_promoted", Number(row.id));
+    await queueWebhooks(client, eventId, "rsvp.promoted", Number(row.id));
   }
   return next.map((row) => Number(row.user_id));
 }
@@ -259,8 +301,9 @@ function toRecord(row: RsvpRecordRow): RsvpRecord {
 export async function getRsvpRecord(
   eventId: number,
   rsvpId: number,
+  db: Queryable = getPool(),
 ): Promise<RsvpRecord | null> {
-  const row = await q().maybe<RsvpRecordRow>(sql`
+  const row = await q(db).maybe<RsvpRecordRow>(sql`
     SELECT r.id, r.status, r.created_at, r.status_changed_at, u.name, u.email, u.slack_id, r.answers
     FROM rsvps r
     JOIN users u ON u.id = r.user_id

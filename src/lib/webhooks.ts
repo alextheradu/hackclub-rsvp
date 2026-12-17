@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { isIP } from "node:net";
 import { parse } from "tldts";
-import { q, sql, withTx } from "@/lib/db";
+import { getPool, q, sql, withTx } from "@/lib/db";
+import { enqueue } from "@/lib/outbox";
 import { rootDomain } from "@/lib/domain";
 
 export const MAX_WEBHOOKS_PER_EVENT = 3;
@@ -124,4 +125,31 @@ export async function revokeWebhook(
     WHERE w.id = ${webhookId} AND w.event_id = ${eventId} AND w.revoked_at IS NULL
       AND e.id = w.event_id AND m.user_id = ${userId}`);
   return rows > 0;
+}
+
+// Queues a webhook.test delivery through the outbox, like a real event, so it
+// exercises the same signing, SSRF checks and retries. False when the
+// endpoint isn't live or the user isn't in the event's org.
+export async function sendTestWebhook(
+  userId: number,
+  eventId: number,
+  webhookId: number,
+): Promise<boolean> {
+  const row = await q().maybe<{ slug: string }>(sql`
+    SELECT e.slug FROM webhook_endpoints w
+    JOIN events e ON e.id = w.event_id
+    JOIN org_members m ON m.org_id = e.org_id
+    WHERE w.id = ${webhookId} AND w.event_id = ${eventId}
+      AND w.revoked_at IS NULL AND m.user_id = ${userId}`);
+  if (!row) return false;
+  await enqueue(getPool(), {
+    channel: "webhook",
+    kind: "webhook.test",
+    payload: {
+      endpointId: webhookId,
+      type: "webhook.test",
+      data: { event: { slug: row.slug } },
+    },
+  });
+  return true;
 }

@@ -183,3 +183,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.keyActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}

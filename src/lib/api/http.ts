@@ -2,8 +2,10 @@ import { authenticateApiKey, type ApiKeyAuth } from "@/lib/api-keys";
 import { rootDomain } from "@/lib/domain";
 import { getEventBySlug, type PublicEvent } from "@/lib/events";
 import { clientIp, hit } from "@/lib/ratelimit";
-import type { RsvpRecord, RsvpSummary } from "@/lib/rsvps";
+import type { RsvpSummary } from "@/lib/rsvps";
 import { eventUrl, validateSlug } from "@/lib/slug";
+
+export { serializeRsvp } from "@/lib/api/serialize-rsvp";
 
 export const IP_LIMIT_PER_MINUTE = 300;
 export const KEY_LIMIT_PER_MINUTE = 300;
@@ -156,21 +158,6 @@ export function serializeEvent(
           ? null
           : Math.max(event.capacity - summary.confirmedCount, 0),
     },
-  };
-}
-
-export function serializeRsvp(rsvp: RsvpRecord) {
-  return {
-    id: rsvp.id,
-    status: rsvp.status,
-    created_at: rsvp.createdAt.toISOString(),
-    status_changed_at: rsvp.statusChangedAt.toISOString(),
-    attendee: {
-      name: rsvp.name,
-      email: rsvp.email,
-      slack_id: rsvp.slackId,
-    },
-    answers: rsvp.answers,
   };
 }
 

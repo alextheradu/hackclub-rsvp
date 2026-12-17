@@ -2,11 +2,13 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import { enqueue } from "@/lib/outbox";
+import { cancelRsvp, createRsvp } from "@/lib/rsvps";
 import {
   createWebhook,
   listWebhooks,
   MAX_WEBHOOKS_PER_EVENT,
   revokeWebhook,
+  sendTestWebhook,
 } from "@/lib/webhooks";
 import { signWebhook, webhookSender } from "@/lib/webhook-sender";
 import { runMigrations } from "../scripts/migrate.mjs";
@@ -246,5 +248,133 @@ describe("webhookSender", () => {
     });
     await send(job(hook.id));
     expect(posted).toBe(false);
+  });
+});
+
+describe("queued webhook events", () => {
+  async function webhookJobs() {
+    const { rows } = await getPool().query(
+      "SELECT kind, payload FROM outbox WHERE channel = 'webhook' ORDER BY id",
+    );
+    return rows as {
+      kind: string;
+      payload: {
+        endpointId: number;
+        type: string;
+        data: { event: { slug: string }; rsvp: { id: number; status: string } };
+      };
+    }[];
+  }
+
+  async function withEndpoint(capacity: number | null = null) {
+    const ctx = await setup();
+    await getPool().query("UPDATE events SET capacity = $1", [capacity]);
+    const made = await createWebhook(
+      ctx.organizer,
+      ctx.eventId,
+      "https://example.com/hook",
+    );
+    if (!made.ok) throw new Error(made.reason);
+    return { ...ctx, endpointId: made.id };
+  }
+
+  it("queues rsvp.created with a snapshot of the RSVP", async () => {
+    const { eventId, endpointId } = await withEndpoint();
+    const ada = await makeUser("ada");
+    const made = await createRsvp(eventId, ada);
+    if ("error" in made) throw new Error(made.error);
+
+    expect(await webhookJobs()).toEqual([
+      {
+        kind: "rsvp.created",
+        payload: {
+          endpointId,
+          type: "rsvp.created",
+          data: {
+            event: { slug: "my-event" },
+            rsvp: expect.objectContaining({
+              id: made.id,
+              status: "confirmed",
+              attendee: expect.objectContaining({ email: "ada@example.com" }),
+            }),
+          },
+        },
+      },
+    ]);
+  });
+
+  it("queues rsvp.cancelled, then rsvp.promoted for whoever gets the seat", async () => {
+    const { eventId } = await withEndpoint(1);
+    const ada = await makeUser("ada");
+    const bob = await makeUser("bob");
+    await createRsvp(eventId, ada);
+    const waiting = await createRsvp(eventId, bob);
+    if ("error" in waiting) throw new Error(waiting.error);
+    expect(waiting.status).toBe("waitlisted");
+
+    await cancelRsvp(eventId, ada);
+    const jobs = await webhookJobs();
+    expect(jobs.map((j) => [j.kind, j.payload.data.rsvp.status])).toEqual([
+      ["rsvp.created", "confirmed"],
+      ["rsvp.created", "waitlisted"],
+      ["rsvp.cancelled", "cancelled"],
+      ["rsvp.promoted", "confirmed"],
+    ]);
+    expect(jobs[3].payload.data.rsvp.id).toBe(waiting.id);
+
+    await cancelRsvp(eventId, ada); // Already cancelled: no second event.
+    expect(await webhookJobs()).toHaveLength(4);
+  });
+
+  it("queues nothing without a live endpoint", async () => {
+    const { eventId, organizer, endpointId } = await withEndpoint();
+    await revokeWebhook(organizer, eventId, endpointId);
+    await createRsvp(eventId, await makeUser("ada"));
+    expect(await webhookJobs()).toEqual([]);
+  });
+
+  it("queues one job per live endpoint", async () => {
+    const { eventId, organizer } = await withEndpoint();
+    const second = await createWebhook(
+      organizer,
+      eventId,
+      "https://example.org/hook",
+    );
+    if (!second.ok) throw new Error(second.reason);
+    await createRsvp(eventId, await makeUser("ada"));
+    const ids = (await webhookJobs()).map((j) => j.payload.endpointId);
+    expect(ids).toHaveLength(2);
+    expect(ids).toContain(second.id);
+  });
+});
+
+describe("sendTestWebhook", () => {
+  it("queues a webhook.test for a live endpoint, for org members only", async () => {
+    const { eventId, organizer, outsider } = await setup();
+    const made = await createWebhook(
+      organizer,
+      eventId,
+      "https://example.com/hook",
+    );
+    if (!made.ok) throw new Error(made.reason);
+
+    expect(await sendTestWebhook(outsider, eventId, made.id)).toBe(false);
+    expect(await sendTestWebhook(organizer, eventId, made.id)).toBe(true);
+    const { rows } = await getPool().query(
+      "SELECT kind, payload FROM outbox WHERE channel = 'webhook'",
+    );
+    expect(rows).toEqual([
+      {
+        kind: "webhook.test",
+        payload: {
+          endpointId: made.id,
+          type: "webhook.test",
+          data: { event: { slug: "my-event" } },
+        },
+      },
+    ]);
+
+    await revokeWebhook(organizer, eventId, made.id);
+    expect(await sendTestWebhook(organizer, eventId, made.id)).toBe(false);
   });
 });

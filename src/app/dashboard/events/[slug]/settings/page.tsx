@@ -5,6 +5,7 @@ import { listApiKeys } from "@/lib/api-keys";
 import { rootDomain } from "@/lib/domain";
 import { getEventDomain } from "@/lib/domains";
 import { eventFormValues } from "@/lib/event-form";
+import { listWebhooks } from "@/lib/webhooks";
 import { ApiKeys } from "../ApiKeys";
 import { BroadcastForm } from "../BroadcastForm";
 import { CancelEventButton } from "../CancelEventButton";
@@ -12,6 +13,7 @@ import { DomainSettings } from "../DomainSettings";
 import { QuestionsEditor } from "../QuestionsEditor";
 import { ReinviteChannelButton } from "../ReinviteChannelButton";
 import { ShareLink } from "../ShareLink";
+import { Webhooks } from "../Webhooks";
 import { EditEventForm } from "../_components/EditEventForm";
 import { getEventCounts, getManagedEvent } from "../data";
 import dash from "../../../page.module.css";
@@ -48,9 +50,10 @@ function SettingsSkeleton() {
 async function Settings({ params }: Pick<Props, "params">) {
   const { slug } = await params;
   const { user, event } = await getManagedEvent(slug);
-  const [counts, apiKeys, domain] = await Promise.all([
+  const [counts, apiKeys, webhooks, domain] = await Promise.all([
     getEventCounts(event.id),
     listApiKeys(user.id, event.id),
+    listWebhooks(user.id, event.id),
     getEventDomain(event.id),
   ]);
 
@@ -186,6 +189,27 @@ async function Settings({ params }: Pick<Props, "params">) {
             lastUsed: key.lastUsedAt
               ? key.lastUsedAt.toISOString().slice(0, 10)
               : null,
+          }))}
+        />
+      </section>
+
+      <section className={styles.section} aria-labelledby="webhooks-heading">
+        <div>
+          <h2 id="webhooks-heading" className={styles.sectionTitle}>
+            Webhooks
+          </h2>
+          <p className={styles.sectionText}>
+            We POST to your server when someone RSVPs, cancels or gets off the
+            waitlist, signed with a secret.{" "}
+            <Link href="/docs#webhooks">How to verify it</Link>.
+          </p>
+        </div>
+        <Webhooks
+          slug={event.slug}
+          hooks={(webhooks ?? []).map((hook) => ({
+            id: hook.id,
+            url: hook.url,
+            added: hook.createdAt.toISOString().slice(0, 10),
           }))}
         />
       </section>

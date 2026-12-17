@@ -38,6 +38,12 @@ import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { deleteRsvp } from "@/lib/rsvps";
 import { CHANNEL_CHECK_MESSAGES, checkSlackChannel } from "@/lib/slack-channel";
 import { validateSlug } from "@/lib/slug";
+import {
+  createWebhook,
+  MAX_WEBHOOKS_PER_EVENT,
+  revokeWebhook,
+  sendTestWebhook,
+} from "@/lib/webhooks";
 import { parseThemeForm } from "@/lib/theme";
 
 // Site admins only: organizers can't delete RSVPs, so this checks the admin
@@ -457,4 +463,75 @@ export async function removeDomainAction(
 
   revalidateDomain(slug);
   return { error: null, done: `Removed ${result.host}.` };
+}
+
+export type CreateWebhookState = {
+  error: string | null;
+  // Shown once. It can't be read back after this response.
+  created: { url: string; secret: string } | null;
+};
+
+const WEBHOOK_ERRORS = {
+  format: "Enter a full URL, like https://example.com/hooks/rsvp.",
+  https: "Use an https:// URL.",
+  host: "Use a public hostname on port 443. Local, private and IP addresses aren't allowed.",
+  limit: `An event can have ${MAX_WEBHOOKS_PER_EVENT} webhooks. Remove one first.`,
+  not_member: "Event not found.",
+} as const;
+
+async function webhookContext(slug: string) {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
+  const allowed = (await hit(`webhook:user:${user.id}`, 10, 60)).allowed;
+  const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
+  return { user, allowed, event };
+}
+
+export async function createWebhookAction(
+  slug: string,
+  _prev: CreateWebhookState,
+  formData: FormData,
+): Promise<CreateWebhookState> {
+  const fail = (error: string): CreateWebhookState => ({
+    error,
+    created: null,
+  });
+  const { user, allowed, event } = await webhookContext(slug);
+  if (!allowed) return fail(RATE_LIMIT_MESSAGE);
+  if (!event) return fail("Event not found.");
+
+  const url = formData.get("url");
+  const result = await createWebhook(
+    user.id,
+    event.id,
+    typeof url === "string" ? url : "",
+  );
+  if (!result.ok) return fail(WEBHOOK_ERRORS[result.reason]);
+
+  revalidatePath(`/dashboard/events/${slug}/settings`);
+  return { error: null, created: { url: result.url, secret: result.secret } };
+}
+
+export async function revokeWebhookAction(
+  slug: string,
+  webhookId: number,
+): Promise<void> {
+  const { user, allowed, event } = await webhookContext(slug);
+  if (!allowed || !event) return;
+  await revokeWebhook(user.id, event.id, webhookId);
+  revalidatePath(`/dashboard/events/${slug}/settings`);
+}
+
+export type TestWebhookState = { message: string | null };
+
+export async function testWebhookAction(
+  slug: string,
+  webhookId: number,
+): Promise<TestWebhookState> {
+  const { user, allowed, event } = await webhookContext(slug);
+  if (!allowed) return { message: RATE_LIMIT_MESSAGE };
+  if (!event || !(await sendTestWebhook(user.id, event.id, webhookId))) {
+    return { message: "That webhook is gone. Refresh the page." };
+  }
+  return { message: "Test queued. It arrives within a few seconds." };
 }
