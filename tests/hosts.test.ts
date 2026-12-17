@@ -249,3 +249,25 @@ describe("logo paths", () => {
     );
   });
 });
+
+describe("health check", () => {
+  it("is never rewritten, whatever Host the probe sends", () => {
+    for (const host of [
+      "hackclub.rsvp",
+      "my-ysws.hackclub.rsvp",
+      "rsvp.theirysws.org",
+      "app:3000",
+      "10.0.3.7:3000",
+      "",
+    ]) {
+      expect(
+        rewriteTarget(host, "/api/health", "hackclub.rsvp"),
+        host,
+      ).toBeNull();
+    }
+    // Only that exact path.
+    expect(
+      rewriteTarget("app:3000", "/api/health/x", "hackclub.rsvp"),
+    ).not.toBeNull();
+  });
+});

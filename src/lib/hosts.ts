@@ -14,6 +14,7 @@ const DEV_SUFFIX = ".devtunnels.ms";
 // Only letters, digits, dots and hyphens may be placed in a path segment.
 const HOSTNAME = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/;
 export const UNKNOWN_HOST = "unknown";
+export const HEALTH_PATH = "/api/health";
 
 // "Example.org:3000" -> "example.org". Keeps a bracketed IPv6 address whole.
 export function hostnameOf(host: string): string {
@@ -49,6 +50,10 @@ export function rewriteTarget(
   ROOT: string = rootDomain(),
 ): string | null {
   const hostname = hostnameOf(host);
+
+  // A container health check arrives with an internal Host (an IP, "app"),
+  // which would otherwise be treated as someone's custom domain and 404.
+  if (pathname === HEALTH_PATH) return null;
 
   // /cd is internal: only this function may send a request there. Asked for
   // directly on an app host, it goes to a host that never matches, so it 404s.
