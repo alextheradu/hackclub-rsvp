@@ -230,6 +230,34 @@
     background 150ms var(--ease-out);
 }
 
+.themeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.themeSelect {
+  min-width: 0;
+  max-width: 150px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.themeSelect:hover {
+  border-color: var(--line-strong);
+}
+
 .menuItem:hover,
 .menuItem:focus-visible {
   outline-offset: -2px;

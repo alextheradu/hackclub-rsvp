@@ -4,6 +4,7 @@ import Image from "next/image";
 import { startTransition, useActionState, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import buttons from "@/components/buttons.module.css";
+import { applyPalette, matchingPalette, PALETTES } from "@/lib/palettes";
 import {
   ACCENT_PRESETS,
   BUTTON_LABEL_MAX,
@@ -158,6 +159,9 @@ const BUTTON: Choice[] = [
   },
 ];
 
+// What the stock dark and light pages look like, for their swatches.
+const STOCK = { dark: "#17171c", light: "#f7f7f8" } as const;
+
 // The color a custom background starts on: warm paper.
 const FIRST_BACKGROUND = "#f4efe6";
 
@@ -176,6 +180,7 @@ function Preview({
   return (
     <div
       className={styles.preview}
+      data-base-theme
       data-layout={theme.layout}
       data-backdrop={theme.backdrop}
       data-button={theme.button}
@@ -373,6 +378,40 @@ export function DesignForm({ slug, initial, url, preview, uploads }: Props) {
           />
 
           <Section title="Color">
+            <fieldset className={styles.group}>
+              <legend className={form.label}>
+                Theme
+                <span className={styles.paletteName}>
+                  {matchingPalette(theme)?.name ?? "Custom"}
+                </span>
+              </legend>
+              <div className={styles.palettes}>
+                {PALETTES.map((palette) => (
+                  <button
+                    key={palette.id}
+                    type="button"
+                    className={styles.palette}
+                    style={
+                      {
+                        "--swatch": palette.background ?? STOCK[palette.mode],
+                        "--dot": palette.accent,
+                      } as CSSProperties
+                    }
+                    title={palette.name}
+                    aria-label={palette.name}
+                    aria-pressed={matchingPalette(theme)?.id === palette.id}
+                    onClick={() => {
+                      setTheme((current) => applyPalette(current, palette));
+                      setDirty(true);
+                    }}
+                  />
+                ))}
+              </div>
+              <p className={form.hint}>
+                Sets the page color and the accent. Change either below to make
+                it your own.
+              </p>
+            </fieldset>
             <fieldset className={styles.group}>
               <legend className={form.label}>Accent</legend>
               <div className={styles.swatches}>

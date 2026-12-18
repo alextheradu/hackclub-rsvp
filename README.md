@@ -27,7 +27,8 @@ this platform is intended as a replacement (or a step up, if you will) for some 
 - slack: confirmation dms, link previews with an rsvp button, and auto-inviting attendees to an event's channel
 - custom domains: organizers can point their own subdomain (like `rsvp.theirysws.org`) at an event
 - webhooks and an embeddable widget for ysws sites
-- a design tab for each event's page: colors, fonts, button styles, plus uploading your own logo and font
+- a design tab for each event's page: one-click themes (catppuccin, nord, dracula, gruvbox, light and ~35 more), colors, fonts, button styles, plus uploading your own logo and font
+- the same themes for the dashboard itself, picked from the account menu and saved locally in your browser
 - events under a ysws (a kickoff call, a workshop…): each gets its own page at `ysws.hackclub.rsvp/kickoff`, its own capacity, waitlist and questions, and the ysws can require people to rsvp to it first
 
 ## tech stack

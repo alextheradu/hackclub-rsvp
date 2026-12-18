@@ -1,4 +1,7 @@
-:root {
+/* [data-base-theme] restarts the stock colors inside a themed dashboard, for
+   anything that previews an event page. */
+:root,
+[data-base-theme] {
   --background: oklch(0.155 0.003 285);
   --surface: oklch(0.2 0.004 285);
   --raised: oklch(0.245 0.005 285);
@@ -36,6 +39,14 @@
 html {
   height: 100%;
   color-scheme: dark;
+}
+
+[data-base-theme] {
+  color-scheme: dark;
+  /* Set by a dashboard theme; an event page falls back to the house ones. */
+  --accent-lip: initial;
+  --on-accent: initial;
+  --btn-shadow: initial;
 }
 
 html,

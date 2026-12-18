@@ -23,6 +23,66 @@
   margin-bottom: 6px;
 }
 
+/* One-click color themes: the page color with a dot of the accent. */
+
+.paletteName {
+  margin-left: 8px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.palettes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.palette {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--swatch);
+  cursor: pointer;
+  transition: transform 200ms var(--ease-pop);
+}
+
+.palette::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 12px;
+  height: 12px;
+  margin: auto;
+  border-radius: 999px;
+  background: var(--dot);
+}
+
+.palette[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--background),
+    0 0 0 4px var(--foreground);
+}
+
+@media (hover: hover) {
+  .palette:hover {
+    transform: scale(1.1);
+  }
+}
+
+.palette:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .palette:hover {
+    transform: none;
+  }
+}
+
 .swatches {
   display: flex;
   flex-wrap: wrap;

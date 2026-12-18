@@ -2,6 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { isAdminEmail } from "@/lib/admin";
 import type { CurrentUser } from "@/lib/auth";
+import { APP_THEME_SCRIPT, appThemeCss } from "@/lib/palettes";
+import { ThemePicker } from "./ThemePicker";
 import styles from "./TopBar.module.css";
 
 export type Crumb = { label: string; href?: string };
@@ -11,11 +13,19 @@ type Props = {
   crumbs?: Crumb[];
 };
 
+// Built once: it is the same for everyone.
+const THEME_CSS = appThemeCss();
+
 export function TopBar({ user, crumbs = [] }: Props) {
   const displayName = user ? user.name || user.email : "";
 
   return (
     <header className={styles.topbar}>
+      {/* The dashboard's themes, and the saved one applied before the page
+          paints. They live here so they exist wherever this bar does and
+          nowhere else: an event's public page keeps its own design. */}
+      <style>{THEME_CSS}</style>
+      <script dangerouslySetInnerHTML={{ __html: APP_THEME_SCRIPT }} />
       <a className={styles.skip} href="#main">
         Skip to content
       </a>
@@ -99,6 +109,7 @@ export function TopBar({ user, crumbs = [] }: Props) {
                   Admin panel
                 </Link>
               )}
+              <ThemePicker />
               <form method="POST" action="/logout">
                 <button type="submit" className={styles.menuItem}>
                   Sign out

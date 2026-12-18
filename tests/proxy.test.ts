@@ -28,8 +28,8 @@ describe("proxy: the landing page for someone already signed in", () => {
     ]) {
       const res = visit(url, session());
       expect(res.status).toBe(307);
-      // Relative, so the visitor's own host and scheme are kept.
-      expect(res.headers.get("location")).toBe("/dashboard");
+      // Same host; Next sends it to the browser as a relative "/dashboard".
+      expect(res.headers.get("location")).toBe(new URL("/dashboard", url).href);
       expect(res.headers.get("cache-control")).toBe("no-store");
     }
   });

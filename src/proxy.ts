@@ -21,13 +21,13 @@ export function proxy(request: NextRequest) {
   const target = rewriteTarget(request.headers.get("host") ?? "", pathname);
   if (!target) {
     // "/" with no rewrite is the landing page, which a signed-in visitor has
-    // no use for. A relative Location keeps whatever host and scheme the
-    // visitor used; behind the tunnel this server doesn't see the real ones.
+    // no use for.
     if (pathname === "/" && signedIn(request)) {
-      return new NextResponse(null, {
-        status: 307,
-        headers: { Location: "/dashboard", "Cache-Control": "no-store" },
-      });
+      const url = request.nextUrl.clone();
+      url.pathname = "/dashboard";
+      const response = NextResponse.redirect(url);
+      response.headers.set("Cache-Control", "no-store");
+      return response;
     }
     return NextResponse.next();
   }
