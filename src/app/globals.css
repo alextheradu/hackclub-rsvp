@@ -53,6 +53,10 @@ html,
 body {
   max-width: 100vw;
   overflow-x: hidden;
+  /* hidden turns body into a scroll container that never scrolls, and
+     position: sticky then has nothing to stick to. clip cuts off the same
+     overflow without that; hidden stays for browsers that don't know clip. */
+  overflow-x: clip;
 }
 
 body {

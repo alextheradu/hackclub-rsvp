@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import { toLocalDateTime } from "@/lib/datetime";
-import { listSubRsvps } from "@/lib/events";
 import { getFeedbackSummary } from "@/lib/feedback";
 import { getRecentRsvps, getRsvpDays } from "@/lib/roster";
 import { buildTimeline } from "@/lib/rsvp-timeline";
+import { getViewStats } from "@/lib/views";
 import { OverviewSkeleton, OverviewView } from "./_components/OverviewView";
-import { getEventCounts, getManagedEvent } from "./data";
+import { getEventCounts, getManagedEvent, getSubRsvps } from "./data";
 
 type Props = PageProps<"/dashboard/events/[slug]">;
 
@@ -14,12 +14,13 @@ async function Overview({ params }: Pick<Props, "params">) {
   const { user, event } = await getManagedEvent(slug);
   // Only a top-level YSWS has events under it.
   const isProgram = event.kind === "ysws" && event.parentId === null;
-  const [counts, recent, days, feedback, subs] = await Promise.all([
+  const [counts, recent, days, feedback, subs, views] = await Promise.all([
     getEventCounts(event.id),
     getRecentRsvps(user.id, event.id, 5),
     getRsvpDays(user.id, event.id),
     getFeedbackSummary(event.id),
-    isProgram ? listSubRsvps(event.id) : null,
+    isProgram ? getSubRsvps(event.id) : null,
+    getViewStats(event.id),
   ]);
 
   const now = new Date();
@@ -41,6 +42,7 @@ async function Overview({ params }: Pick<Props, "params">) {
       timeline={timeline}
       feedback={feedback}
       subs={subs}
+      views={views}
       now={now}
     />
   );

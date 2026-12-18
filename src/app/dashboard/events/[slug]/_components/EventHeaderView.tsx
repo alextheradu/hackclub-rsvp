@@ -1,9 +1,10 @@
 import { isLive } from "@/lib/event-list";
-import type { PublicEvent } from "@/lib/events";
+import type { EventSummary, PublicEvent } from "@/lib/events";
 import { formatEventWhen } from "@/lib/format";
 import { eventKey } from "@/lib/slug";
 import type { CurrentUser } from "@/lib/auth";
 import { Chip } from "@/components/Chip";
+import { Segmented } from "@/components/Segmented";
 import { Tabs } from "@/components/Tabs";
 import { TopBar } from "../../../_components/TopBar";
 import { PublishEventButton } from "../PublishEventButton";
@@ -12,16 +13,19 @@ import styles from "../layout.module.css";
 type Props = {
   user: CurrentUser;
   event: PublicEvent;
+  // The sub-RSVPs of the program this event is, or is under.
+  subs: EventSummary[];
   rsvpCount: number;
   now: Date;
 };
 
-export function EventHeaderView({ user, event, rsvpCount, now }: Props) {
+export function EventHeaderView({ user, event, subs, rsvpCount, now }: Props) {
   const live = isLive(event, now);
   const end = event.endsAt ?? event.startsAt;
   const ended = !event.cancelled && !live && end !== null && end < now;
   const key = eventKey(event);
   const base = `/dashboard/events/${key}`;
+  const programSlug = event.parentSlug ?? event.slug;
 
   return (
     <>
@@ -41,6 +45,36 @@ export function EventHeaderView({ user, event, rsvpCount, now }: Props) {
         ]}
       />
       <div className={styles.head}>
+        {subs.length > 0 && (
+          <div className={styles.family}>
+            <Segmented
+              label="Program and its events"
+              value={key}
+              options={[
+                {
+                  value: programSlug,
+                  label: event.parentTitle ?? event.title,
+                  href: `/dashboard/events/${programSlug}`,
+                },
+                ...subs.map((sub) => {
+                  const subKey = eventKey({
+                    slug: sub.slug,
+                    parentSlug: programSlug,
+                  });
+                  return {
+                    value: subKey,
+                    label: sub.cancelled
+                      ? `${sub.title} (cancelled)`
+                      : sub.published
+                        ? sub.title
+                        : `${sub.title} (draft)`,
+                    href: `/dashboard/events/${subKey}`,
+                  };
+                }),
+              ]}
+            />
+          </div>
+        )}
         <div className={styles.titleLine}>
           <h1 className={styles.title}>{event.title}</h1>
           {!event.published && <Chip tone="yellow">Draft</Chip>}

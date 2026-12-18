@@ -5,7 +5,7 @@ import {
   EventHeaderSkeleton,
   EventHeaderView,
 } from "./_components/EventHeaderView";
-import { getEventCounts, getManagedEvent } from "./data";
+import { getEventCounts, getManagedEvent, getSubRsvps } from "./data";
 import styles from "./layout.module.css";
 
 type Props = LayoutProps<"/dashboard/events/[slug]">;
@@ -26,11 +26,17 @@ export async function generateMetadata({
 async function EventHeader({ params }: Pick<Props, "params">) {
   const { slug } = await params;
   const { user, event } = await getManagedEvent(slug);
-  const counts = await getEventCounts(event.id);
+  // The program this page belongs to: itself, or the one it sits under.
+  const programId = event.parentId ?? (event.kind === "ysws" ? event.id : null);
+  const [counts, subs] = await Promise.all([
+    getEventCounts(event.id),
+    programId === null ? [] : getSubRsvps(programId),
+  ]);
   return (
     <EventHeaderView
       user={user}
       event={event}
+      subs={subs}
       rsvpCount={counts.confirmedCount + counts.waitlistedCount}
       now={new Date()}
     />

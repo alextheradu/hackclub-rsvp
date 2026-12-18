@@ -10,6 +10,7 @@ import { eventCountdown, formatEventWhen, timeAgo } from "@/lib/format";
 import type { RosterEntry } from "@/lib/roster";
 import type { TimelinePoint } from "@/lib/rsvp-timeline";
 import type { RsvpSummary } from "@/lib/rsvps";
+import { rsvpRate, type ViewStats } from "@/lib/views";
 import { eventKey, eventUrl } from "@/lib/slug";
 import buttons from "@/components/buttons.module.css";
 import { Chip } from "@/components/Chip";
@@ -29,6 +30,7 @@ type Props = {
   feedback: FeedbackSummary;
   // The events under a program, or null for an event that can't have any.
   subs: EventSummary[] | null;
+  views: ViewStats;
   now: Date;
 };
 
@@ -39,6 +41,7 @@ export function OverviewView({
   timeline,
   feedback,
   subs,
+  views,
   now,
 }: Props) {
   const going = counts.confirmedCount;
@@ -50,6 +53,7 @@ export function OverviewView({
   const lastWeek = timeline.slice(-7).reduce((sum, p) => sum + p.added, 0);
   const fill =
     event.capacity === null ? null : Math.round((going / event.capacity) * 100);
+  const rate = rsvpRate(views.rsvpsSinceFirstView, views.visitors);
 
   return (
     <div className={styles.overview}>
@@ -143,6 +147,32 @@ export function OverviewView({
         <div>
           <dt>Last 7 days</dt>
           <dd>+{lastWeek}</dd>
+        </div>
+        <div>
+          <dt title="People who opened the public page, counted once a day each. Organizers and link previews aren't counted.">
+            Visitors
+          </dt>
+          <dd>
+            {views.visitors}
+            <span className={styles.statRest}>
+              {" "}
+              · {views.visitorsThisWeek} this week
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt title="Visitors who went on to RSVP.">RSVP rate</dt>
+          <dd>
+            {rate === null ? (
+              <span className={styles.unset}>Not enough data</span>
+            ) : (
+              `${rate}%`
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt title="People who RSVPed and then left.">Dropped out</dt>
+          <dd>{views.droppedOut}</dd>
         </div>
         <div>
           <dt>Status</dt>

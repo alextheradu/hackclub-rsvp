@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { canManageEvent, getEventByKey } from "@/lib/events";
+import { canManageEvent, getEventByKey, listSubRsvps } from "@/lib/events";
 import { getRsvpSummary } from "@/lib/rsvps";
 import { parseEventKey } from "@/lib/slug";
 
@@ -22,3 +22,6 @@ export const getManagedEvent = cache(async (slug: string) => {
 export const getEventCounts = cache((eventId: number) =>
   getRsvpSummary(eventId, null),
 );
+
+// The header's switcher and the overview's list both need these.
+export const getSubRsvps = cache(listSubRsvps);

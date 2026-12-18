@@ -41,6 +41,13 @@
   font-size: var(--text-xs);
 }
 
+/* Many sub-RSVPs scroll sideways instead of pushing the page wider. */
+.family {
+  margin: -24px 0 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
 .titleLine {
   display: flex;
   align-items: center;

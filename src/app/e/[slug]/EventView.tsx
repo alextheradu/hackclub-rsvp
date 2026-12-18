@@ -1,6 +1,7 @@
 import { cache, Suspense } from "react";
 import type { CSSProperties } from "react";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
@@ -24,6 +25,7 @@ import {
 } from "@/lib/slug";
 import { themeCss } from "@/lib/theme";
 import { fontFamily } from "@/lib/theme-fonts";
+import { isBot, recordView, viewDay, visitorKey } from "@/lib/views";
 import styles from "./page.module.css";
 import { RsvpAction } from "./RsvpAction";
 import { ShareButton } from "./ShareButton";
@@ -141,6 +143,33 @@ async function RsvpSection({
   );
 }
 
+// Counts this visit for the organizer's dashboard. Renders nothing, and sits
+// in its own Suspense so the page never waits for it.
+async function TrackView({ eventId }: { eventId: number }) {
+  const head = await headers();
+  const userAgent = head.get("user-agent");
+  const secret = process.env.SESSION_SECRET;
+  // A browser fetching the page ahead of a click hasn't shown it to anyone.
+  const prefetch = (head.get("sec-purpose") ?? "").includes("prefetch");
+  if (!secret || !userAgent || isBot(userAgent) || prefetch) return null;
+  try {
+    // Organizers checking their own page aren't the audience.
+    const user = await getCurrentUser();
+    if (user && (await canManageEvent(user.id, eventId))) return null;
+    const day = viewDay(new Date());
+    // Only Cloudflare's header: the tunnel is the one way in. See clientIp.
+    const ip = head.get("cf-connecting-ip") ?? "unknown";
+    await recordView(eventId, day, visitorKey(ip, userAgent, day, secret));
+  } catch (error) {
+    // A missed count must never break the page.
+    console.error(
+      "view count failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+  }
+  return null;
+}
+
 // The line under a sub-RSVP's name in its program's list.
 function subLine(item: EventSummary, showCount: boolean): string {
   if (item.cancelled) return "Cancelled";
@@ -226,6 +255,11 @@ export async function EventView({
       }
     >
       <style>{themeCss(theme, customFont)}</style>
+      {published && (
+        <Suspense fallback={null}>
+          <TrackView eventId={event.id} />
+        </Suspense>
+      )}
       {!published && (
         <p className={styles.draft} role="status">
           <strong>Draft.</strong> Only organizers can see this page.{" "}
