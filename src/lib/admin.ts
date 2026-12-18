@@ -1,5 +1,6 @@
-import type { EventKind } from "@/lib/slug";
-import { q, sql } from "@/lib/db";
+import { eventKey, type EventKind } from "@/lib/slug";
+import { q, sql, withTx } from "@/lib/db";
+import { getEventByKey } from "@/lib/events";
 import { removeDomain } from "@/lib/domains";
 import { discardLogo } from "@/lib/logo";
 import { r2FromEnv, type ObjectStorage } from "@/lib/r2";
@@ -78,6 +79,10 @@ export type AdminEvent = {
   cancelled: boolean;
   published: boolean;
   orgName: string;
+  // For a sub-RSVP: the slug of the program it is under.
+  parentSlug: string | null;
+  // Names the event to every admin action: "my-ysws" or "my-ysws.kickoff".
+  key: string;
   confirmed: number;
   waitlisted: number;
   // Whether the viewing admin is already an organizer of the event's org.
@@ -100,6 +105,7 @@ export async function listAllEvents(
     cancelled: boolean;
     published: boolean;
     org_name: string;
+    parent_slug: string | null;
     confirmed: number;
     waitlisted: number;
     member: boolean;
@@ -108,7 +114,7 @@ export async function listAllEvents(
     SELECT e.slug, e.title, e.kind, e.starts_at, e.timezone,
            e.cancelled_at IS NOT NULL AS cancelled,
            e.published_at IS NOT NULL AS published, o.name AS org_name,
-           c.confirmed, c.waitlisted,
+           p.slug AS parent_slug, c.confirmed, c.waitlisted,
            EXISTS (SELECT 1 FROM org_members m
                    WHERE m.org_id = e.org_id AND m.user_id = ${adminId}) AS member,
            EXISTS (SELECT 1 FROM org_members m
@@ -116,15 +122,13 @@ export async function listAllEvents(
                      AND m.role = 'admin') AS joined
     FROM events e
     JOIN orgs o ON o.id = e.org_id
+    LEFT JOIN events p ON p.id = e.parent_id
     CROSS JOIN LATERAL (
       SELECT count(*) FILTER (WHERE r.status = 'confirmed')::int AS confirmed,
              count(*) FILTER (WHERE r.status = 'waitlisted')::int AS waitlisted
       FROM rsvps r WHERE r.event_id = e.id
     ) c
-    -- shortcut: sub-RSVPs are left out, because every action on this page
-    -- finds its event by top-level slug; list them once actions can name one.
-    WHERE e.parent_id IS NULL
-      AND (e.title ILIKE ${pattern} OR e.slug ILIKE ${pattern} OR o.name ILIKE ${pattern})
+    WHERE e.title ILIKE ${pattern} OR e.slug ILIKE ${pattern} OR o.name ILIKE ${pattern}
     ORDER BY e.created_at DESC, e.id DESC
     LIMIT ${LIMIT}`);
   return rows.map((row) => ({
@@ -136,6 +140,8 @@ export async function listAllEvents(
     cancelled: row.cancelled,
     published: row.published,
     orgName: row.org_name,
+    parentSlug: row.parent_slug,
+    key: eventKey({ slug: row.slug, parentSlug: row.parent_slug }),
     confirmed: row.confirmed,
     waitlisted: row.waitlisted,
     member: row.member,
@@ -243,56 +249,55 @@ export async function outboxCounts(): Promise<OutboxCount[]> {
     ORDER BY c.channel`);
 }
 
+// key names the event as the dashboard does: "my-ysws", or "my-ysws.kickoff"
+// for a sub-RSVP. False when there is no such event.
 export async function joinEventOrg(
   adminId: number,
-  slug: string,
+  key: string,
 ): Promise<boolean> {
-  const added = await q().exec(sql`
+  const event = await getEventByKey(key);
+  if (!event) return false;
+  await q().exec(sql`
     INSERT INTO org_members (org_id, user_id, role)
-    SELECT org_id, ${adminId}, 'admin' FROM events
-    WHERE slug = ${slug} AND parent_id IS NULL
+    VALUES (${event.orgId}, ${adminId}, 'admin')
     ON CONFLICT (org_id, user_id) DO NOTHING`);
-  if (added > 0) return true;
-  return (
-    (await q().exec(sql`
-      SELECT 1 FROM events WHERE slug = ${slug} AND parent_id IS NULL`)) > 0
-  );
+  return true;
 }
 
 export async function leaveEventOrg(
   adminId: number,
-  slug: string,
+  key: string,
 ): Promise<void> {
+  const event = await getEventByKey(key);
+  if (!event) return;
   await q().exec(sql`
-    DELETE FROM org_members m USING events e
-    WHERE e.slug = ${slug} AND e.parent_id IS NULL AND m.org_id = e.org_id
-      AND m.user_id = ${adminId} AND m.role = 'admin'`);
+    DELETE FROM org_members
+    WHERE org_id = ${event.orgId} AND user_id = ${adminId} AND role = 'admin'`);
 }
 
 export type DeleteEventResult = "ok" | "not_found" | "cloudflare_error";
 
 // Deletes the event and, by cascade, its RSVPs, API keys and domain rows.
-// The custom domain comes off Cloudflare first; if that fails nothing is
-// deleted, so no hostname is left serving a missing event.
+// A program's sub-RSVPs go with it; they have no domain or uploads of their
+// own. The custom domain comes off Cloudflare first; if that fails nothing
+// is deleted, so no hostname is left serving a missing event.
 export async function deleteEventForever(
-  slug: string,
+  key: string,
   remove: typeof removeDomain = removeDomain,
   storage: ObjectStorage | null = r2FromEnv(),
 ): Promise<DeleteEventResult> {
-  const event = await q().maybe<{
-    id: string;
-    logo_key: string | null;
-    font_key: string | null;
-  }>(sql`
-    SELECT id, logo_key, font_key FROM events
-    WHERE slug = ${slug} AND parent_id IS NULL`);
+  const event = await getEventByKey(key);
   if (!event) return "not_found";
-  const domain = await remove(Number(event.id));
+  const domain = await remove(event.id);
   if (!domain.ok && domain.reason === "cloudflare_error")
     return "cloudflare_error";
-  await q().exec(sql`DELETE FROM events WHERE id = ${event.id}`);
-  await discardLogo(storage, event.logo_key);
-  await discardLogo(storage, event.font_key);
+  await withTx(async (client) => {
+    const db = q(client);
+    await db.exec(sql`DELETE FROM events WHERE parent_id = ${event.id}`);
+    await db.exec(sql`DELETE FROM events WHERE id = ${event.id}`);
+  });
+  await discardLogo(storage, event.logoKey);
+  await discardLogo(storage, event.fontKey);
   return "ok";
 }
 

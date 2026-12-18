@@ -43,78 +43,83 @@ async function EventRows({ searchParams }: Pick<Props, "searchParams">) {
         <p className={styles.empty}>No events match.</p>
       ) : (
         <ul className={styles.list}>
-          {events.map((event) => (
-            <li key={event.slug} className={styles.row}>
-              <div className={styles.main}>
-                <span className={styles.name}>{event.title}</span>
-                <span className={styles.meta}>
-                  <span className={styles.mono}>{event.slug}</span> ·{" "}
-                  {event.orgName} ·{" "}
-                  {formatEventWhen(event.startsAt, null, event.timezone)}
-                </span>
-                <span className={`${styles.meta} ${styles.mono}`}>
-                  {event.confirmed} going · {event.waitlisted} waitlisted
-                </span>
-              </div>
-              <Chip tone={event.kind === "irl" ? "cyan" : "orange"}>
-                {event.kind === "irl" ? "IRL" : "YSWS"}
-              </Chip>
-              {!event.published && <Chip tone="yellow">Draft</Chip>}
-              {event.cancelled && <Chip tone="red">Cancelled</Chip>}
-              <div className={styles.actions}>
-                <a
-                  className={`${buttons.btn} ${buttons.ghost}`}
-                  href={`/${event.slug}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`View ${event.title}'s public page`}
-                >
-                  View
-                </a>
-                <form action={manageEventAction}>
-                  <input type="hidden" name="slug" value={event.slug} />
-                  <button
-                    type="submit"
+          {events.map((event) => {
+            // A sub-RSVP's public address sits under its program's.
+            const path = event.key.replace(".", "/");
+            return (
+              <li key={event.key} className={styles.row}>
+                <div className={styles.main}>
+                  <span className={styles.name}>{event.title}</span>
+                  <span className={styles.meta}>
+                    <span className={styles.mono}>{path}</span> ·{" "}
+                    {event.orgName} ·{" "}
+                    {formatEventWhen(event.startsAt, null, event.timezone)}
+                  </span>
+                  <span className={`${styles.meta} ${styles.mono}`}>
+                    {event.confirmed} going · {event.waitlisted} waitlisted
+                  </span>
+                </div>
+                <Chip tone={event.kind === "irl" ? "cyan" : "orange"}>
+                  {event.kind === "irl" ? "IRL" : "YSWS"}
+                </Chip>
+                {!event.published && <Chip tone="yellow">Draft</Chip>}
+                {event.cancelled && <Chip tone="red">Cancelled</Chip>}
+                <div className={styles.actions}>
+                  <a
                     className={`${buttons.btn} ${buttons.ghost}`}
-                    aria-label={`${event.member ? "Open" : "Manage"} ${event.title}`}
+                    href={`/${path}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`View ${event.title}'s public page`}
                   >
-                    {event.member ? "Open" : "Manage"}
-                  </button>
-                </form>
-                {event.joined && (
-                  <form action={leaveEventAction}>
-                    <input type="hidden" name="slug" value={event.slug} />
+                    View
+                  </a>
+                  <form action={manageEventAction}>
+                    <input type="hidden" name="slug" value={event.key} />
                     <button
                       type="submit"
                       className={`${buttons.btn} ${buttons.ghost}`}
-                      aria-label={`Leave ${event.title}'s org`}
+                      aria-label={`${event.member ? "Open" : "Manage"} ${event.title}`}
                     >
-                      Leave
+                      {event.member ? "Open" : "Manage"}
                     </button>
                   </form>
-                )}
-                {!event.cancelled && (
-                  <form action={cancelEventAdminAction}>
-                    <input type="hidden" name="slug" value={event.slug} />
-                    <ConfirmButton
-                      label="Cancel"
-                      confirmLabel="Cancel & notify"
-                      pendingLabel="Cancelling…"
-                      ariaLabel={`Cancel ${event.title}`}
-                    />
-                  </form>
-                )}
-                <DeleteEventButton slug={event.slug} title={event.title} />
-              </div>
-            </li>
-          ))}
+                  {event.joined && (
+                    <form action={leaveEventAction}>
+                      <input type="hidden" name="slug" value={event.key} />
+                      <button
+                        type="submit"
+                        className={`${buttons.btn} ${buttons.ghost}`}
+                        aria-label={`Leave ${event.title}'s org`}
+                      >
+                        Leave
+                      </button>
+                    </form>
+                  )}
+                  {!event.cancelled && (
+                    <form action={cancelEventAdminAction}>
+                      <input type="hidden" name="slug" value={event.key} />
+                      <ConfirmButton
+                        label="Cancel"
+                        confirmLabel="Cancel & notify"
+                        pendingLabel="Cancelling…"
+                        ariaLabel={`Cancel ${event.title}`}
+                      />
+                    </form>
+                  )}
+                  <DeleteEventButton slug={event.key} title={event.title} />
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
       <p className={styles.note}>
         Manage adds you to the event&apos;s org as an admin, so its dashboard,
         roster and settings open as usual; Leave undoes that. Cancel emails
         everyone going. Delete removes the event, its RSVPs and its custom
-        domain for good. Shows the newest 200.
+        domain for good; for a YSWS, the events under it too. Shows the newest
+        200.
       </p>
     </>
   );

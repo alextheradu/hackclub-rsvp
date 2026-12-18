@@ -54,8 +54,9 @@ export function DeleteEventButton({
             Delete {title}?
           </h2>
           <p className={styles.note}>
-            This removes the event, every RSVP and its custom domain for good.
-            Nobody is notified. It can&apos;t be undone.
+            This removes the event, every RSVP and its custom domain for good,
+            along with any events under it. Nobody is notified. It can&apos;t be
+            undone.
           </p>
           <label htmlFor={inputId} className={styles.note}>
             Type <span className={styles.mono}>{slug}</span> to confirm.

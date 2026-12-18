@@ -273,32 +273,73 @@ describe("admin actions when a sub-RSVP shares a top-level name", () => {
     return { parentId, subId: Number(sub.rows[0].id), topId };
   }
 
-  it("lists top-level events only", async () => {
+  it("lists sub-RSVPs too, each with the key its actions use", async () => {
     const admin = await makeUser("admin");
     await setup();
-    expect((await listAllEvents(admin)).map((e) => e.title).sort()).toEqual([
-      "My YSWS",
-      "Top kickoff",
+    const events = await listAllEvents(admin);
+    expect(events.map((e) => [e.title, e.key]).sort()).toEqual([
+      ["My YSWS", "my-ysws"],
+      ["Sub kickoff", "my-ysws.kickoff"],
+      ["Top kickoff", "kickoff"],
     ]);
+    expect(events.find((e) => e.key === "my-ysws.kickoff")?.parentSlug).toBe(
+      "my-ysws",
+    );
   });
 
-  it("joins and leaves the top-level event's org", async () => {
+  it("joins and leaves the org of exactly the event named", async () => {
     const admin = await makeUser("admin");
-    const { parentId, topId } = await setup();
+    const { parentId, subId, topId } = await setup();
     expect(await joinEventOrg(admin, "kickoff")).toBe(true);
     expect(await canManageEvent(admin, topId)).toBe(true);
-    expect(await canManageEvent(admin, parentId)).toBe(false);
+    expect(await canManageEvent(admin, subId)).toBe(false);
     await leaveEventOrg(admin, "kickoff");
     expect(await canManageEvent(admin, topId)).toBe(false);
+
+    // A sub-RSVP shares its program's org, so managing one opens both.
+    expect(await joinEventOrg(admin, "my-ysws.kickoff")).toBe(true);
+    expect(await canManageEvent(admin, subId)).toBe(true);
+    expect(await canManageEvent(admin, parentId)).toBe(true);
+    expect(await canManageEvent(admin, topId)).toBe(false);
+    await leaveEventOrg(admin, "my-ysws.kickoff");
+    expect(await canManageEvent(admin, subId)).toBe(false);
+
+    expect(await joinEventOrg(admin, "my-ysws.nope")).toBe(false);
   });
 
-  it("deletes the top-level event and leaves the sub-RSVP alone", async () => {
-    const { subId } = await setup();
-    const remove = async () => ({ ok: false, reason: "no_domain" }) as const;
-    expect(await deleteEventForever("kickoff", remove)).toBe("ok");
+  const remove = async () => ({ ok: false, reason: "no_domain" }) as const;
+  const slugsLeft = async () => {
     const { rows } = await getPool().query(
-      "SELECT id FROM events WHERE slug = 'kickoff'",
+      `SELECT e.slug, p.slug AS parent FROM events e
+       LEFT JOIN events p ON p.id = e.parent_id ORDER BY e.id`,
     );
-    expect(rows.map((r) => Number(r.id))).toEqual([subId]);
+    return rows.map((r) => (r.parent ? `${r.parent}.${r.slug}` : r.slug));
+  };
+
+  it("deletes the top-level event and leaves the sub-RSVP alone", async () => {
+    await setup();
+    expect(await deleteEventForever("kickoff", remove)).toBe("ok");
+    expect(await slugsLeft()).toEqual(["my-ysws", "my-ysws.kickoff"]);
+  });
+
+  it("deletes one sub-RSVP and its RSVPs, leaving its program", async () => {
+    const { subId } = await setup();
+    const guest = await makeUser("guest");
+    await getPool().query(
+      "INSERT INTO rsvps (event_id, user_id, status) VALUES ($1, $2, 'confirmed')",
+      [subId, guest],
+    );
+    expect(await deleteEventForever("my-ysws.kickoff", remove)).toBe("ok");
+    expect(await slugsLeft()).toEqual(["my-ysws", "kickoff"]);
+    const { rows } = await getPool().query(
+      "SELECT count(*)::int AS n FROM rsvps",
+    );
+    expect(rows[0].n).toBe(0);
+  });
+
+  it("deletes a program together with its sub-RSVPs", async () => {
+    await setup();
+    expect(await deleteEventForever("my-ysws", remove)).toBe("ok");
+    expect(await slugsLeft()).toEqual(["kickoff"]);
   });
 });

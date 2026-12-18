@@ -11,17 +11,17 @@ import {
 } from "@/lib/admin";
 import { q, sql } from "@/lib/db";
 import { removeDomain } from "@/lib/domains";
-import { cancelEvent, getEventBySlug } from "@/lib/events";
+import { cancelEvent, getEventByKey } from "@/lib/events";
 import { isOutboxChannel, requeueFailed } from "@/lib/outbox";
-import { validateSlug } from "@/lib/slug";
+import { parseEventKey } from "@/lib/slug";
 import { requireAdmin } from "./data";
 
+// Every form's "slug" field is the event's key: "my-ysws", or
+// "my-ysws.kickoff" for a sub-RSVP.
 export async function manageEventAction(formData: FormData): Promise<void> {
   const admin = await requireAdmin();
-  const slug = String(formData.get("slug") ?? "");
-  if (!validateSlug(slug).ok || !(await joinEventOrg(admin.id, slug))) {
-    notFound();
-  }
+  const slug = slugFrom(formData);
+  if (!slug || !(await joinEventOrg(admin.id, slug))) notFound();
   redirect(`/dashboard/events/${slug}`);
 }
 
@@ -45,13 +45,13 @@ export async function removeDomainAction(formData: FormData): Promise<void> {
 
 function slugFrom(formData: FormData): string | null {
   const slug = String(formData.get("slug") ?? "");
-  return validateSlug(slug).ok ? slug : null;
+  return parseEventKey(slug) ? slug : null;
 }
 
 function revalidateEvent(slug: string): void {
   revalidatePath("/admin", "layout");
   revalidatePath("/dashboard", "layout");
-  revalidatePath(`/e/${slug}`);
+  revalidatePath(`/e/${slug.replace(".", "/")}`);
 }
 
 export async function leaveEventAction(formData: FormData): Promise<void> {
@@ -69,7 +69,7 @@ export async function cancelEventAdminAction(
 ): Promise<void> {
   await requireAdmin();
   const slug = slugFrom(formData);
-  const event = slug ? await getEventBySlug(slug) : null;
+  const event = slug ? await getEventByKey(slug) : null;
   if (!slug || !event) return;
   await cancelEvent(null, event.id);
   revalidateEvent(slug);
