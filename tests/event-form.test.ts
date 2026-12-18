@@ -31,6 +31,7 @@ const event: PublicEvent = {
   subsRequireParent: false,
   parentSlug: null,
   parentTitle: null,
+  parentLogoKey: null,
   published: true,
 };
 

@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { capacityTone } from "@/lib/event-list";
-import { canHaveSubRsvps, type PublicEvent } from "@/lib/events";
+import {
+  canHaveSubRsvps,
+  type EventSummary,
+  type PublicEvent,
+} from "@/lib/events";
 import type { FeedbackSummary } from "@/lib/feedback";
 import { eventCountdown, formatEventWhen, timeAgo } from "@/lib/format";
 import type { RosterEntry } from "@/lib/roster";
@@ -23,6 +27,8 @@ type Props = {
   recent: RosterEntry[];
   timeline: TimelinePoint[];
   feedback: FeedbackSummary;
+  // The events under a program, or null for an event that can't have any.
+  subs: EventSummary[] | null;
   now: Date;
 };
 
@@ -32,6 +38,7 @@ export function OverviewView({
   recent,
   timeline,
   feedback,
+  subs,
   now,
 }: Props) {
   const going = counts.confirmedCount;
@@ -83,14 +90,6 @@ export function OverviewView({
             >
               Export CSV
             </a>
-            {canHaveSubRsvps(event) && (
-              <Link
-                className={`${buttons.btn} ${buttons.ghost}`}
-                href={`/dashboard/events/new?parent=${event.slug}`}
-              >
-                Add an event
-              </Link>
-            )}
           </div>
         </section>
       )}
@@ -275,6 +274,58 @@ export function OverviewView({
           </dl>
         </section>
       </div>
+
+      {subs && (
+        <section className={styles.panel} aria-labelledby="subs-heading">
+          <div className={styles.recent}>
+            <h2 id="subs-heading" className={styles.recentHeading}>
+              Events in this program
+            </h2>
+            {subs.length === 0 ? (
+              <p className={styles.recentEmpty}>
+                None yet. A kickoff call or a workshop gets its own page and
+                RSVP list here.
+              </p>
+            ) : (
+              <ul className={styles.recentList}>
+                {subs.map((sub) => (
+                  <li key={sub.id} className={styles.recentRow}>
+                    <Link
+                      className={styles.recentName}
+                      href={`/dashboard/events/${eventKey({ slug: sub.slug, parentSlug: event.slug })}`}
+                    >
+                      {sub.title}
+                    </Link>
+                    {sub.cancelled ? (
+                      <Chip tone="red" tilt={false}>
+                        Cancelled
+                      </Chip>
+                    ) : (
+                      !sub.published && (
+                        <Chip tone="yellow" tilt={false}>
+                          Draft
+                        </Chip>
+                      )
+                    )}
+                    <span className={styles.recentTime}>
+                      {sub.confirmedCount} going
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {canHaveSubRsvps(event) && (
+              <Link
+                className={styles.more}
+                href={`/dashboard/events/new?parent=${event.slug}`}
+              >
+                Add an event
+                <span aria-hidden="true">→</span>
+              </Link>
+            )}
+          </div>
+        </section>
+      )}
 
       {(event.feedbackEnabled || feedback.count > 0) && (
         <section className={styles.panel} aria-labelledby="feedback-heading">

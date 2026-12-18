@@ -153,7 +153,18 @@ export function serializeEvent(
     online_url: event.onlineUrl,
     website: event.website,
     url: eventUrl(event, rootDomain()),
-    logo_url: logoUrl(event, rootDomain()),
+    // A sub-event wears its program's logo and has none of its own.
+    logo_url: event.parentSlug
+      ? logoUrl(
+          {
+            kind: event.kind,
+            slug: event.parentSlug,
+            customHost: event.customHost,
+            logoKey: event.parentLogoKey,
+          },
+          rootDomain(),
+        )
+      : logoUrl(event, rootDomain()),
     organizer: event.orgName,
     requires_verification: event.requiresVerification,
     capacity: event.capacity,

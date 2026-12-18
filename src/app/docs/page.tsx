@@ -519,8 +519,8 @@ export default function ApiDocs() {
               <code>logo_url</code>
             </dt>
             <dd>
-              Always <code>null</code> on a sub-event. It uses its YSWS&apos;s
-              design.
+              On a sub-event, its YSWS&apos;s logo. A sub-event uses its
+              YSWS&apos;s design and has no logo of its own.
             </dd>
             <dt>Webhooks</dt>
             <dd>

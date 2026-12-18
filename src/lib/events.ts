@@ -92,9 +92,10 @@ export type PublicEvent = {
   customHost: string | null;
   // Set on a program: its sub-RSVPs only take people who RSVPed to it.
   subsRequireParent: boolean;
-  // For a sub-RSVP: the slug and title of the program it is under.
+  // For a sub-RSVP: the slug, title and logo of the program it is under.
   parentSlug: string | null;
   parentTitle: string | null;
+  parentLogoKey: string | null;
 };
 
 export type EventSummary = {
@@ -341,6 +342,7 @@ export async function getEventBySlug(
     subs_require_parent: boolean;
     parent_slug: string | null;
     parent_title: string | null;
+    parent_logo_key: string | null;
   }>(sql`
     SELECT e.id, e.org_id, e.parent_id, e.slug, e.title, e.kind, e.description, e.starts_at, e.ends_at,
            e.timezone, e.location_display, e.online_url, e.website, e.capacity,
@@ -354,7 +356,8 @@ export async function getEventBySlug(
            (SELECT d.host FROM custom_domains d
             WHERE d.event_id = COALESCE(e.parent_id, e.id) AND d.status = 'active'
               AND d.expires_at > now()) AS custom_host,
-           p.slug AS parent_slug, p.title AS parent_title
+           p.slug AS parent_slug, p.title AS parent_title,
+           p.logo_key AS parent_logo_key
     FROM events e
     JOIN orgs o ON o.id = e.org_id
     LEFT JOIN events p ON p.id = e.parent_id
@@ -390,6 +393,7 @@ export async function getEventBySlug(
     subsRequireParent: row.subs_require_parent,
     parentSlug: row.parent_slug,
     parentTitle: row.parent_title,
+    parentLogoKey: row.parent_logo_key,
   };
 }
 

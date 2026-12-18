@@ -675,6 +675,17 @@ describe("sub-events", () => {
       sub_events: [],
     });
     expect(event.url).toMatch(/\/my-event\/kickoff$/);
+
+    // It shows its program's logo, served from the program's address.
+    await getPool().query(
+      "UPDATE events SET logo_key = 'logos/' || id || '/ab12cd34ef56ab78.png' WHERE parent_id IS NULL",
+    );
+    const withLogo = await (
+      await getEvent(req("/events/my-event.kickoff"), SUB)
+    ).json();
+    expect(withLogo.event.logo_url).toMatch(
+      /^https:\/\/[^/]+\/my-event\/logo\/ab12cd34ef56ab78\.png$/,
+    );
     for (const slug of ["my-event.nope", "my-event.settings", "kickoff"]) {
       const missing = await getEvent(req(`/events/${slug}`), params({ slug }));
       expect(missing.status).toBe(404);

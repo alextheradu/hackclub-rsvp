@@ -794,6 +794,7 @@ describe("getEventBySlug", () => {
       subsRequireParent: false,
       parentSlug: null,
       parentTitle: null,
+      parentLogoKey: null,
     });
   });
 
