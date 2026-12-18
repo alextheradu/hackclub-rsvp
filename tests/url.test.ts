@@ -18,15 +18,32 @@ describe("parseOptionalHttpUrl", () => {
     });
   });
 
+  it("adds https:// when the scheme is left off", () => {
+    expect(parseOptionalHttpUrl("example.com")).toEqual({
+      ok: true,
+      url: "https://example.com/",
+    });
+    expect(parseOptionalHttpUrl("zoom.us/j/123?pwd=a")).toEqual({
+      ok: true,
+      url: "https://zoom.us/j/123?pwd=a",
+    });
+    expect(parseOptionalHttpUrl("example.com:8080/x")).toEqual({
+      ok: true,
+      url: "https://example.com:8080/x",
+    });
+  });
+
   it.each([
     ["javascript:alert(1)"],
     ["JaVaScRiPt:alert(1)"],
     ["data:text/html,<script>alert(1)</script>"],
     ["ftp://example.com"],
     ["file:///etc/passwd"],
-    ["example.com"],
-    ["//example.com"],
     ["not a url"],
+    ["zoom"],
+    ["localhost:3000"],
+    ["mailto:someone@example.com"],
+    ["tel:+15551234567"],
   ])("rejects %j", (value) => {
     expect(parseOptionalHttpUrl(value)).toEqual({ ok: false });
   });

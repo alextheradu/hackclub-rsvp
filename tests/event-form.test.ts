@@ -184,7 +184,7 @@ describe("parseEventChanges", () => {
 
   it("rejects non-http links", () => {
     expect(error({ ...valid, onlineUrl: "javascript:alert(1)" })).toMatch(
-      /http/,
+      /link/,
     );
   });
 

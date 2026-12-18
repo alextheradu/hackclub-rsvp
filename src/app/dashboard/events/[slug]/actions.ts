@@ -512,7 +512,7 @@ export type CreateWebhookState = {
 };
 
 const WEBHOOK_ERRORS = {
-  format: "Enter a full URL, like https://example.com/hooks/rsvp.",
+  format: "Enter a URL, like example.com/hooks/rsvp.",
   https: "Use an https:// URL.",
   host: "Use a public hostname on port 443. Local, private and IP addresses aren't allowed.",
   limit: `An event can have ${MAX_WEBHOOKS_PER_EVENT} webhooks. Remove one first.`,

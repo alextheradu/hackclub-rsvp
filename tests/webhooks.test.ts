@@ -16,6 +16,15 @@ describe("validateWebhookUrl", () => {
     });
   });
 
+  it("adds https:// when the scheme is left off", () => {
+    expect(check("api.example.com/hooks/rsvp")).toEqual({
+      ok: true,
+      url: "https://api.example.com/hooks/rsvp",
+    });
+    expect(check("localhost/hook").ok).toBe(false);
+    expect(check("example.com:8080/hook").ok).toBe(false);
+  });
+
   it("requires https", () => {
     expect(check("http://example.com/hook")).toEqual({
       ok: false,

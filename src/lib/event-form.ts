@@ -101,9 +101,9 @@ export function parseEventChanges(
   const website = parseOptionalHttpUrl(get("website"));
   const onlineUrl = parseOptionalHttpUrl(get("onlineUrl"));
   if (!website.ok)
-    return fail("website", "Links must start with http:// or https://");
+    return fail("website", "Enter a link, like example.com");
   if (!onlineUrl.ok)
-    return fail("onlineUrl", "Links must start with http:// or https://");
+    return fail("onlineUrl", "Enter a link, like example.com");
 
   const channel = parseSlackChannel(get("slackChannel"));
   if (!channel.ok)

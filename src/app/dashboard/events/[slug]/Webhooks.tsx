@@ -87,7 +87,7 @@ export function Webhooks({ slug, hooks }: { slug: string; hooks: Webhook[] }) {
           <span className={form.label}>Endpoint URL</span>
           <input
             name="url"
-            type="url"
+            inputMode="url"
             className={form.input}
             placeholder="https://example.com/hooks/rsvp"
             maxLength={2048}

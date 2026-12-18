@@ -170,10 +170,10 @@ export function EventFields({
           <input
             id="website"
             name="website"
-            type="url"
+            inputMode="url"
             className={styles.input}
             defaultValue={values.website}
-            placeholder="https://"
+            placeholder="example.com"
             {...invalidProps("website", error)}
           />
           <ErrorText name="website" error={error} />
@@ -202,10 +202,10 @@ export function EventFields({
             <input
               id="onlineUrl"
               name="onlineUrl"
-              type="url"
+              inputMode="url"
               className={styles.input}
               defaultValue={values.onlineUrl}
-              placeholder="https://"
+              placeholder="example.com/join"
               {...invalidProps("onlineUrl", error)}
             />
             <ErrorText name="onlineUrl" error={error} />

@@ -4,6 +4,7 @@ import { parse } from "tldts";
 import { getPool, q, sql, withTx } from "@/lib/db";
 import { enqueue } from "@/lib/outbox";
 import { rootDomain } from "@/lib/domain";
+import { withHttps } from "@/lib/url";
 
 export const MAX_WEBHOOKS_PER_EVENT = 3;
 export const WEBHOOK_URL_MAX_LENGTH = 2048;
@@ -25,7 +26,7 @@ export function validateWebhookUrl(
   }
   let url: URL;
   try {
-    url = new URL(trimmed);
+    url = new URL(withHttps(trimmed));
   } catch {
     return { ok: false, reason: "format" };
   }
