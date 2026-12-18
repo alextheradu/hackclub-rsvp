@@ -13,23 +13,11 @@ the one Hack Club rsvp platform to rule them all!
 
 ## what is this for?
 
-this platform is intended as a replacement (or a step up, if you will) for some other rsvp platforms that Hack Club ysws organizers would use to gauge interest for their programs. it supports (as of now) both online ysws events and in-person meetups (like stardance expeditions).
+this platform is intended as a replacement (or a step up, if you will) for some other rsvp platforms that Hack Club ysws organizers would use to gauge interest for their programs. it works for both online ysws events and in-person meetups (like stardance expeditions).
 
-### what works right now
+say you're running a ysws. you can start taking rsvps at `yourysws.hackclub.rsvp` (even if you have no idea when it's starting yet). your kickoff call can have its own page at `yourysws.hackclub.rsvp/kickoff`, complete with its own questions and waitlist.
 
-- log in with Hack Club Auth
-- create events as private drafts, then publish them to their own page at `slug.hackclub.rsvp` (ysws programs can skip the start date if it isn't set yet)
-- rsvps with capacity limits and a waitlist that auto-promotes people when spots open up
-- confirmation + reminder emails (with a calendar `.ics` file)
-- an organizer roster with filtering and csv export
-- cancelling events (everyone who rsvp'd gets an email)
-- a public api with per-event api keys, documented at `/docs`
-- slack: confirmation dms, link previews with an rsvp button, and auto-inviting attendees to an event's channel
-- custom domains: organizers can point their own subdomain (like `rsvp.theirysws.org`) at an event
-- webhooks and an embeddable widget for ysws sites
-- a design tab for each event's page: one-click themes (catppuccin, nord, dracula, gruvbox, light and ~35 more), colors, fonts, button styles, plus uploading your own logo and font
-- the same themes for the dashboard itself, picked from the account menu and saved locally in your browser
-- events under a ysws (a kickoff call, a workshop…): each gets its own page at `ysws.hackclub.rsvp/kickoff`, its own capacity, waitlist and questions, and the ysws can require people to rsvp to it first
+already made a site for your ysws? you can [embed an rsvp card](https://hackclub.rsvp/docs#widget) or make your own signup form using the [api](https://hackclub.rsvp/docs)!
 
 ## tech stack
 
