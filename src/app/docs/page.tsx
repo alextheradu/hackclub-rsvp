@@ -402,7 +402,8 @@ export default function ApiDocs() {
             RSVPs come oldest first. Keep requesting with <code>cursor</code>{" "}
             until <code>next_cursor</code> is <code>null</code>. An
             attendee&apos;s <code>name</code> and <code>slack_id</code> can be{" "}
-            <code>null</code>.
+            <code>null</code>. <code>name</code> is their Slack name when
+            they have one.
           </p>
         </Section>
 

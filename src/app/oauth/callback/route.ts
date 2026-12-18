@@ -78,8 +78,8 @@ export async function GET(request: Request) {
   try {
     const { accessToken } = await exchangeCode(code);
     const profile = await fetchUserinfo(accessToken);
-    const { avatarUrl } = await fetchSlackProfile(profile.slack_id);
-    ({ id: uid, banned } = await upsertUser(profile, avatarUrl));
+    const { avatarUrl, slackName } = await fetchSlackProfile(profile.slack_id);
+    ({ id: uid, banned } = await upsertUser(profile, avatarUrl, slackName));
   } catch (error) {
     console.error(
       "login failed:",

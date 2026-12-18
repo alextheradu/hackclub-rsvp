@@ -384,7 +384,7 @@ export async function getRsvpRecord(
   db: Queryable = getPool(),
 ): Promise<RsvpRecord | null> {
   const row = await q(db).maybe<RsvpRecordRow>(sql`
-    SELECT r.id, r.status, r.created_at, r.status_changed_at, u.name, u.email, u.slack_id, r.answers
+    SELECT r.id, r.status, r.created_at, r.status_changed_at, COALESCE(u.slack_name, u.name) AS name, u.email, u.slack_id, r.answers
     FROM rsvps r
     JOIN users u ON u.id = r.user_id
     WHERE r.id = ${rsvpId} AND r.event_id = ${eventId}`);
@@ -398,7 +398,7 @@ export async function listRsvpsPage(
 ): Promise<{ rsvps: RsvpRecord[]; nextAfterId: number | null }> {
   const status = opts.status ?? null;
   const rows = await q().many<RsvpRecordRow>(sql`
-    SELECT r.id, r.status, r.created_at, r.status_changed_at, u.name, u.email, u.slack_id, r.answers
+    SELECT r.id, r.status, r.created_at, r.status_changed_at, COALESCE(u.slack_name, u.name) AS name, u.email, u.slack_id, r.answers
     FROM rsvps r
     JOIN users u ON u.id = r.user_id
     WHERE r.event_id = ${eventId}

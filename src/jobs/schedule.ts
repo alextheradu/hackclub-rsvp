@@ -3,6 +3,7 @@ import type { Cloudflare } from "@/lib/cloudflare";
 import { expireAndWarn } from "@/jobs/expire-domains";
 import { pollPending } from "@/jobs/poll-domains";
 import { reconcile } from "@/jobs/reconcile-domains";
+import { backfillSlackNames } from "@/lib/users";
 
 // UTC so schedules don't shift with the server's time zone. noOverlap skips
 // a run while the previous one is still going (a slow Cloudflare can make a
@@ -60,5 +61,21 @@ export function startDomainJobs(cloudflare: Cloudflare): void {
       }
     },
     { ...OPTIONS, name: "domains-reconcile" },
+  );
+}
+
+// 50 lookups every 5 minutes stays far under Slack's users.info rate limit.
+export function startSlackNameJob(): void {
+  schedule(
+    "*/5 * * * *",
+    async () => {
+      try {
+        const filled = await backfillSlackNames();
+        if (filled) console.log(`slack: filled in ${filled} Slack names`);
+      } catch (error) {
+        console.error(`slack: name backfill crashed: ${errorMessage(error)}`);
+      }
+    },
+    { ...OPTIONS, name: "slack-names" },
   );
 }

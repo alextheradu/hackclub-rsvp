@@ -35,7 +35,7 @@ export async function userFromSessionToken(
     avatar_url: string | null;
     ysws_eligible: boolean | null;
   }>(sql`
-    SELECT id, hca_id, email, name, slack_id, avatar_url, ysws_eligible
+    SELECT id, hca_id, email, COALESCE(slack_name, name) AS name, slack_id, avatar_url, ysws_eligible
     FROM users
     WHERE id = ${session.uid} AND banned_at IS NULL`);
   if (!row) return null;

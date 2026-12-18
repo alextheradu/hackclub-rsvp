@@ -51,7 +51,7 @@ async function sendDomainExpiring(
     kind: EventKind;
     title: string;
   }>(sql`
-    SELECT d.host, d.expires_at, u.email, u.name, e.slug, e.kind, e.title
+    SELECT d.host, d.expires_at, u.email, COALESCE(u.slack_name, u.name) AS name, e.slug, e.kind, e.title
     FROM custom_domains d
     JOIN events e ON e.id = d.event_id
     JOIN users u ON u.id = ${job.payload.userId}
@@ -96,7 +96,7 @@ export function emailSender(transport: MailTransport, from: string): Sender {
       parent_slug: string | null;
       has_subs: boolean;
     }>(sql`
-      SELECT r.status, r.notifications_enabled, u.email, u.name,
+      SELECT r.status, r.notifications_enabled, u.email, COALESCE(u.slack_name, u.name) AS name,
              e.slug, e.kind, e.title, e.starts_at, e.ends_at, e.timezone, e.cancelled_at,
              e.location_display, e.online_url,
              o.name AS org_name,

@@ -174,7 +174,7 @@ export async function listUsers(search = ""): Promise<AdminUser[]> {
     rsvps: number;
     banned: boolean;
   }>(sql`
-    SELECT u.id, u.name, u.email, u.slack_id, u.created_at, u.last_login_at,
+    SELECT u.id, COALESCE(u.slack_name, u.name) AS name, u.email, u.slack_id, u.created_at, u.last_login_at,
            u.banned_at IS NOT NULL AS banned,
            coalesce((SELECT array_agg(o.name ORDER BY o.name)
                      FROM org_members m JOIN orgs o ON o.id = m.org_id
@@ -182,7 +182,7 @@ export async function listUsers(search = ""): Promise<AdminUser[]> {
            (SELECT count(*) FROM rsvps r
             WHERE r.user_id = u.id AND r.status <> 'cancelled')::int AS rsvps
     FROM users u
-    WHERE u.email ILIKE ${pattern} OR coalesce(u.name, '') ILIKE ${pattern}
+    WHERE u.email ILIKE ${pattern} OR coalesce(u.slack_name, u.name, '') ILIKE ${pattern}
        OR coalesce(u.slack_id, '') ILIKE ${pattern}
     ORDER BY u.created_at DESC, u.id DESC
     LIMIT ${LIMIT}`);

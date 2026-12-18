@@ -178,6 +178,21 @@ describe("getRoster filters", () => {
     expect(roster!.map((r) => r.name)).toEqual(["ada"]);
   });
 
+  it("shows and searches the Slack name instead of the Hack Club Auth name", async () => {
+    const { organizer, eventId } = await seed();
+    await getPool().query(
+      "UPDATE users SET slack_name = 'countess' WHERE name = 'ada'",
+    );
+    const roster = await getRoster(organizer, eventId, { q: "count" });
+    expect(roster!.map((r) => r.name)).toEqual(["countess"]);
+    expect(await getRoster(organizer, eventId, { q: "ada@" })).toHaveLength(1);
+    // "ada" still matches the email, so search on a name-only fragment.
+    await getPool().query(
+      "UPDATE users SET name = 'Augusta' WHERE slack_name = 'countess'",
+    );
+    expect(await getRoster(organizer, eventId, { q: "august" })).toEqual([]);
+  });
+
   it("searches email and slack id", async () => {
     const { organizer, eventId } = await seed();
     expect(

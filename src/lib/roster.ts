@@ -68,12 +68,12 @@ export async function getRoster(
   const status = filter.status ?? null;
   const pattern = filter.q ? likePattern(filter.q) : null;
   const rows = await db.many<EntryRow>(sql`
-    SELECT r.id, u.name, u.email, u.slack_id, u.avatar_url, r.status, r.created_at, r.answers
+    SELECT r.id, COALESCE(u.slack_name, u.name) AS name, u.email, u.slack_id, u.avatar_url, r.status, r.created_at, r.answers
     FROM rsvps r
     JOIN users u ON u.id = r.user_id
     WHERE r.event_id = ${eventId}
       AND (${status}::text IS NULL OR r.status = ${status})
-      AND (${pattern}::text IS NULL OR u.name ILIKE ${pattern} OR u.email ILIKE ${pattern} OR u.slack_id ILIKE ${pattern})
+      AND (${pattern}::text IS NULL OR COALESCE(u.slack_name, u.name) ILIKE ${pattern} OR u.email ILIKE ${pattern} OR u.slack_id ILIKE ${pattern})
     ORDER BY array_position(ARRAY['confirmed', 'waitlisted', 'cancelled'], r.status), r.created_at, r.id`);
   return rows.map(toEntry);
 }
@@ -95,7 +95,7 @@ export async function getRosterCounts(
     FROM rsvps r
     JOIN users u ON u.id = r.user_id
     WHERE r.event_id = ${eventId}
-      AND (${pattern}::text IS NULL OR u.name ILIKE ${pattern} OR u.email ILIKE ${pattern} OR u.slack_id ILIKE ${pattern})`);
+      AND (${pattern}::text IS NULL OR COALESCE(u.slack_name, u.name) ILIKE ${pattern} OR u.email ILIKE ${pattern} OR u.slack_id ILIKE ${pattern})`);
   return row;
 }
 
@@ -105,7 +105,7 @@ export async function getRecentRsvps(
   limit = 5,
 ): Promise<RosterEntry[]> {
   const rows = await q().many<EntryRow>(sql`
-    SELECT r.id, u.name, u.email, u.slack_id, u.avatar_url, r.status, r.created_at, r.answers
+    SELECT r.id, COALESCE(u.slack_name, u.name) AS name, u.email, u.slack_id, u.avatar_url, r.status, r.created_at, r.answers
     FROM rsvps r
     JOIN users u ON u.id = r.user_id
     JOIN events e ON e.id = r.event_id

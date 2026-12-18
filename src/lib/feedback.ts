@@ -105,7 +105,7 @@ export async function getFeedbackSummary(
     email: string;
     updated_at: Date;
   }>(sql`
-    SELECT f.rsvp_id, f.rating, f.comment, u.name, u.email, f.updated_at
+    SELECT f.rsvp_id, f.rating, f.comment, COALESCE(u.slack_name, u.name) AS name, u.email, f.updated_at
     FROM feedback f
     JOIN rsvps r ON r.id = f.rsvp_id
     JOIN users u ON u.id = r.user_id

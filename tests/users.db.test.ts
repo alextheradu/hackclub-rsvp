@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import type { HcaProfile } from "@/lib/hca";
-import { upsertUser } from "@/lib/users";
+import { backfillSlackNames, upsertUser } from "@/lib/users";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -146,6 +146,26 @@ describe("upsertUser", () => {
     expect(rows[0].avatar_url).toBeNull();
   });
 
+  it("stores the Slack name and keeps it when Slack is unreachable later", async () => {
+    const { id } = await upsertUser(profile, AVATAR, "ada");
+    await upsertUser(profile, null, null);
+    const { rows } = await getPool().query(
+      "SELECT name, slack_name FROM users WHERE id = $1",
+      [id],
+    );
+    expect(rows[0]).toEqual({ name: "Ada Lovelace", slack_name: "ada" });
+  });
+
+  it("clears the Slack name when the Slack account is unlinked", async () => {
+    const { id } = await upsertUser(profile, AVATAR, "ada");
+    await upsertUser({ ...profile, slack_id: undefined }, null, null);
+    const { rows } = await getPool().query(
+      "SELECT slack_name FROM users WHERE id = $1",
+      [id],
+    );
+    expect(rows[0].slack_name).toBeNull();
+  });
+
   it("keeps different hca_ids as different users even with the same email", async () => {
     const a = await upsertUser(profile);
     const b = await upsertUser({ ...profile, sub: "ident!other" });
@@ -162,5 +182,45 @@ describe("upsertUser", () => {
       "SELECT count(*)::int AS n FROM users",
     );
     expect(rows[0].n).toBe(1);
+  });
+});
+
+describe("backfillSlackNames", () => {
+  it("fills in missing Slack names and leaves everyone else alone", async () => {
+    const missing = await upsertUser(profile);
+    const named = await upsertUser(
+      { ...profile, sub: "ident!named", slack_id: "U0NAMED" },
+      null,
+      "grace",
+    );
+    const noSlack = await upsertUser({
+      ...profile,
+      sub: "ident!noslack",
+      slack_id: undefined,
+    });
+    const asked: string[] = [];
+    const filled = await backfillSlackNames(50, async (slackId) => {
+      asked.push(slackId!);
+      return { avatarUrl: AVATAR, slackName: "ada" };
+    });
+    expect(filled).toBe(1);
+    expect(asked).toEqual(["U0ADA"]);
+    const { rows } = await getPool().query(
+      "SELECT id::int, slack_name, avatar_url FROM users ORDER BY id",
+    );
+    expect(rows).toEqual([
+      { id: missing.id, slack_name: "ada", avatar_url: AVATAR },
+      { id: named.id, slack_name: "grace", avatar_url: null },
+      { id: noSlack.id, slack_name: null, avatar_url: null },
+    ]);
+  });
+
+  it("leaves the name empty when Slack has no answer", async () => {
+    await upsertUser(profile);
+    const filled = await backfillSlackNames(50, async () => ({
+      avatarUrl: null,
+      slackName: null,
+    }));
+    expect(filled).toBe(0);
   });
 });

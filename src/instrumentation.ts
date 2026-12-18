@@ -68,6 +68,10 @@ export async function register() {
     slack: process.env.SLACK_BOT_TOKEN ? slackSender() : undefined,
     webhook: webhookSender(),
   });
+  if (process.env.SLACK_BOT_TOKEN) {
+    const { startSlackNameJob } = await import("@/jobs/schedule");
+    startSlackNameJob();
+  }
 
   // Production only. The weekly reconcile deletes every Cloudflare hostname
   // the connected database doesn't know, so a dev server holding the real
