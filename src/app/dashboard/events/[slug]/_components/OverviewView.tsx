@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { capacityTone } from "@/lib/event-list";
-import type { PublicEvent } from "@/lib/events";
+import { canHaveSubRsvps, type PublicEvent } from "@/lib/events";
 import type { FeedbackSummary } from "@/lib/feedback";
 import { eventCountdown, formatEventWhen, timeAgo } from "@/lib/format";
 import type { RosterEntry } from "@/lib/roster";
@@ -62,12 +62,15 @@ export function OverviewView({
             </p>
           )}
           <div className={styles.shortcuts}>
-            <Link
-              className={`${buttons.btn} ${buttons.ghost}`}
-              href={`${base}/design`}
-            >
-              Design page
-            </Link>
+            {/* A sub-RSVP wears its program's design. */}
+            {!event.parentSlug && (
+              <Link
+                className={`${buttons.btn} ${buttons.ghost}`}
+                href={`${base}/design`}
+              >
+                Design page
+              </Link>
+            )}
             <Link
               className={`${buttons.btn} ${buttons.ghost}`}
               href={`${base}/settings`}
@@ -80,6 +83,14 @@ export function OverviewView({
             >
               Export CSV
             </a>
+            {canHaveSubRsvps(event) && (
+              <Link
+                className={`${buttons.btn} ${buttons.ghost}`}
+                href={`/dashboard/events/new?parent=${event.slug}`}
+              >
+                Add an event
+              </Link>
+            )}
           </div>
         </section>
       )}

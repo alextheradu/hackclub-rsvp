@@ -19,9 +19,11 @@ type Props = {
   slug: string;
   kind: EventKind;
   initial: EventFormValues;
+  // True for a program, which can have events (sub-RSVPs) under it.
+  canHaveSubRsvps: boolean;
 };
 
-export function EditEventForm({ slug, kind, initial }: Props) {
+export function EditEventForm({ slug, kind, initial, canHaveSubRsvps }: Props) {
   const [state, formAction, pending] = useActionState<
     UpdateEventState,
     FormData
@@ -105,6 +107,23 @@ export function EditEventForm({ slug, kind, initial }: Props) {
           </span>
         </span>
       </label>
+
+      {canHaveSubRsvps && (
+        <label className={form.check}>
+          <input
+            type="checkbox"
+            name="subsRequireParent"
+            defaultChecked={initial.subsRequireParent === "on"}
+          />
+          <span>
+            RSVP here first
+            <span className={form.checkHint}>
+              Its events only take people who are going to this program. Leaving
+              the program cancels their RSVPs to those events.
+            </span>
+          </span>
+        </label>
+      )}
 
       {state.error && !state.field && (
         <p className={form.error} role="alert">

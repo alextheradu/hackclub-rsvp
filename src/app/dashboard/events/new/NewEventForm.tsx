@@ -12,6 +12,7 @@ import type { OrgSummary } from "@/lib/events";
 import {
   eventUrl,
   slugify,
+  subRsvpUrl,
   validateSlug,
   type EventKind,
   type SlugStatus,
@@ -33,20 +34,24 @@ const SLUG_PROBLEM: Partial<Record<SlugStatus, string>> = {
   taken: "That URL name is already taken. Try another.",
 };
 
-function useSlugStatus(slug: string): SlugStatus | null {
+// parent is the program's slug when the name is for a sub-RSVP of it.
+function useSlugStatus(slug: string, parent?: string): SlugStatus | null {
   const [remote, setRemote] = useState<{
     slug: string;
     status: SlugStatus;
   } | null>(null);
-  const local = slug ? validateSlug(slug) : null;
+  const sub = parent !== undefined;
+  const local = slug ? validateSlug(slug, sub) : null;
 
   useEffect(() => {
-    if (!slug || !validateSlug(slug).ok) return;
+    if (!slug || !validateSlug(slug, sub).ok) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
         const response = await fetch(
-          `/dashboard/events/new/slug-check?slug=${encodeURIComponent(slug)}`,
+          `/dashboard/events/new/slug-check?slug=${encodeURIComponent(slug)}${
+            parent ? `&parent=${encodeURIComponent(parent)}` : ""
+          }`,
           {
             signal: controller.signal,
           },
@@ -60,7 +65,7 @@ function useSlugStatus(slug: string): SlugStatus | null {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [slug]);
+  }, [slug, parent, sub]);
 
   if (!local) return null;
   if (!local.ok) return local.reason;
@@ -70,9 +75,12 @@ function useSlugStatus(slug: string): SlugStatus | null {
 export function NewEventForm({
   orgs,
   root,
+  parent,
 }: {
   orgs: OrgSummary[];
   root: string;
+  // Set when the new event is a sub-RSVP of this program.
+  parent?: { slug: string; title: string } | null;
 }) {
   const [state, formAction, pending] = useActionState(
     createEventAction,
@@ -105,7 +113,7 @@ export function NewEventForm({
   }, []);
 
   const effectiveSlug = slug || slugify(title);
-  const slugStatus = useSlugStatus(effectiveSlug);
+  const slugStatus = useSlugStatus(effectiveSlug, parent?.slug);
   const submittedSlug = values.slug?.trim() || slugify(values.title ?? "");
   const showServerSlugError =
     error?.field === "slug" && effectiveSlug === submittedSlug;
@@ -113,6 +121,8 @@ export function NewEventForm({
   const hiddenFields = [
     ...(kind === "ysws" ? ["locationDisplay", "onlineUrl"] : ["website"]),
     ...(makingNewOrg ? [] : ["orgName"]),
+    // A sub-RSVP takes its program's organization, so there is none to pick.
+    ...(parent ? ["org", "orgName", "parent"] : []),
   ];
   const errorAtBottom =
     Boolean(state.error) &&
@@ -148,7 +158,9 @@ export function NewEventForm({
         ) : (
           <>
             <span className={styles.mono}>
-              {eventUrl({ kind, slug: effectiveSlug }, root)}
+              {parent
+                ? subRsvpUrl(parent, { slug: effectiveSlug }, root)
+                : eventUrl({ kind, slug: effectiveSlug }, root)}
             </span>
             {slugStatus === "ok" && (
               <span className={styles.available}> · Available</span>
@@ -170,14 +182,13 @@ export function NewEventForm({
         startTransition(() => formAction(data));
       }}
     >
+      {parent && <input type="hidden" name="parent" value={parent.slug} />}
       <section className={styles.section} aria-labelledby="kind-heading">
         <div>
           <h2 id="kind-heading" className={styles.sectionTitle}>
             Kind
           </h2>
-          <p className={styles.sectionText}>
-            Can&apos;t be changed later.
-          </p>
+          <p className={styles.sectionText}>Can&apos;t be changed later.</p>
         </div>
         <div className={styles.field}>
           <div
@@ -194,9 +205,13 @@ export function NewEventForm({
                 checked={kind === "ysws"}
                 onChange={() => setKind("ysws")}
               />
-              <span className={styles.kindName}>YSWS program</span>
+              <span className={styles.kindName}>
+                {parent ? "Online" : "YSWS program"}
+              </span>
               <span className={styles.kindHint}>
-                Online, with a program website
+                {parent
+                  ? "With a link or website"
+                  : "Online, with a program website"}
               </span>
             </label>
             <label className={styles.kind}>
@@ -207,8 +222,12 @@ export function NewEventForm({
                 checked={kind === "irl"}
                 onChange={() => setKind("irl")}
               />
-              <span className={styles.kindName}>IRL event</span>
-              <span className={styles.kindHint}>In person, with a place</span>
+              <span className={styles.kindName}>
+                {parent ? "In person" : "IRL event"}
+              </span>
+              <span className={styles.kindHint}>
+                {parent ? "With a place" : "In person, with a place"}
+              </span>
             </label>
           </div>
           <ErrorText name="kind" error={error} />
@@ -220,9 +239,7 @@ export function NewEventForm({
           <h2 id="details-heading" className={styles.sectionTitle}>
             Details
           </h2>
-          <p className={styles.sectionText}>
-            Editable later.
-          </p>
+          <p className={styles.sectionText}>Editable later.</p>
         </div>
         <EventFields
           kind={kind}
@@ -233,62 +250,62 @@ export function NewEventForm({
         />
       </section>
 
-      <section className={styles.section} aria-labelledby="org-heading">
-        <div>
-          <h2 id="org-heading" className={styles.sectionTitle}>
-            Organization
-          </h2>
-          <p className={styles.sectionText}>
-            Who runs it.
-          </p>
-        </div>
-        <div className={styles.fields}>
-          {orgs.length > 0 && (
-            <div className={styles.field}>
-              <label className="sr-only" htmlFor="org">
-                Organization
-              </label>
-              <select
-                id="org"
-                name="org"
-                className={styles.input}
-                value={org}
-                onChange={(event) => setOrg(event.target.value)}
-                {...invalidProps("org", error)}
-              >
-                {orgs.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-                <option value="new">New organization…</option>
-              </select>
-              <ErrorText name="org" error={error} />
-            </div>
-          )}
+      {!parent && (
+        <section className={styles.section} aria-labelledby="org-heading">
+          <div>
+            <h2 id="org-heading" className={styles.sectionTitle}>
+              Organization
+            </h2>
+            <p className={styles.sectionText}>Who runs it.</p>
+          </div>
+          <div className={styles.fields}>
+            {orgs.length > 0 && (
+              <div className={styles.field}>
+                <label className="sr-only" htmlFor="org">
+                  Organization
+                </label>
+                <select
+                  id="org"
+                  name="org"
+                  className={styles.input}
+                  value={org}
+                  onChange={(event) => setOrg(event.target.value)}
+                  {...invalidProps("org", error)}
+                >
+                  {orgs.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                  <option value="new">New organization…</option>
+                </select>
+                <ErrorText name="org" error={error} />
+              </div>
+            )}
 
-          {makingNewOrg && (
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor="orgName">
-                {orgs.length > 0
-                  ? "New organization name"
-                  : "Organization name"}{" "}
-                <span className={styles.optional}>optional</span>
-              </label>
-              <input
-                id="orgName"
-                name="orgName"
-                className={styles.input}
-                defaultValue={values.orgName}
-                placeholder="Defaults to your name"
-                maxLength={80}
-                {...invalidProps("orgName", error)}
-              />
-              <ErrorText name="orgName" error={error} />
-            </div>
-          )}
-        </div>
-      </section>
+            {makingNewOrg && (
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="orgName">
+                  {orgs.length > 0
+                    ? "New organization name"
+                    : "Organization name"}{" "}
+                  <span className={styles.optional}>optional</span>
+                </label>
+                <input
+                  id="orgName"
+                  name="orgName"
+                  className={styles.input}
+                  defaultValue={values.orgName}
+                  placeholder="Defaults to your name"
+                  maxLength={80}
+                  {...invalidProps("orgName", error)}
+                />
+                <ErrorText name="orgName" error={error} />
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       <div className={styles.footer}>
         {errorAtBottom && (
@@ -297,7 +314,10 @@ export function NewEventForm({
           </p>
         )}
         <div className={styles.actions}>
-          <a className={`${buttons.btn} ${buttons.ghost}`} href="/dashboard">
+          <a
+            className={`${buttons.btn} ${buttons.ghost}`}
+            href={parent ? `/dashboard/events/${parent.slug}` : "/dashboard"}
+          >
             Cancel
           </a>
           <button

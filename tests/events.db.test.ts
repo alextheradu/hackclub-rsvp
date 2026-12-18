@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import {
+  canHaveSubRsvps,
   canManageEvent,
   createEvent,
   createOrg,
@@ -715,6 +716,35 @@ describe("looking up events once sub-RSVPs share names", () => {
     expect(await isEventSlugTaken("kickoff")).toBe(false);
     expect(await isEventSlugTaken("my-ysws")).toBe(true);
   });
+
+  it("checks a sub-RSVP's name among its own program's sub-RSVPs", async () => {
+    const { userId, orgId, parentId } = await setup();
+    const other = await createEvent(
+      userId,
+      eventInput(orgId, { slug: "other-ysws" }),
+    );
+    if (!other.ok) throw new Error("setup failed");
+    expect(await isEventSlugTaken("kickoff", parentId)).toBe(true);
+    expect(await isEventSlugTaken("kickoff", other.id)).toBe(false);
+    // A top-level name doesn't block the same name under a program.
+    expect(await isEventSlugTaken("other-ysws", parentId)).toBe(false);
+  });
+
+  it("says which events can take sub-RSVPs", async () => {
+    const { parentId } = await setup();
+    const parent = await getEventBySlug("my-ysws");
+    const sub = await getEventBySlug("my-ysws", "kickoff");
+    if (!parent || !sub) throw new Error("setup failed");
+    expect(parent.orgId).toBe(sub.orgId);
+    expect(canHaveSubRsvps(parent)).toBe(true);
+    expect(canHaveSubRsvps(sub)).toBe(false);
+    expect(canHaveSubRsvps({ ...parent, kind: "irl" })).toBe(false);
+    await getPool().query(
+      "UPDATE events SET cancelled_at = now() WHERE id = $1",
+      [parentId],
+    );
+    expect(canHaveSubRsvps((await getEventBySlug("my-ysws"))!)).toBe(false);
+  });
 });
 
 describe("getEventBySlug", () => {
@@ -737,6 +767,7 @@ describe("getEventBySlug", () => {
     );
     expect(await getEventBySlug("meetup-nyc")).toEqual({
       id: expect.any(Number),
+      orgId: expect.any(Number),
       slug: "meetup-nyc",
       title: "Meetup NYC",
       kind: "irl",

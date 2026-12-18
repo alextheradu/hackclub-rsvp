@@ -41,6 +41,7 @@ export function eventFormValues(event: PublicEvent): EventFormValues {
     slackChannel: event.slackChannelId ?? "",
     requiresVerification: event.requiresVerification ? "on" : "",
     feedbackEnabled: event.feedbackEnabled ? "on" : "",
+    subsRequireParent: event.subsRequireParent ? "on" : "",
   };
 }
 
@@ -126,6 +127,9 @@ export function parseEventChanges(
       slackChannelId: channel.channelId,
       requiresVerification: get("requiresVerification") === "on",
       feedbackEnabled: get("feedbackEnabled") === "on",
+      // Only a YSWS has sub-RSVPs; an IRL event's form has no such box.
+      subsRequireParent:
+        kind === "ysws" ? get("subsRequireParent") === "on" : undefined,
     },
   };
 }

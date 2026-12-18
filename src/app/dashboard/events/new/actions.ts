@@ -7,13 +7,14 @@ import { parseEventChanges } from "@/lib/event-form";
 import {
   createEvent,
   createOrg,
+  getEventBySlug,
   isEventSlugTaken,
   listOrgsForUser,
   type CreateEventResult,
 } from "@/lib/events";
 import { containsProfanity, PROFANITY_MESSAGE } from "@/lib/profanity";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
-import { slugify, validateSlug, type EventKind } from "@/lib/slug";
+import { eventKey, slugify, validateSlug, type EventKind } from "@/lib/slug";
 
 export type FormState = {
   error?: string;
@@ -35,7 +36,7 @@ const EVENT_ERRORS: Record<
   taken: "That URL name is already taken. Try another.",
   not_member: "You are not a member of that organization.",
   parent:
-    "Sub-RSVPs can only go under a YSWS you organize that isn't cancelled.",
+    "Events can only be added to a YSWS you organize that isn't cancelled.",
 };
 
 const ERROR_FIELD: Record<
@@ -97,16 +98,29 @@ export async function createEventAction(
   const parsed = parseEventChanges(values, kind);
   if (!parsed.ok) return fail(parsed.error, parsed.field);
 
+  // Set when this is a sub-RSVP: the slug of the program it goes under.
+  // createEvent checks the program and that the user organizes it.
+  const parentSlug = get("parent");
+  const parent =
+    parentSlug && validateSlug(parentSlug).ok
+      ? await getEventBySlug(parentSlug)
+      : null;
+  if (parentSlug && !parent) return fail(EVENT_ERRORS.parent);
+
   const slug = get("slug") || slugify(parsed.changes.title);
-  const slugCheck = validateSlug(slug);
+  const slugCheck = validateSlug(slug, parent !== null);
   if (!slugCheck.ok) return fail(EVENT_ERRORS[slugCheck.reason], "slug");
   if (containsProfanity(slug)) return fail(PROFANITY_MESSAGE, "slug");
-  if (await isEventSlugTaken(slug)) return fail(EVENT_ERRORS.taken, "slug");
+  if (await isEventSlugTaken(slug, parent?.id))
+    return fail(EVENT_ERRORS.taken, "slug");
 
   const orgs = await listOrgsForUser(user.id);
   const orgChoice = get("org");
   let orgId: number;
-  if (orgs.length > 0 && orgChoice !== "new") {
+  if (parent) {
+    // A sub-RSVP always belongs to its program's organization.
+    orgId = parent.orgId;
+  } else if (orgs.length > 0 && orgChoice !== "new") {
     orgId = Number(orgChoice);
     if (!orgs.some((org) => org.id === orgId))
       return fail(EVENT_ERRORS.not_member, "org");
@@ -124,6 +138,7 @@ export async function createEventAction(
 
   const result = await createEvent(user.id, {
     orgId,
+    parentId: parent?.id,
     slug,
     kind,
     ...parsed.changes,
@@ -131,5 +146,7 @@ export async function createEventAction(
   if (!result.ok)
     return fail(EVENT_ERRORS[result.reason], ERROR_FIELD[result.reason]);
 
-  redirect(`/dashboard/events/${result.slug}`);
+  redirect(
+    `/dashboard/events/${eventKey({ slug: result.slug, parentSlug: parent?.slug })}`,
+  );
 }

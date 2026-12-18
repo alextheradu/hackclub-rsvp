@@ -34,7 +34,7 @@ this platform is intended as a replacement (or a step up, if you will) for some 
 - Next.js (App Router), React and TypeScript for the site and api
 - Postgres for the data, with `pg` to run sql queries from Node.js
 - Hack Club Auth for login, Nodemailer for email (im too broke for resend lmao) and the Slack api for dms and link previews
-- Docker and Dokploy for deployment, plus Cloudflare for custom domains
+- Docker and Hack Club Orchard for deployment, plus Cloudflare for custom domains
 
 ## local development
 
@@ -149,7 +149,7 @@ there's a small api at `/api/v1` for ysws sites that want their own signup page:
 
 ## deployment
 
-this runs on [dokploy](https://dokploy.com) using the `Dockerfile` in this repo. when the container starts, it automatically runs any new migrations and then starts the server, so you don't have to manually run the migrations. set all the env vars from `.env.example` in dokploy, and make sure `HCA_REDIRECT_URI` points to `https://hackclub.rsvp/oauth/callback` (or your local link).
+this runs on hack club orchard using the `Dockerfile` in this repo (any docker host works, it ran on [dokploy](https://dokploy.com) before). when the container starts, it automatically runs any new migrations and then starts the server, so you don't have to manually run the migrations. set all the env vars from `.env.example` on the deployment, and make sure `HCA_REDIRECT_URI` points to `https://hackclub.rsvp/oauth/callback` (or your local link).
 
 `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` goes in as a build arg, and the build fails without it. keep it the same between deploys, or forms on pages people already have open break when the next replica answers.
 

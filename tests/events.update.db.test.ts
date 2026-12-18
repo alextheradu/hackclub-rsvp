@@ -363,6 +363,26 @@ describe("updateEvent verification", () => {
   });
 });
 
+describe("updateEvent RSVP-here-first setting", () => {
+  it("leaves subs_require_parent alone unless it is passed", async () => {
+    const { organizer, eventId } = await setup();
+    const flag = async () => (await eventRow(eventId)).subs_require_parent;
+    expect(await flag()).toBe(false);
+
+    await updateEvent(organizer, eventId, changes({ subsRequireParent: true }));
+    expect(await flag()).toBe(true);
+    await updateEvent(organizer, eventId, changes());
+    expect(await flag()).toBe(true);
+
+    await updateEvent(
+      organizer,
+      eventId,
+      changes({ subsRequireParent: false }),
+    );
+    expect(await flag()).toBe(false);
+  });
+});
+
 describe("updateEventTheme", () => {
   const theme = {
     ...DEFAULT_THEME,

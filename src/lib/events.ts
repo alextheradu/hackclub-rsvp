@@ -60,6 +60,7 @@ export type OrgSummary = {
 
 export type PublicEvent = {
   id: number;
+  orgId: number;
   slug: string;
   title: string;
   kind: EventKind;
@@ -279,12 +280,25 @@ export async function listOrgsForUser(userId: number): Promise<OrgSummary[]> {
   }));
 }
 
-// Top-level names only: a sub-RSVP's name is taken per parent, not site-wide.
-export async function isEventSlugTaken(slug: string): Promise<boolean> {
+// A name is taken among top-level events, or with parentId among that
+// program's sub-RSVPs: the two never clash with each other.
+export async function isEventSlugTaken(
+  slug: string,
+  parentId: number | null = null,
+): Promise<boolean> {
   return (
     (await q().exec(sql`
-      SELECT 1 FROM events WHERE slug = ${slug} AND parent_id IS NULL`)) !== 0
+      SELECT 1 FROM events
+      WHERE slug = ${slug} AND parent_id IS NOT DISTINCT FROM ${parentId}::bigint`)) !==
+    0
   );
+}
+
+// Whether a sub-RSVP can be added under this event: createEvent's own rule.
+export function canHaveSubRsvps(
+  event: Pick<PublicEvent, "kind" | "parentSlug" | "cancelled">,
+): boolean {
+  return event.kind === "ysws" && !event.parentSlug && !event.cancelled;
 }
 
 // Drafts included: for the dashboard and anything else that checks membership.
@@ -297,6 +311,7 @@ export async function getEventBySlug(
 ): Promise<PublicEvent | null> {
   const row = await q().maybe<{
     id: string;
+    org_id: string;
     slug: string;
     title: string;
     kind: EventKind;
@@ -323,7 +338,7 @@ export async function getEventBySlug(
     parent_slug: string | null;
     parent_title: string | null;
   }>(sql`
-    SELECT e.id, e.slug, e.title, e.kind, e.description, e.starts_at, e.ends_at,
+    SELECT e.id, e.org_id, e.slug, e.title, e.kind, e.description, e.starts_at, e.ends_at,
            e.timezone, e.location_display, e.online_url, e.website, e.capacity,
            e.cancelled_at IS NOT NULL AS cancelled,
            e.published_at IS NOT NULL AS published, o.name AS org_name,
@@ -343,6 +358,7 @@ export async function getEventBySlug(
   if (!row) return null;
   return {
     id: Number(row.id),
+    orgId: Number(row.org_id),
     slug: row.slug,
     title: row.title,
     kind: row.kind,
@@ -573,6 +589,7 @@ export type EventChanges = {
   // Left unchanged when omitted.
   requiresVerification?: boolean;
   feedbackEnabled?: boolean;
+  subsRequireParent?: boolean;
 };
 
 export type UpdateEventResult =
@@ -641,7 +658,8 @@ export async function updateEvent(
         location_display = ${changes.locationDisplay},
         slack_channel_id = ${changes.slackChannelId},
         requires_verification = COALESCE(${changes.requiresVerification ?? null}::boolean, requires_verification),
-        feedback_enabled = COALESCE(${changes.feedbackEnabled ?? null}::boolean, feedback_enabled)
+        feedback_enabled = COALESCE(${changes.feedbackEnabled ?? null}::boolean, feedback_enabled),
+        subs_require_parent = COALESCE(${changes.subsRequireParent ?? null}::boolean, subs_require_parent)
       WHERE id = ${eventId}`);
 
     const changed = changedFields(

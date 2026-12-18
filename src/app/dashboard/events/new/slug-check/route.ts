@@ -1,5 +1,5 @@
 import { getCurrentUser } from "@/lib/auth";
-import { isEventSlugTaken } from "@/lib/events";
+import { getEventBySlug, isEventSlugTaken } from "@/lib/events";
 import { containsProfanity } from "@/lib/profanity";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { validateSlug, type SlugStatus } from "@/lib/slug";
@@ -11,12 +11,20 @@ export async function GET(request: Request) {
     return Response.json({ error: RATE_LIMIT_MESSAGE }, { status: 429 });
   }
 
-  const slug = new URL(request.url).searchParams.get("slug") ?? "";
-  const check = validateSlug(slug);
+  const params = new URL(request.url).searchParams;
+  const slug = params.get("slug") ?? "";
+  // With parent, the name is for a sub-RSVP of that program.
+  const parentSlug = params.get("parent");
+  const parent =
+    parentSlug && validateSlug(parentSlug).ok
+      ? await getEventBySlug(parentSlug)
+      : null;
+  const check = validateSlug(slug, parentSlug !== null);
   let status: SlugStatus;
   if (!check.ok) status = check.reason;
   else if (containsProfanity(slug)) status = "reserved";
-  else status = (await isEventSlugTaken(slug)) ? "taken" : "ok";
+  else if (parentSlug !== null && !parent) status = "ok";
+  else status = (await isEventSlugTaken(slug, parent?.id)) ? "taken" : "ok";
 
   return Response.json(
     { status },

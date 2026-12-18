@@ -5,6 +5,7 @@ import { DEFAULT_THEME } from "@/lib/theme";
 
 const event: PublicEvent = {
   id: 1,
+  orgId: 1,
   slug: "counterspell",
   title: "Counterspell",
   kind: "irl",
@@ -69,6 +70,7 @@ describe("eventFormValues", () => {
       slackChannel: "C0EVENTS1",
       requiresVerification: "",
       feedbackEnabled: "on",
+      subsRequireParent: "",
     });
   });
 
@@ -101,8 +103,23 @@ describe("eventFormValues", () => {
         slackChannelId: "C0EVENTS1",
         requiresVerification: false,
         feedbackEnabled: true,
+        // An IRL event has no sub-RSVPs, so its form never changes this.
+        subsRequireParent: undefined,
       },
     });
+  });
+
+  it("carries a program's RSVP-here-first setting both ways", () => {
+    const program = { ...event, kind: "ysws" as const };
+    const on = eventFormValues({ ...program, subsRequireParent: true });
+    expect(on.subsRequireParent).toBe("on");
+    const parse = (values: Record<string, string>) => {
+      const result = parseEventChanges(values, "ysws");
+      return result.ok ? result.changes.subsRequireParent : result.error;
+    };
+    expect(parse(on)).toBe(true);
+    // An unticked box is simply absent from the submitted form.
+    expect(parse(eventFormValues(program))).toBe(false);
   });
 });
 

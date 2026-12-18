@@ -5,6 +5,7 @@ import { listApiKeys } from "@/lib/api-keys";
 import { rootDomain } from "@/lib/domain";
 import { getEventDomain } from "@/lib/domains";
 import { eventFormValues } from "@/lib/event-form";
+import { canHaveSubRsvps } from "@/lib/events";
 import { eventKey } from "@/lib/slug";
 import { listWebhooks } from "@/lib/webhooks";
 import { ApiKeys } from "../ApiKeys";
@@ -78,6 +79,7 @@ async function Settings({ params }: Pick<Props, "params">) {
             slug={eventKey(event)}
             kind={event.kind}
             initial={eventFormValues(event)}
+            canHaveSubRsvps={canHaveSubRsvps(event)}
           />
         )}
       </section>
