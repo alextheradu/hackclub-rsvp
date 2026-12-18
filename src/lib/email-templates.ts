@@ -16,6 +16,9 @@ export type EmailContext = {
   where?: string | null;
   // The organizer's own text; replaces the stock body (event_broadcast).
   message?: string;
+  // One more line after the body, e.g. that a cancelled program's events
+  // went with it.
+  extra?: string;
   // Signed no-login link to the feedback form (feedback_request).
   feedbackUrl?: string;
   url: string;
@@ -59,6 +62,11 @@ const COPY: Record<
   },
 };
 
+// Added to a program's cancellation notice: people who joined its events
+// get this one message instead of one per event.
+export const SUBS_CANCELLED_NOTE =
+  "The events under it are cancelled too, so any RSVPs you made to those no longer apply either.";
+
 export function isEmailKind(kind: string): kind is EmailKind {
   return Object.hasOwn(COPY, kind);
 }
@@ -87,6 +95,7 @@ export function renderEmail(kind: EmailKind, ctx: EmailContext) {
     greeting,
     "",
     body,
+    ...(ctx.extra ? ["", ctx.extra] : []),
     ...(ctx.feedbackUrl ? ["", `Give feedback: ${ctx.feedbackUrl}`] : []),
     "",
     `${ctx.eventTitle}`,
@@ -99,6 +108,7 @@ export function renderEmail(kind: EmailKind, ctx: EmailContext) {
   const html = [
     `<p>${escapeHtml(greeting)}</p>`,
     `<p>${escapeHtml(body).replace(/\n/g, "<br>")}</p>`,
+    ...(ctx.extra ? [`<p>${escapeHtml(ctx.extra)}</p>`] : []),
     ...(ctx.feedbackUrl
       ? [
           `<p><a href="${escapeHtml(ctx.feedbackUrl)}"><strong>Give feedback</strong></a></p>`,

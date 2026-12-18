@@ -36,21 +36,28 @@ export type WebhookType = "rsvp.created" | "rsvp.cancelled" | "rsvp.promoted";
 // One outbox job per live endpoint, in the caller's transaction, so a webhook
 // goes out exactly when the change commits. The RSVP is snapshotted now, so a
 // delayed retry still describes the change it announces.
+// A sub-RSVP has no endpoints of its own: its program's hear about it, with
+// the program's slug as event.parent.
 async function queueWebhooks(
   client: Queryable,
   eventId: number,
   type: WebhookType,
   rsvpId: number,
 ): Promise<void> {
-  const endpoints = await q(client).many<{ id: string; slug: string }>(sql`
-    SELECT w.id, e.slug FROM webhook_endpoints w
-    JOIN events e ON e.id = w.event_id
-    WHERE w.event_id = ${eventId} AND w.revoked_at IS NULL`);
+  const endpoints = await q(client).many<{
+    id: string;
+    slug: string;
+    parent_slug: string | null;
+  }>(sql`
+    SELECT w.id, e.slug, p.slug AS parent_slug FROM events e
+    LEFT JOIN events p ON p.id = e.parent_id
+    JOIN webhook_endpoints w ON w.event_id = COALESCE(e.parent_id, e.id)
+    WHERE e.id = ${eventId} AND w.revoked_at IS NULL`);
   if (endpoints.length === 0) return;
   const record = await getRsvpRecord(eventId, rsvpId, client);
   if (!record) return;
   const data = {
-    event: { slug: endpoints[0].slug },
+    event: { slug: endpoints[0].slug, parent: endpoints[0].parent_slug },
     rsvp: serializeRsvp(record),
   };
   for (const endpoint of endpoints) {
@@ -303,6 +310,22 @@ export async function getRsvpSummary(
     myStatus,
     muted,
   };
+}
+
+// The person's live RSVP on each of these events. Events they haven't
+// joined, or have left, are simply absent.
+export async function getMyStatuses(
+  eventIds: number[],
+  userId: number,
+): Promise<Map<number, "confirmed" | "waitlisted">> {
+  const rows = await q().many<{
+    event_id: string;
+    status: "confirmed" | "waitlisted";
+  }>(sql`
+    SELECT event_id, status FROM rsvps
+    WHERE user_id = ${userId} AND event_id = ANY(${eventIds}::bigint[])
+      AND status <> 'cancelled'`);
+  return new Map(rows.map((row) => [Number(row.event_id), row.status]));
 }
 
 // Mutes every email and DM for this one RSVP. Returns false when the person

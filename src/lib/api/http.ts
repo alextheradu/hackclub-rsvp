@@ -3,7 +3,7 @@ import { rootDomain } from "@/lib/domain";
 import { getPublishedEventBySlug, type PublicEvent } from "@/lib/events";
 import { clientIp, hit } from "@/lib/ratelimit";
 import type { RsvpSummary } from "@/lib/rsvps";
-import { eventUrl, logoUrl, validateSlug } from "@/lib/slug";
+import { eventUrl, logoUrl, parseEventKey } from "@/lib/slug";
 
 export { serializeRsvp } from "@/lib/api/serialize-rsvp";
 
@@ -67,8 +67,11 @@ export async function limitByIp(request: Request): Promise<Response | null> {
   return result.allowed ? null : rateLimited();
 }
 
+// slug is the path segment: an event's slug, or "<program>.<sub>" for a
+// sub-event of a program.
 export async function findEvent(slug: string): Promise<PublicEvent | null> {
-  return validateSlug(slug).ok ? getPublishedEventBySlug(slug) : null;
+  const parsed = parseEventKey(slug);
+  return parsed && getPublishedEventBySlug(parsed.slug, parsed.sub);
 }
 
 export const EVENT_NOT_FOUND = () =>
@@ -78,6 +81,8 @@ type Authorized = { ok: true; event: PublicEvent; auth: ApiKeyAuth };
 type Rejected = { ok: false; response: Response };
 
 // Rate limits, checks the bearer key, and checks the key belongs to the event.
+// A program's key also works for its sub-events: they share its organizers
+// and have no keys of their own.
 export async function authorizeEvent(
   request: Request,
   slug: string,
@@ -106,7 +111,7 @@ export async function authorizeEvent(
 
   const event = await findEvent(slug);
   if (!event) return reject(EVENT_NOT_FOUND());
-  if (event.id !== auth.eventId) {
+  if (event.id !== auth.eventId && event.parentId !== auth.eventId) {
     return reject(
       apiError(403, "forbidden", "This API key belongs to a different event."),
     );
@@ -136,6 +141,8 @@ export function serializeEvent(
 ) {
   return {
     slug: event.slug,
+    // For a sub-event: the slug of the program it is under.
+    parent: event.parentSlug,
     title: event.title,
     kind: event.kind,
     description: event.description,

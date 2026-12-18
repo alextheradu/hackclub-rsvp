@@ -11,6 +11,7 @@ import {
 } from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import { emailSender } from "@/lib/email-sender";
+import { cancelEvent } from "@/lib/events";
 import { verifyFeedbackToken } from "@/lib/feedback-token";
 import type { Mail } from "@/lib/mail";
 import { enqueue } from "@/lib/outbox";
@@ -99,6 +100,36 @@ describe("emailSender", () => {
     return transport.sent[0].text;
   }
 
+  it("says a cancelled program's events went with it, only when it has some", async () => {
+    const { ada, grace, eventId } = await setup();
+    const note = "The events under it are cancelled too";
+    const cancelText = async (userId: number) => {
+      await getPool().query("UPDATE events SET cancelled_at = NULL");
+      await createRsvp(eventId, userId);
+      // Drop the confirmation, so only the cancellation is left to send.
+      await getPool().query("DELETE FROM outbox");
+      // userId null: cancelled by a site admin, who needs no membership.
+      await cancelEvent(null, eventId);
+      const transport = fakeTransport();
+      await runOutboxOnce({ email: emailSender(transport, "a@b.c") });
+      expect(transport.sent).toHaveLength(1);
+      return transport.sent[0];
+    };
+
+    expect((await cancelText(ada)).text).not.toContain(note);
+
+    await getPool().query("DELETE FROM rsvps");
+    await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, kind)
+       SELECT now(), org_id, id, 'kickoff', 'Kickoff', 'ysws' FROM events WHERE id = $1`,
+      [eventId],
+    );
+    const mail = await cancelText(grace);
+    expect(mail.subject).toBe("Cancelled: Hack Night");
+    expect(mail.text).toContain(note);
+    expect(mail.html).toContain(note);
+  });
+
   it("links a sub-RSVP's email to its own page under the program", async () => {
     const { ada, eventId } = await setup();
     const sub = await getPool().query(
@@ -107,11 +138,22 @@ describe("emailSender", () => {
        FROM events WHERE id = $1 RETURNING id`,
       [eventId],
     );
-    // The program's custom domain can't serve sub-RSVP pages yet.
-    await attachDomain(eventId, "active");
     const text = await confirmationText(Number(sub.rows[0].id), ada);
     expect(text).toContain("https://hackclub.rsvp/hack-night/kickoff");
-    expect(text).not.toContain("theirysws.org");
+  });
+
+  it("links a sub-RSVP's email to the program's custom domain", async () => {
+    const { ada, eventId } = await setup();
+    const sub = await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, starts_at, kind)
+       SELECT now(), org_id, id, 'kickoff', 'Kickoff', now() + interval '3 days', 'ysws'
+       FROM events WHERE id = $1 RETURNING id`,
+      [eventId],
+    );
+    await attachDomain(eventId, "active");
+    const text = await confirmationText(Number(sub.rows[0].id), ada);
+    expect(text).toContain("https://rsvp.theirysws.org/kickoff");
+    expect(text).not.toContain("hack-night");
   });
 
   it("links to the event's active custom domain", async () => {

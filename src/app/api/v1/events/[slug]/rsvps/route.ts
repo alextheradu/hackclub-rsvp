@@ -121,8 +121,10 @@ export async function POST(request: Request, ctx: Ctx) {
       "api attendee lookup failed:",
       error instanceof Error ? error.message : "unknown error",
     );
+    // 503, not 502: Cloudflare swaps an origin 502 for its own page, and
+    // the caller would get that instead of this JSON.
     return apiError(
-      502,
+      503,
       "auth_unavailable",
       "Hack Club Auth could not be reached. Retry shortly.",
       { "Retry-After": "10" },

@@ -110,18 +110,69 @@ describe("unfurlLinks", () => {
     expect(JSON.stringify(unfurls[url])).toContain("10 spots left");
   });
 
+  // A sub-RSVP "kickoff" under hack-night; publish chooses whether it is live.
+  async function addSub(eventId: number, publish = true) {
+    const { rows } = await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, starts_at, kind)
+       SELECT CASE WHEN $2 THEN now() END, org_id, id, 'kickoff', 'Kickoff call',
+              now() + interval '3 days', 'ysws'
+       FROM events WHERE id = $1 RETURNING id`,
+      [eventId, publish],
+    );
+    return Number(rows[0].id);
+  }
+
   it("does not unfurl a sub-RSVP that shares a name with the link", async () => {
     const { eventId } = await setup();
-    await getPool().query(
-      `INSERT INTO events (published_at, org_id, parent_id, slug, title, kind)
-       SELECT now(), org_id, id, 'kickoff', 'Kickoff', 'ysws' FROM events
-       WHERE id = $1`,
-      [eventId],
-    );
+    await addSub(eventId);
     const chatUnfurl = vi.fn<ChatUnfurl>(async () => ({}));
     expect(
       await unfurlLinks(
         linkEvent(["https://hackclub.rsvp/kickoff"]),
+        chatUnfurl,
+        ROOT,
+      ),
+    ).toBe(0);
+  });
+
+  it("unfurls a sub-RSVP's own link, on either address, with its RSVP button", async () => {
+    const { eventId } = await setup();
+    const subId = await addSub(eventId);
+    const chatUnfurl = vi.fn<ChatUnfurl>(async () => ({}));
+    const urls = [
+      "https://hackclub.rsvp/hack-night/kickoff",
+      "https://hack-night.hackclub.rsvp/kickoff",
+    ];
+    expect(await unfurlLinks(linkEvent(urls), chatUnfurl, ROOT)).toBe(2);
+    const unfurls = chatUnfurl.mock.calls[0][0].unfurls as Record<
+      string,
+      unknown
+    >;
+    for (const url of urls) {
+      const card = JSON.stringify(unfurls[url]);
+      expect(card).toContain("Kickoff call");
+      expect(card).toContain(`"value":"${subId}"`);
+    }
+  });
+
+  it("keeps a sub-RSVP's link quiet until it and its program are published", async () => {
+    const { eventId } = await setup();
+    await addSub(eventId, false);
+    const chatUnfurl = vi.fn<ChatUnfurl>(async () => ({}));
+    const shared = linkEvent(["https://hackclub.rsvp/hack-night/kickoff"]);
+    expect(await unfurlLinks(shared, chatUnfurl, ROOT)).toBe(0);
+
+    await getPool().query("UPDATE events SET published_at = now()");
+    expect(await unfurlLinks(shared, chatUnfurl, ROOT)).toBe(1);
+    await getPool().query(
+      "UPDATE events SET published_at = NULL WHERE id = $1",
+      [eventId],
+    );
+    // The program went back to draft, so its sub-RSVP is hidden again.
+    expect(await unfurlLinks(shared, chatUnfurl, ROOT)).toBe(0);
+    expect(
+      await unfurlLinks(
+        linkEvent(["https://hackclub.rsvp/hack-night/nope"]),
         chatUnfurl,
         ROOT,
       ),
@@ -232,6 +283,23 @@ describe("rsvpFromSlack", () => {
     );
     expect(await rsvpFromSlack("U0ADA", String(eventId), ROOT)).toContain(
       "waitlist",
+    );
+  });
+
+  it("RSVPs to a sub-RSVP and links back to its own page", async () => {
+    const { eventId } = await setup();
+    const { rows } = await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, starts_at, kind)
+       SELECT now(), org_id, id, 'kickoff', 'Kickoff call', now() + interval '3 days', 'ysws'
+       FROM events WHERE id = $1 RETURNING id`,
+      [eventId],
+    );
+    const subId = String(rows[0].id);
+    const text = await rsvpFromSlack("U0ADA", subId, ROOT);
+    expect(text).toContain("You're going to");
+    expect(text).toContain("<https://hackclub.rsvp/hack-night/kickoff|");
+    expect(await rsvpFromSlack("U0NOBODY", subId, ROOT)).toContain(
+      "returnTo=%2Fhack-night%2Fkickoff",
     );
   });
 

@@ -3,6 +3,7 @@ import { GET } from "@/app/oauth/callback/route";
 import { verifySession } from "@/lib/session";
 
 const jar = new Map<string, string>();
+let hcaDown = false;
 const options = new Map<string, { domain?: string } | undefined>();
 let signedIn = false;
 
@@ -26,7 +27,10 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/lib/hca", async (original) => ({
   ...(await original<typeof import("@/lib/hca")>()),
-  exchangeCode: async () => ({ accessToken: "token" }),
+  exchangeCode: async () => {
+    if (hcaDown) throw new Error("hca down");
+    return { accessToken: "token" };
+  },
   fetchUserinfo: async () => ({ slack_id: null }),
 }));
 vi.mock("@/lib/slack", () => ({
@@ -49,6 +53,7 @@ beforeEach(() => {
   jar.clear();
   options.clear();
   signedIn = false;
+  hcaDown = false;
   vi.stubEnv("SESSION_SECRET", "test-secret");
 });
 
@@ -106,5 +111,19 @@ describe("GET /oauth/callback that signs someone in", () => {
     await signIn("localhost:3000");
     expect(jar.has("rsvp_session")).toBe(true);
     expect(options.get("rsvp_session")?.domain).toBeUndefined();
+  });
+});
+
+describe("GET /oauth/callback when Hack Club Auth fails", () => {
+  it("shows a page with the way back in, on a status Cloudflare passes through", async () => {
+    hcaDown = true;
+    jar.set("hca_state", "expected");
+    const res = await callback("state=expected&code=abc");
+    // An origin 502 or 504 is replaced by Cloudflare's own bare error page.
+    expect(res.status).toBe(503);
+    expect(res.headers.get("content-type")).toContain("text/html");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.text()).toContain('href="/login"');
+    expect(jar.has("rsvp_session")).toBe(false);
   });
 });

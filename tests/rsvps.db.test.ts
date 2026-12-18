@@ -5,6 +5,7 @@ import {
   cancelRsvp,
   createRsvp,
   deleteRsvp,
+  getMyStatuses,
   getRsvpSummary,
   setNotifications,
 } from "@/lib/rsvps";
@@ -681,5 +682,39 @@ describe("leaving a parent that sub-RSVPs require", () => {
     expect(await deleteRsvp(parentId, Number(rows[0].id))).toBe(true);
     expect(await statusOf(kickoff, ada)).toBeUndefined();
     expect(await statusOf(workshop, bob)).toBe("confirmed");
+  });
+});
+
+describe("getMyStatuses", () => {
+  it("maps each event the person is in to their status, and nothing else", async () => {
+    const { eventId: full, orgId } = await makeEvent({ capacity: 1 });
+    const { rows } = await getPool().query(
+      `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind)
+       VALUES (now(), $1, 'second', 'Second', now() + interval '7 days', 'ysws'),
+              (now(), $1, 'third', 'Third', now() + interval '7 days', 'ysws'),
+              (now(), $1, 'fourth', 'Fourth', now() + interval '7 days', 'ysws')
+       RETURNING id`,
+      [orgId],
+    );
+    const [second, third, fourth] = rows.map((r) => Number(r.id));
+    const [ada, bob] = await makeUsers(2);
+    await createRsvp(full, bob);
+    await createRsvp(full, ada);
+    await createRsvp(second, ada);
+    await createRsvp(third, ada);
+    await cancelRsvp(third, ada);
+    await createRsvp(fourth, bob);
+
+    const mine = await getMyStatuses([full, second, third, fourth], ada);
+    expect([...mine]).toEqual(
+      expect.arrayContaining([
+        [full, "waitlisted"],
+        [second, "confirmed"],
+      ]),
+    );
+    expect(mine.size).toBe(2);
+    // Only the events asked about.
+    expect((await getMyStatuses([second], ada)).size).toBe(1);
+    expect((await getMyStatuses([], ada)).size).toBe(0);
   });
 });

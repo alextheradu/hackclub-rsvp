@@ -103,7 +103,7 @@ describe("logoResponse", () => {
     ).toBe(404);
   });
 
-  it("404s when the file is gone and 502s when storage is down", async () => {
+  it("404s when the file is gone and 503s when storage is down", async () => {
     const file = "ab12cd34ef56ab78.png";
     expect(
       (
@@ -118,7 +118,7 @@ describe("logoResponse", () => {
       throw new Error("r2: get failed with 500");
     });
     const res = await logoResponse(event, file, down);
-    expect(res.status).toBe(502);
+    expect(res.status).toBe(503);
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
 });

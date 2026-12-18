@@ -148,7 +148,7 @@ export async function sendTestWebhook(
     payload: {
       endpointId: webhookId,
       type: "webhook.test",
-      data: { event: { slug: row.slug } },
+      data: { event: { slug: row.slug, parent: null } },
     },
   });
   return true;

@@ -5,6 +5,7 @@ import { rootDomain } from "@/lib/domain";
 import { broadcastMessage, WANTED_STATUS } from "@/lib/email-sender";
 import {
   renderEmail,
+  SUBS_CANCELLED_NOTE,
   type EmailKind,
   isEmailKind,
 } from "@/lib/email-templates";
@@ -42,6 +43,7 @@ type SlackRow = {
   requires_verification: boolean;
   org_name: string;
   parent_slug: string | null;
+  has_subs: boolean;
 };
 
 async function loadRsvp(rsvpId: unknown): Promise<SlackRow | undefined> {
@@ -49,7 +51,8 @@ async function loadRsvp(rsvpId: unknown): Promise<SlackRow | undefined> {
     SELECT r.status, r.notifications_enabled, u.slack_id,
            e.slug, e.kind, e.title, e.starts_at, e.ends_at, e.timezone,
            e.cancelled_at, e.slack_channel_id, e.requires_verification,
-           o.name AS org_name, p.slug AS parent_slug
+           o.name AS org_name, p.slug AS parent_slug,
+           EXISTS (SELECT 1 FROM events s WHERE s.parent_id = e.id) AS has_subs
     FROM rsvps r
     JOIN users u ON u.id = r.user_id
     JOIN events e ON e.id = r.event_id
@@ -124,7 +127,11 @@ async function sendDm(
     ]);
   }
 
-  const message = broadcastMessage(kind, payload);
+  const message =
+    broadcastMessage(kind, payload) ??
+    (kind === "event_cancelled" && row.has_subs
+      ? SUBS_CANCELLED_NOTE
+      : undefined);
   const body = message ? `${escapeSlack(message)}\n` : "";
   await deps.postDm(row.slack_id, `*${mail.subject}*\n${body}${url}`);
 }

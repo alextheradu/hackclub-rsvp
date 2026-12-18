@@ -210,7 +210,7 @@ async function assetResponse(
       error instanceof Error ? error.message : "unknown error",
     );
     return new Response("Storage unavailable", {
-      status: 502,
+      status: 503,
       headers: NO_STORE,
     });
   }

@@ -56,7 +56,8 @@ const ROOT_DOMAIN = "hackclub.rsvp";
 // A sub-RSVP (parentSlug set) lives under its program instead.
 export function eventUrl(event: Addressed, root: string = ROOT_DOMAIN): string {
   if (event.parentSlug) {
-    return subRsvpUrl({ slug: event.parentSlug }, event, root);
+    const parent = { slug: event.parentSlug, customHost: event.customHost };
+    return subRsvpUrl(parent, event, root);
   }
   if (event.customHost) return `https://${event.customHost}`;
   return `https://${root}/${event.slug}`;
@@ -81,23 +82,25 @@ export function parseEventKey(
   return { slug, sub };
 }
 
-// A sub-RSVP's public address: a path under its program's.
-// shortcut: always on the root domain, even when the program has a custom
-// domain, because custom domains don't serve sub-RSVP pages yet; switch to
-// eventUrl(parent) once they do.
+// A sub-RSVP's public address: a path under its program's, on the
+// program's active custom domain when it has one.
 export function subRsvpUrl(
-  parent: { slug: string },
+  parent: { slug: string; customHost?: string | null },
   sub: { slug: string },
   root: string = ROOT_DOMAIN,
 ): string {
-  return `https://${root}/${parent.slug}/${sub.slug}`;
+  const home = parent.customHost
+    ? `https://${parent.customHost}`
+    : `https://${root}/${parent.slug}`;
+  return `${home}/${sub.slug}`;
 }
 
 type Addressed = {
   kind: EventKind;
   slug: string;
   customHost?: string | null;
-  // The slug of the program this is a sub-RSVP of, if it is one.
+  // The slug of the program this is a sub-RSVP of, if it is one. customHost
+  // is then the program's domain.
   parentSlug?: string | null;
 };
 

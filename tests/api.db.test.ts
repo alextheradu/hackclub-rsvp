@@ -508,11 +508,12 @@ describe("POST /events/:slug/rsvps", () => {
     expect((await res.json()).error.code).toBe("attendee_email_missing");
   });
 
-  it("502s when Hack Club Auth is down, without creating anything", async () => {
+  it("503s when Hack Club Auth is down, without creating anything", async () => {
     const { key } = await setup();
     stubHca({ t: 503 });
     const res = await post(key, { hca_access_token: "t" });
-    expect(res.status).toBe(502);
+    // Not 502: Cloudflare would replace that with its own error page.
+    expect(res.status).toBe(503);
     expect((await res.json()).error.code).toBe("auth_unavailable");
   });
 
@@ -612,6 +613,141 @@ describe("POST /events/:slug/rsvps", () => {
       EVENT,
     );
     expect(res.status).toBe(401);
+  });
+});
+
+describe("sub-events", () => {
+  const SUB = params({ slug: "my-event.kickoff" });
+
+  // A published sub-event "kickoff" under setup()'s event.
+  async function setupSub(opts: { published?: boolean } = {}) {
+    const base = await setup();
+    const { rows } = await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, starts_at, kind, capacity)
+       VALUES (CASE WHEN $3 THEN now() END, $1, $2, 'kickoff', 'Kickoff call',
+               now() + interval '3 days', 'ysws', 5)
+       RETURNING id`,
+      [base.orgId, base.eventId, opts.published ?? true],
+    );
+    return { ...base, subId: Number(rows[0].id) };
+  }
+
+  it("lists a program's published sub-events with the key to use", async () => {
+    await setupSub();
+    const { event } = await (
+      await getEvent(req("/events/my-event"), EVENT)
+    ).json();
+    expect(event.parent).toBeNull();
+    expect(event.sub_events).toEqual([
+      {
+        key: "my-event.kickoff",
+        slug: "kickoff",
+        title: "Kickoff call",
+        starts_at: expect.any(String),
+        ends_at: null,
+        cancelled: false,
+        url: expect.stringMatching(/\/my-event\/kickoff$/),
+      },
+    ]);
+  });
+
+  it("leaves draft sub-events out, and 404s for them", async () => {
+    await setupSub({ published: false });
+    const { event } = await (
+      await getEvent(req("/events/my-event"), EVENT)
+    ).json();
+    expect(event.sub_events).toEqual([]);
+    const res = await getEvent(req("/events/my-event.kickoff"), SUB);
+    expect(res.status).toBe(404);
+  });
+
+  it("reads a sub-event by its key, without a key", async () => {
+    await setupSub();
+    const res = await getEvent(req("/events/my-event.kickoff"), SUB);
+    expect(res.status).toBe(200);
+    const { event } = await res.json();
+    expect(event).toMatchObject({
+      slug: "kickoff",
+      parent: "my-event",
+      title: "Kickoff call",
+      capacity: 5,
+      logo_url: null,
+      sub_events: [],
+    });
+    expect(event.url).toMatch(/\/my-event\/kickoff$/);
+    for (const slug of ["my-event.nope", "my-event.settings", "kickoff"]) {
+      const missing = await getEvent(req(`/events/${slug}`), params({ slug }));
+      expect(missing.status).toBe(404);
+    }
+  });
+
+  it("lets the program's key list and cancel a sub-event's RSVPs", async () => {
+    const { subId, key } = await setupSub();
+    const ada = await makeUser("ada");
+    await createRsvp(subId, ada);
+    const list = await listRsvps(
+      req("/events/my-event.kickoff/rsvps", { key }),
+      SUB,
+    );
+    expect(list.status).toBe(200);
+    const { rsvps } = await list.json();
+    expect(rsvps).toHaveLength(1);
+    // The program's own list stays separate.
+    const own = await listRsvps(req("/events/my-event/rsvps", { key }), EVENT);
+    expect((await own.json()).rsvps).toEqual([]);
+
+    const gone = await deleteRsvp(
+      req(`/events/my-event.kickoff/rsvps/${rsvps[0].id}`, {
+        key,
+        method: "DELETE",
+      }),
+      params({ slug: "my-event.kickoff", id: String(rsvps[0].id) }),
+    );
+    expect(gone.status).toBe(200);
+    expect((await gone.json()).rsvp.status).toBe("cancelled");
+    // An RSVP id from the sub-event doesn't open on the program.
+    const wrong = await getRsvp(
+      req(`/events/my-event/rsvps/${rsvps[0].id}`, { key }),
+      params({ slug: "my-event", id: String(rsvps[0].id) }),
+    );
+    expect(wrong.status).toBe(404);
+  });
+
+  it("refuses a key from another event, and needs a key at all", async () => {
+    const { organizer, orgId } = await setupSub();
+    const otherId = await makeEvent(orgId, "other-event");
+    const other = await createApiKey(organizer, otherId, "Other");
+    if (!other.ok) throw new Error("could not create key");
+    const wrong = await listRsvps(
+      req("/events/my-event.kickoff/rsvps", { key: other.key }),
+      SUB,
+    );
+    expect(wrong.status).toBe(403);
+    const none = await listRsvps(req("/events/my-event.kickoff/rsvps"), SUB);
+    expect(none.status).toBe(401);
+  });
+
+  it("doesn't let a sub-event's key reach its program or siblings", async () => {
+    // No dashboard path makes such a key, but the check must not rely on that.
+    const { orgId, eventId, subId } = await setupSub();
+    await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, kind)
+       VALUES (now(), $1, $2, 'workshop', 'Workshop', 'ysws')`,
+      [orgId, eventId],
+    );
+    const { rows } = await getPool().query(
+      "SELECT user_id FROM org_members WHERE org_id = $1",
+      [orgId],
+    );
+    const made = await createApiKey(Number(rows[0].user_id), subId, "Sub");
+    if (!made.ok) throw new Error("could not create key");
+    for (const slug of ["my-event", "my-event.workshop"]) {
+      const res = await listRsvps(
+        req(`/events/${slug}/rsvps`, { key: made.key }),
+        params({ slug }),
+      );
+      expect(res.status).toBe(403);
+    }
   });
 });
 

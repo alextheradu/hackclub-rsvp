@@ -768,6 +768,7 @@ describe("getEventBySlug", () => {
     expect(await getEventBySlug("meetup-nyc")).toEqual({
       id: expect.any(Number),
       orgId: expect.any(Number),
+      parentId: null,
       slug: "meetup-nyc",
       title: "Meetup NYC",
       kind: "irl",

@@ -143,11 +143,19 @@ describe("subRsvpUrl", () => {
     );
   });
 
-  it("stays on the root domain while custom domains can't serve it", () => {
+  it("follows the program onto its custom domain, with no program slug", () => {
     const parent = { slug: "my-ysws", customHost: "rsvp.theirysws.org" };
     expect(subRsvpUrl(parent, { slug: "kickoff" })).toBe(
-      "https://hackclub.rsvp/my-ysws/kickoff",
+      "https://rsvp.theirysws.org/kickoff",
     );
+    expect(
+      eventUrl({
+        kind: "ysws",
+        slug: "kickoff",
+        parentSlug: "my-ysws",
+        customHost: "rsvp.theirysws.org",
+      }),
+    ).toBe("https://rsvp.theirysws.org/kickoff");
   });
 });
 

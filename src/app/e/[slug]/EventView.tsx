@@ -13,7 +13,7 @@ import {
 } from "@/lib/events";
 import { eventCountdown, formatEventWhen } from "@/lib/format";
 import { rsvpButtonState } from "@/lib/rsvp-state";
-import { getRsvpSummary } from "@/lib/rsvps";
+import { getMyStatuses, getRsvpSummary } from "@/lib/rsvps";
 import {
   eventKey,
   eventUrl,
@@ -150,6 +150,22 @@ function subLine(item: EventSummary, showCount: boolean): string {
   return `${when} · ${left > 0 ? `${left} left` : "Full, waitlist open"}`;
 }
 
+// One query for the whole list, however many rows ask.
+const loadMyStatuses = cache(async (ids: string) => {
+  const user = await getCurrentUser();
+  return user ? getMyStatuses(ids.split(",").map(Number), user.id) : null;
+});
+
+// Added to a sub-RSVP's line when the visitor already joined it. Rendered
+// on its own so the list doesn't wait to learn who is looking.
+async function Joined({ ids, id }: { ids: string; id: number }) {
+  const status = (await loadMyStatuses(ids))?.get(id);
+  if (!status) return null;
+  return status === "confirmed"
+    ? " · You're going"
+    : " · You're on the waitlist";
+}
+
 function ExternalLink({ href }: { href: string }) {
   return (
     <a href={href} rel="noopener noreferrer nofollow" target="_blank">
@@ -183,6 +199,7 @@ export async function EventView({
     parent || event.kind !== "ysws"
       ? []
       : (await listSubRsvps(event.id)).filter((item) => item.published);
+  const subIds = subs.map((item) => item.id).join(",");
   const [date, ...rest] = formatEventWhen(
     event.startsAt,
     event.endsAt,
@@ -346,6 +363,11 @@ export async function EventView({
                         <span className={styles.factMain}>{item.title}</span>
                         <span className={styles.factSub}>
                           {subLine(item, theme.showCount)}
+                          {!item.cancelled && (
+                            <Suspense fallback={null}>
+                              <Joined ids={subIds} id={item.id} />
+                            </Suspense>
+                          )}
                         </span>
                       </a>
                     </li>

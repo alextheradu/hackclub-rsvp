@@ -134,6 +134,16 @@ describe("signInUrl", () => {
     );
   });
 
+  it("brings a custom-domain visitor back to the sub-RSVP they were on", () => {
+    const url = new URL(
+      signInUrl("rsvp.theirysws.org", "my-ysws/kickoff", "hackclub.rsvp"),
+    );
+    expect(parseCustomReturnTo(url.searchParams.get("returnTo"))).toEqual({
+      host: "rsvp.theirysws.org",
+      path: "/kickoff",
+    });
+  });
+
   it("sends custom-domain visitors to hackclub.rsvp and back", () => {
     const url = new URL(
       signInUrl("RSVP.Theirysws.org", "my-ysws", "hackclub.rsvp"),

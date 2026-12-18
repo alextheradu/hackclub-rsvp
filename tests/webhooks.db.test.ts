@@ -261,7 +261,10 @@ describe("queued webhook events", () => {
       payload: {
         endpointId: number;
         type: string;
-        data: { event: { slug: string }; rsvp: { id: number; status: string } };
+        data: {
+          event: { slug: string; parent: string | null };
+          rsvp: { id: number; status: string };
+        };
       };
     }[];
   }
@@ -291,7 +294,7 @@ describe("queued webhook events", () => {
           endpointId,
           type: "rsvp.created",
           data: {
-            event: { slug: "my-event" },
+            event: { slug: "my-event", parent: null },
             rsvp: expect.objectContaining({
               id: made.id,
               status: "confirmed",
@@ -346,6 +349,74 @@ describe("queued webhook events", () => {
     expect(ids).toHaveLength(2);
     expect(ids).toContain(second.id);
   });
+
+  // A published sub-RSVP "kickoff" under the event; requireParent sets the
+  // program's "RSVP here first" switch.
+  async function addSub(eventId: number, requireParent = false) {
+    await getPool().query(
+      "UPDATE events SET subs_require_parent = $2 WHERE id = $1",
+      [eventId, requireParent],
+    );
+    const { rows } = await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, starts_at, kind)
+       SELECT now(), org_id, id, 'kickoff', 'Kickoff', now() + interval '3 days', 'ysws'
+       FROM events WHERE id = $1 RETURNING id`,
+      [eventId],
+    );
+    return Number(rows[0].id);
+  }
+
+  it("tells the program's endpoint about RSVPs to its sub-RSVPs", async () => {
+    const { eventId, endpointId } = await withEndpoint();
+    const subId = await addSub(eventId);
+    const ada = await makeUser("ada");
+    const made = await createRsvp(subId, ada);
+    if ("error" in made) throw new Error(made.error);
+
+    expect(await webhookJobs()).toEqual([
+      {
+        kind: "rsvp.created",
+        payload: {
+          endpointId,
+          type: "rsvp.created",
+          data: {
+            event: { slug: "kickoff", parent: "my-event" },
+            rsvp: expect.objectContaining({ id: made.id }),
+          },
+        },
+      },
+    ]);
+  });
+
+  it("reports each sub-RSVP cancelled when someone leaves the program", async () => {
+    const { eventId } = await withEndpoint();
+    const subId = await addSub(eventId, true);
+    const ada = await makeUser("ada");
+    await createRsvp(eventId, ada);
+    await createRsvp(subId, ada);
+    await cancelRsvp(eventId, ada);
+
+    const cancelled = (await webhookJobs()).filter(
+      (job) => job.kind === "rsvp.cancelled",
+    );
+    expect(cancelled.map((job) => job.payload.data.event)).toEqual([
+      { slug: "my-event", parent: null },
+      { slug: "kickoff", parent: "my-event" },
+    ]);
+  });
+
+  it("doesn't send a sub-RSVP's news to another program's endpoint", async () => {
+    const { eventId } = await withEndpoint();
+    const other = await getPool().query(
+      `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind)
+       SELECT now(), org_id, 'other-ysws', 'Other', now() + interval '7 days', 'ysws'
+       FROM events WHERE id = $1 RETURNING id`,
+      [eventId],
+    );
+    const subId = await addSub(Number(other.rows[0].id));
+    await createRsvp(subId, await makeUser("ada"));
+    expect(await webhookJobs()).toEqual([]);
+  });
 });
 
 describe("sendTestWebhook", () => {
@@ -369,7 +440,7 @@ describe("sendTestWebhook", () => {
         payload: {
           endpointId: made.id,
           type: "webhook.test",
-          data: { event: { slug: "my-event" } },
+          data: { event: { slug: "my-event", parent: null } },
         },
       },
     ]);

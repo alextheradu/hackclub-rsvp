@@ -3,6 +3,7 @@ import { rootDomain } from "@/lib/domain";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { createRsvp, RSVP_ERROR_MESSAGES } from "@/lib/rsvps";
 import { escapeSlack, slackApi } from "@/lib/slack";
+import { parseEventKey } from "@/lib/slug";
 import {
   buildUnfurl,
   parseEventLink,
@@ -26,7 +27,12 @@ export type ChatUnfurl = (args: Record<string, unknown>) => Promise<unknown>;
 
 const realChatUnfurl: ChatUnfurl = (args) => slackApi("chat.unfurl", args);
 
-async function loadUnfurlEvent(slug: string): Promise<UnfurlEvent | null> {
+// key is what parseEventLink returns. A sub-RSVP unfurls only once it and
+// its program are both published, the same rule as its page.
+async function loadUnfurlEvent(key: string): Promise<UnfurlEvent | null> {
+  const parsed = parseEventKey(key);
+  if (!parsed) return null;
+  const { slug, sub } = parsed;
   const row = await q().maybe<{
     id: string;
     title: string;
@@ -48,7 +54,10 @@ async function loadUnfurlEvent(slug: string): Promise<UnfurlEvent | null> {
            coalesce(e.ends_at, e.starts_at) < now() AS ended
     FROM events e
     JOIN orgs o ON o.id = e.org_id
-    WHERE e.slug = ${slug} AND e.parent_id IS NULL
+    LEFT JOIN events p ON p.id = e.parent_id
+    WHERE ((${sub}::text IS NULL AND e.slug = ${slug} AND e.parent_id IS NULL)
+        OR (e.slug = ${sub} AND p.slug = ${slug}
+            AND p.published_at IS NOT NULL))
       AND e.published_at IS NOT NULL`);
   if (!row) return null;
   return {
@@ -97,10 +106,10 @@ export async function unfurlLinks(
   const unfurls: Record<string, UnfurlPayload> = {};
   const cache = new Map<string, UnfurlEvent | null>();
   for (const url of urls) {
-    const slug = parseEventLink(url, root);
-    if (!slug) continue;
-    if (!cache.has(slug)) cache.set(slug, await loadUnfurlEvent(slug));
-    const found = cache.get(slug);
+    const key = parseEventLink(url, root);
+    if (!key) continue;
+    if (!cache.has(key)) cache.set(key, await loadUnfurlEvent(key));
+    const found = cache.get(key);
     if (found) unfurls[url] = buildUnfurl(found, url);
   }
 
@@ -123,18 +132,28 @@ export async function rsvpFromSlack(
   const event =
     eventId === null
       ? undefined
-      : await q().maybe<{ slug: string; title: string }>(sql`
-          SELECT slug, title FROM events WHERE id = ${eventId}`);
+      : await q().maybe<{
+          slug: string;
+          title: string;
+          parent_slug: string | null;
+        }>(sql`
+          SELECT e.slug, e.title, p.slug AS parent_slug FROM events e
+          LEFT JOIN events p ON p.id = e.parent_id
+          WHERE e.id = ${eventId}`);
   if (eventId === null || !event) {
     return "Sorry, we couldn't find that event. It may have been deleted.";
   }
+  // "my-ysws", or "my-ysws/kickoff" for a sub-RSVP.
+  const path = event.parent_slug
+    ? `${event.parent_slug}/${event.slug}`
+    : event.slug;
 
   const user = await q().maybe<{ id: string }>(sql`
     SELECT id FROM users WHERE slack_id = ${slackUserId}
     ORDER BY last_login_at DESC NULLS LAST, id DESC
     LIMIT 1`);
   if (!user) {
-    const login = `https://${root}/login?returnTo=${encodeURIComponent(`/${event.slug}`)}`;
+    const login = `https://${root}/login?returnTo=${encodeURIComponent(`/${path}`)}`;
     return `You need to sign in to ${root} once before you can RSVP from Slack. <${login}|Sign in and RSVP>`;
   }
 
@@ -146,7 +165,7 @@ export async function rsvpFromSlack(
   const result = await createRsvp(eventId, userId);
   if ("error" in result) return RSVP_ERROR_MESSAGES[result.error];
   const title = escapeSlack(event.title);
-  const url = `https://${root}/${event.slug}`;
+  const url = `https://${root}/${path}`;
   if (result.status === "waitlisted") {
     return `You're on the waitlist for *<${url}|${title}>*. We'll let you know if a spot opens up.`;
   }

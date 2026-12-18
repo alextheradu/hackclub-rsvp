@@ -5,7 +5,10 @@ import {
   limitByIp,
   serializeEvent,
 } from "@/lib/api/http";
+import { rootDomain } from "@/lib/domain";
+import { listSubRsvps } from "@/lib/events";
 import { getRsvpSummary } from "@/lib/rsvps";
+import { eventKey, subRsvpUrl } from "@/lib/slug";
 
 // Public data, so any site may read it from the browser.
 const CORS = { "Access-Control-Allow-Origin": "*" };
@@ -28,7 +31,30 @@ export async function GET(
   if (!event) return withCors(EVENT_NOT_FOUND());
 
   const summary = await getRsvpSummary(event.id, null);
-  return json({ event: serializeEvent(event, summary) }, 200, CORS);
+  // A program lists its published sub-events; key is each one's {slug} in
+  // these endpoints.
+  const subs =
+    event.kind === "ysws" && event.parentId === null
+      ? (await listSubRsvps(event.id)).filter((sub) => sub.published)
+      : [];
+  return json(
+    {
+      event: {
+        ...serializeEvent(event, summary),
+        sub_events: subs.map((sub) => ({
+          key: eventKey({ slug: sub.slug, parentSlug: event.slug }),
+          slug: sub.slug,
+          title: sub.title,
+          starts_at: sub.startsAt?.toISOString() ?? null,
+          ends_at: sub.endsAt?.toISOString() ?? null,
+          cancelled: sub.cancelled,
+          url: subRsvpUrl(event, sub, rootDomain()),
+        })),
+      },
+    },
+    200,
+    CORS,
+  );
 }
 
 export function OPTIONS() {

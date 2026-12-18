@@ -19,6 +19,7 @@ const SECTIONS = [
   ["list", "List attendees"],
   ["create", "Create an RSVP"],
   ["cancel", "Cancel an RSVP"],
+  ["sub-events", "Sub-events"],
   ["webhooks", "Webhooks"],
   ["errors", "Errors"],
   ["limits", "Rate limits"],
@@ -58,6 +59,11 @@ const ERRORS: [number, string, string][] = [
   [403, "own_event", "Organizers can't RSVP to their own event."],
   [403, "attendee_banned", "The attendee's account is suspended."],
   [
+    403,
+    "parent_rsvp_required",
+    "A sub-event whose program wants an RSVP to the program first.",
+  ],
+  [
     404,
     "not_found",
     "No such event, the event is still a draft, or the event has no RSVP with that id.",
@@ -76,7 +82,7 @@ const ERRORS: [number, string, string][] = [
   ],
   [429, "rate_limited", "Too many requests. Wait for Retry-After seconds."],
   [
-    502,
+    503,
     "auth_unavailable",
     "Hack Club Auth couldn't be reached. Nothing was created, so retry.",
   ],
@@ -251,6 +257,7 @@ export default function ApiDocs() {
           <Code label="Response · 200">{`{
   "event": {
     "slug": "my-ysws",
+    "parent": null,
     "title": "My YSWS",
     "kind": "ysws",
     "description": null,
@@ -279,7 +286,18 @@ export default function ApiDocs() {
       "confirmed_count": 12,
       "waitlisted_count": 0,
       "spots_left": 38
-    }
+    },
+    "sub_events": [
+      {
+        "key": "my-ysws.kickoff",
+        "slug": "kickoff",
+        "title": "Kickoff call",
+        "starts_at": "2026-12-01T23:00:00.000Z",
+        "ends_at": null,
+        "cancelled": false,
+        "url": "https://hackclub.rsvp/my-ysws/kickoff"
+      }
+    ]
   }
 }`}</Code>
           <dl className={styles.fields}>
@@ -317,6 +335,12 @@ export default function ApiDocs() {
               <code>null</code> when the organizer hasn&apos;t uploaded one. The
               address changes whenever the logo is replaced, so read it from
               this response instead of saving it.
+            </dd>
+            <dt>
+              <code>parent</code>, <code>sub_events</code>
+            </dt>
+            <dd>
+              See <a href="#sub-events">sub-events</a>.
             </dd>
             <dt>
               <code>questions</code>
@@ -456,6 +480,59 @@ export default function ApiDocs() {
           </p>
         </Section>
 
+        <Section id="sub-events" title="Sub-events">
+          <p>
+            A YSWS can have events of its own under it, such as a kickoff call
+            or a workshop. Each has its own page, capacity, waitlist and
+            questions. <a href="#read-event">Reading the YSWS</a> lists the
+            published ones in <code>sub_events</code>.
+          </p>
+          <p>
+            To work with one, use its <code>key</code> wherever these endpoints
+            take <code>{"{slug}"}</code>:
+          </p>
+          <Code label="Request">{`curl -H "Authorization: Bearer $RSVP_KEY" \\
+  ${BASE}/events/my-ysws.kickoff/rsvps`}</Code>
+          <dl className={styles.fields}>
+            <dt>API key</dt>
+            <dd>
+              The YSWS&apos;s key works for all its sub-events. They have no
+              keys of their own.
+            </dd>
+            <dt>
+              <code>parent</code>
+            </dt>
+            <dd>
+              On a sub-event, the slug of its YSWS. <code>null</code> on any
+              other event.
+            </dd>
+            <dt>
+              <code>parent_rsvp_required</code>
+            </dt>
+            <dd>
+              The organizer can require an RSVP to the YSWS first. Creating an
+              RSVP for a sub-event then returns this <code>403</code> until the
+              attendee is confirmed for the YSWS. Being on its waitlist is not
+              enough.
+            </dd>
+            <dt>
+              <code>logo_url</code>
+            </dt>
+            <dd>
+              Always <code>null</code> on a sub-event. It uses its YSWS&apos;s
+              design.
+            </dd>
+            <dt>Webhooks</dt>
+            <dd>
+              The YSWS&apos;s <a href="#webhooks">webhooks</a> also fire for
+              RSVPs to its sub-events. <code>data.event.slug</code> is then the
+              sub-event&apos;s slug and <code>data.event.parent</code> the
+              YSWS&apos;s. On the YSWS&apos;s own RSVPs <code>parent</code> is{" "}
+              <code>null</code>.
+            </dd>
+          </dl>
+        </Section>
+
         <Section id="webhooks" title="Webhooks">
           <p>
             Instead of polling the attendee list, let us tell you when it
@@ -489,7 +566,7 @@ export default function ApiDocs() {
   "type": "rsvp.created",
   "sent_at": "2026-12-02T09:00:01.000Z",
   "data": {
-    "event": { "slug": "my-ysws" },
+    "event": { "slug": "my-ysws", "parent": null },
     "rsvp": {
       "id": 42,
       "status": "waitlisted",

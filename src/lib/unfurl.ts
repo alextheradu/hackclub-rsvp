@@ -1,10 +1,12 @@
 import { rootDomain } from "@/lib/domain";
 import { formatEventWhen } from "@/lib/format";
 import { escapeSlack } from "@/lib/slack";
-import { validateSlug } from "@/lib/slug";
+import { parseEventKey } from "@/lib/slug";
 
 // Only links on our own domain unfurl: slug.root, events.root/slug and
-// root/slug. Custom domains can't be registered with Slack (5-domain cap).
+// root/slug, each optionally followed by /<sub> for a sub-RSVP. Custom
+// domains can't be registered with Slack (5-domain cap).
+// Returns the event's key: "my-ysws", or "my-ysws.kickoff" for a sub-RSVP.
 export function parseEventLink(
   link: string,
   root: string = rootDomain(),
@@ -20,13 +22,16 @@ export function parseEventLink(
 
   const host = url.hostname;
   const path = url.pathname.replace(/\/+$/, "");
-  let slug: string | undefined;
+  let key: string | undefined;
   if (host === root || host === `events.${root}`) {
-    slug = path.match(/^\/([^/]+)$/)?.[1];
-  } else if (host.endsWith(`.${root}`) && path === "") {
-    slug = host.slice(0, -(root.length + 1));
+    const [, slug, sub] = path.match(/^\/([^/]+)(?:\/([^/]+))?$/) ?? [];
+    key = sub ? `${slug}.${sub}` : slug;
+  } else if (host.endsWith(`.${root}`)) {
+    const slug = host.slice(0, -(root.length + 1));
+    const sub = path.match(/^\/([^/]+)$/)?.[1];
+    if (path === "" || sub) key = sub ? `${slug}.${sub}` : slug;
   }
-  return slug && validateSlug(slug).ok ? slug : null;
+  return key && parseEventKey(key) ? key : null;
 }
 
 export type UnfurlEvent = {

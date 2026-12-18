@@ -6,6 +6,7 @@ import { DEFAULT_THEME } from "@/lib/theme";
 const event: PublicEvent = {
   id: 1,
   orgId: 1,
+  parentId: null,
   slug: "counterspell",
   title: "Counterspell",
   kind: "irl",

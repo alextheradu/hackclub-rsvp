@@ -22,8 +22,8 @@ import { upsertUser } from "@/lib/users";
 
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
 
-// Shown instead of a bare "Invalid state": the link back in is the way out.
-const TRY_AGAIN = `<!doctype html>
+// The link back in is the way out of a sign-in that went wrong.
+const tryAgain = (why: string) => `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -31,11 +31,21 @@ const TRY_AGAIN = `<!doctype html>
 <body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#17171c;color:#f5f5f7;font:17px/1.5 system-ui,sans-serif">
 <main style="max-width:26rem;padding:24px">
 <h1 style="margin:0 0 8px;font-size:28px;line-height:1.2">Sign-in didn't finish</h1>
-<p style="margin:0 0 20px;color:#b4b4bd">That sign-in link expired or was already used. Nothing is wrong with your account.</p>
+<p style="margin:0 0 20px;color:#b4b4bd">${why} Nothing is wrong with your account.</p>
 <a href="/login" style="color:inherit;font-weight:600">Try again</a>
 </main>
 </body>
 </html>`;
+
+function tryAgainPage(status: number, why: string): Response {
+  return new Response(tryAgain(why), {
+    status,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
 
 export async function GET(request: Request) {
   if (!(await hit(`callback:ip:${clientIp(request)}`, 20, 60)).allowed) {
@@ -49,13 +59,7 @@ export async function GET(request: Request) {
   if (!checkState(store.get("hca_state")?.value, params.get("state"))) {
     // A callback opened twice lands here the second time, already signed in.
     if (await getCurrentUser()) redirect(safeReturnTo(null));
-    return new Response(TRY_AGAIN, {
-      status: 400,
-      headers: {
-        "Content-Type": "text/html; charset=utf-8",
-        "Cache-Control": "no-store",
-      },
-    });
+    return tryAgainPage(400, "That sign-in link expired or was already used.");
   }
   // One try per state, so a failed login can't be replayed with made-up codes.
   store.delete("hca_state");
@@ -81,7 +85,12 @@ export async function GET(request: Request) {
       "login failed:",
       error instanceof Error ? error.message : "unknown error",
     );
-    return new Response("Login failed", { status: 502 });
+    // 503, not 502: Cloudflare swaps an origin 502 for its own bare
+    // "error code: 502" page, and this one has the way back in.
+    return tryAgainPage(
+      503,
+      "Hack Club Auth didn't answer, or that sign-in link was already used.",
+    );
   }
 
   if (banned) {

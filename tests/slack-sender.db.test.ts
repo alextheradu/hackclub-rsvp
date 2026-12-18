@@ -125,6 +125,29 @@ describe("slackSender DMs", () => {
     expect(slack.dms[0].text).toContain("/hack-night/kickoff");
   });
 
+  it("says a cancelled program's events went with it, only when it has some", async () => {
+    const { ada, eventId } = await setup();
+    const rsvpId = await rsvp(eventId, ada);
+    const note = "The events under it are cancelled too";
+    const cancelled = async () => {
+      const slack = fakeSlack();
+      await slackSender(slack.deps)(job("event_cancelled", rsvpId));
+      return slack.dms[0].text;
+    };
+    await getPool().query("UPDATE events SET cancelled_at = now()");
+    expect(await cancelled()).not.toContain(note);
+
+    await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, kind, cancelled_at)
+       SELECT now(), org_id, id, 'kickoff', 'Kickoff', 'ysws', now() FROM events
+       WHERE id = $1`,
+      [eventId],
+    );
+    const text = await cancelled();
+    expect(text).toContain("Cancelled: Hack Night");
+    expect(text).toContain(note);
+  });
+
   it("keeps the hackclub.rsvp link when the event has a custom domain, so it still unfurls", async () => {
     const { ada, eventId } = await setup();
     await getPool().query(

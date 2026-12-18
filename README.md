@@ -1,4 +1,5 @@
 # hackclub.rsvp
+
 ![hackatime](https://hackatime.hackclub.com/api/v1/badge/U0AFWJX9CP2/project/hackclub-rsvp,rsvp)
 [![ci](https://github.com/alextheradu/hackclub-rsvp/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/alextheradu/hackclub-rsvp/actions/workflows/ci.yml)
 ![next.js](https://img.shields.io/github/package-json/dependency-version/alextheradu/hackclub-rsvp/next?logo=nextdotjs&label=next.js)
@@ -9,7 +10,6 @@
 the one Hack Club rsvp platform to rule them all!
 
 [try it out at hackclub.rsvp](https://hackclub.rsvp)
-
 
 ## what is this for?
 
@@ -28,6 +28,7 @@ this platform is intended as a replacement (or a step up, if you will) for some 
 - custom domains: organizers can point their own subdomain (like `rsvp.theirysws.org`) at an event
 - webhooks and an embeddable widget for ysws sites
 - a design tab for each event's page: colors, fonts, button styles, plus uploading your own logo and font
+- events under a ysws (a kickoff call, a workshop…): each gets its own page at `ysws.hackclub.rsvp/kickoff`, its own capacity, waitlist and questions, and the ysws can require people to rsvp to it first
 
 ## tech stack
 

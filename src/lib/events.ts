@@ -61,6 +61,8 @@ export type OrgSummary = {
 export type PublicEvent = {
   id: number;
   orgId: number;
+  // The program this is a sub-RSVP of, or null for a top-level event.
+  parentId: number | null;
   slug: string;
   title: string;
   kind: EventKind;
@@ -86,6 +88,7 @@ export type PublicEvent = {
   // Object key of the uploaded font file, if any.
   fontKey: string | null;
   // The event's active custom domain, e.g. "rsvp.theirysws.org", if any.
+  // For a sub-RSVP this is its program's domain.
   customHost: string | null;
   // Set on a program: its sub-RSVPs only take people who RSVPed to it.
   subsRequireParent: boolean;
@@ -312,6 +315,7 @@ export async function getEventBySlug(
   const row = await q().maybe<{
     id: string;
     org_id: string;
+    parent_id: string | null;
     slug: string;
     title: string;
     kind: EventKind;
@@ -338,16 +342,17 @@ export async function getEventBySlug(
     parent_slug: string | null;
     parent_title: string | null;
   }>(sql`
-    SELECT e.id, e.org_id, e.slug, e.title, e.kind, e.description, e.starts_at, e.ends_at,
+    SELECT e.id, e.org_id, e.parent_id, e.slug, e.title, e.kind, e.description, e.starts_at, e.ends_at,
            e.timezone, e.location_display, e.online_url, e.website, e.capacity,
            e.cancelled_at IS NOT NULL AS cancelled,
            e.published_at IS NOT NULL AS published, o.name AS org_name,
            e.slack_channel_id, e.requires_verification, e.feedback_enabled,
            e.theme, e.questions, e.logo_key, e.font_key, e.subs_require_parent,
            -- Same rule as lookupActiveHost: active and not past its expiry.
-           -- At most one row, since an event has one live domain.
+           -- At most one row, since an event has one live domain. A sub-RSVP
+           -- has none of its own and is served from its program's.
            (SELECT d.host FROM custom_domains d
-            WHERE d.event_id = e.id AND d.status = 'active'
+            WHERE d.event_id = COALESCE(e.parent_id, e.id) AND d.status = 'active'
               AND d.expires_at > now()) AS custom_host,
            p.slug AS parent_slug, p.title AS parent_title
     FROM events e
@@ -359,6 +364,7 @@ export async function getEventBySlug(
   return {
     id: Number(row.id),
     orgId: Number(row.org_id),
+    parentId: row.parent_id === null ? null : Number(row.parent_id),
     slug: row.slug,
     title: row.title,
     kind: row.kind,

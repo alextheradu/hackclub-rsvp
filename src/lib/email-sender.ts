@@ -4,6 +4,7 @@ import {
   isEmailKind,
   renderDomainExpiring,
   renderEmail,
+  SUBS_CANCELLED_NOTE,
   type EmailKind,
 } from "@/lib/email-templates";
 import { feedbackUrl } from "@/lib/feedback-token";
@@ -93,6 +94,7 @@ export function emailSender(transport: MailTransport, from: string): Sender {
       org_name: string;
       custom_host: string | null;
       parent_slug: string | null;
+      has_subs: boolean;
     }>(sql`
       SELECT r.status, r.notifications_enabled, u.email, u.name,
              e.slug, e.kind, e.title, e.starts_at, e.ends_at, e.timezone, e.cancelled_at,
@@ -100,9 +102,10 @@ export function emailSender(transport: MailTransport, from: string): Sender {
              o.name AS org_name,
              -- Same rule as getEventBySlug: active and not past its expiry.
              (SELECT d.host FROM custom_domains d
-              WHERE d.event_id = e.id AND d.status = 'active'
+              WHERE d.event_id = COALESCE(e.parent_id, e.id) AND d.status = 'active'
                 AND d.expires_at > now()) AS custom_host,
-             p.slug AS parent_slug
+             p.slug AS parent_slug,
+             EXISTS (SELECT 1 FROM events s WHERE s.parent_id = e.id) AS has_subs
       FROM rsvps r
       JOIN users u ON u.id = r.user_id
       JOIN events e ON e.id = r.event_id
@@ -116,6 +119,10 @@ export function emailSender(transport: MailTransport, from: string): Sender {
 
     const mail = renderEmail(job.kind, {
       message: broadcastMessage(job.kind, job.payload),
+      extra:
+        job.kind === "event_cancelled" && row.has_subs
+          ? SUBS_CANCELLED_NOTE
+          : undefined,
       feedbackUrl:
         job.kind === "feedback_request"
           ? feedbackUrl(Number(job.payload.rsvpId))

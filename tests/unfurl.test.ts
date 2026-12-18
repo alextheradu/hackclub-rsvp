@@ -13,6 +13,12 @@ describe("parseEventLink", () => {
     ["http://hackclub.rsvp/my-event", "my-event"],
     ["https://HACKCLUB.RSVP/my-event", "my-event"],
     ["https://hackclub.rsvp/my-event?utm=slack#top", "my-event"],
+    // A sub-RSVP, named by its key.
+    ["https://hackclub.rsvp/my-ysws/kickoff", "my-ysws.kickoff"],
+    ["https://hackclub.rsvp/my-ysws/kickoff/", "my-ysws.kickoff"],
+    ["https://events.hackclub.rsvp/my-ysws/kickoff", "my-ysws.kickoff"],
+    ["https://my-ysws.hackclub.rsvp/kickoff", "my-ysws.kickoff"],
+    ["https://my-ysws.hackclub.rsvp/kickoff?x=1", "my-ysws.kickoff"],
   ])("accepts %s", (link, slug) => {
     expect(parseEventLink(link, ROOT)).toBe(slug);
   });
@@ -26,7 +32,13 @@ describe("parseEventLink", () => {
     "https://hackclub.rsvp",
     "https://hackclub.rsvp/dashboard",
     "https://hackclub.rsvp/my-event/roster",
-    "https://my-ysws.hackclub.rsvp/anything",
+    "https://hackclub.rsvp/my-ysws/kickoff/calendar.ics",
+    "https://hackclub.rsvp/my-ysws/kickoff/more",
+    "https://hackclub.rsvp/dashboard/kickoff",
+    "https://hackclub.rsvp/my-ysws/Kick.off",
+    "https://my-ysws.hackclub.rsvp/settings",
+    "https://my-ysws.hackclub.rsvp/kickoff/more",
+    "https://www.hackclub.rsvp/kickoff",
     "https://a.b.hackclub.rsvp",
     "https://hackclub.rsvp:8443/my-event",
     "https://user:pass@hackclub.rsvp/my-event",

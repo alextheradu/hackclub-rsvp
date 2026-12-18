@@ -75,7 +75,13 @@ async function NewEventContent({ searchParams }: Pick<Props, "searchParams">) {
         <NewEventForm
           orgs={orgs}
           root={rootDomain()}
-          parent={parent && { slug: parent.slug, title: parent.title }}
+          parent={
+            parent && {
+              slug: parent.slug,
+              title: parent.title,
+              customHost: parent.customHost,
+            }
+          }
         />
       </main>
     </>

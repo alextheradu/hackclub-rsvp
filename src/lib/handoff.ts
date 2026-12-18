@@ -96,6 +96,9 @@ export function signInUrl(
     return `https://${root}/login?returnTo=/e/${slug}`;
   }
   if (isAppHost(hostname, root)) return `/login?returnTo=/e/${slug}`;
-  const back = encodeURIComponent(`https://${hostname}/`);
+  // On a custom domain the program is the root, so only a sub-RSVP ("<slug>/
+  // <sub>") has a path to come back to.
+  const sub = slug.split("/")[1] ?? "";
+  const back = encodeURIComponent(`https://${hostname}/${sub}`);
   return `https://${root}/login?returnTo=${back}`;
 }

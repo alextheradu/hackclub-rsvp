@@ -80,7 +80,7 @@ export function NewEventForm({
   orgs: OrgSummary[];
   root: string;
   // Set when the new event is a sub-RSVP of this program.
-  parent?: { slug: string; title: string } | null;
+  parent?: { slug: string; title: string; customHost: string | null } | null;
 }) {
   const [state, formAction, pending] = useActionState(
     createEventAction,
