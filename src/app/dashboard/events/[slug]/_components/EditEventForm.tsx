@@ -75,7 +75,9 @@ export function EditEventForm({ slug, kind, initial, canHaveSubRsvps }: Props) {
         {error?.field === "slackChannel" ? (
           <ErrorText name="slackChannel" error={error} />
         ) : (
-          <p className={form.hint}>Add the RSVP bot to the channel first.</p>
+          <p className={form.hint}>
+            If the channel is private, add the RSVP bot to it first.
+          </p>
         )}
       </div>
 

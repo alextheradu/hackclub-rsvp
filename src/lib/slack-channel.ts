@@ -45,7 +45,7 @@ export type ChannelCheck =
   | "unavailable";
 
 type ConversationsInfo = {
-  channel?: { is_member?: boolean; is_archived?: boolean };
+  channel?: { is_member?: boolean; is_archived?: boolean; is_private?: boolean };
 };
 
 export type ChannelApi = (
@@ -53,8 +53,9 @@ export type ChannelApi = (
   body: Record<string, unknown>,
 ) => Promise<unknown>;
 
-// The bot can only invite people to channels it's in, so check that before
-// saving. If the token can't read channel info (no token in dev, or missing
+// The bot can only invite people to channels it's in. It joins public ones by
+// itself when it sends the first invite, so only a private channel it isn't in
+// is refused here. If the token can't read channel info (no token in dev, or missing
 // channels:read/groups:read) we let it through and failed invites show up in
 // the outbox dead-job log instead.
 export async function checkSlackChannel(
@@ -66,7 +67,8 @@ export async function checkSlackChannel(
       channel: channelId,
     })) as ConversationsInfo;
     if (info.channel?.is_archived) return "archived";
-    if (info.channel?.is_member === false) return "not_member";
+    if (info.channel?.is_member === false && info.channel.is_private !== false)
+      return "not_member";
     return "ok";
   } catch (error) {
     if (!(error instanceof SlackError)) throw error;
@@ -83,7 +85,7 @@ export const CHANNEL_CHECK_MESSAGES: Record<
   not_found:
     "Couldn't find that Slack channel. If it's private, add the RSVP bot to it first.",
   not_member:
-    "Add the RSVP bot to that channel first (type /invite in the channel), then save again.",
+    "That channel is private. Add the RSVP bot to it first (type /invite in the channel), then save again.",
   archived: "That Slack channel is archived.",
   unavailable: "Couldn't reach Slack to check the channel. Try again.",
 };

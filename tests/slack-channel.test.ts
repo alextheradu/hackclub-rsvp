@@ -61,6 +61,24 @@ describe("checkSlackChannel", () => {
     ).toBe("not_member");
   });
 
+  it("passes a public channel the bot isn't in, since it joins on its own", async () => {
+    expect(
+      await checkSlackChannel(
+        "C0123ABCD",
+        api({ ok: true, channel: { is_member: false, is_private: false } }),
+      ),
+    ).toBe("ok");
+  });
+
+  it("asks for the bot to be added to a private channel", async () => {
+    expect(
+      await checkSlackChannel(
+        "C0123ABCD",
+        api({ ok: true, channel: { is_member: false, is_private: true } }),
+      ),
+    ).toBe("not_member");
+  });
+
   it("rejects archived channels", async () => {
     expect(
       await checkSlackChannel(

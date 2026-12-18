@@ -237,9 +237,57 @@ describe("inviteToChannel", () => {
   });
 
   it("rethrows other errors", async () => {
-    slackReplies({ ok: false, error: "not_in_channel" });
+    slackReplies({ ok: false, error: "user_not_found" });
     const error = await slackErrorFrom(inviteToChannel("C0EVENT", "U0ADA"));
+    expect(error.code).toBe("user_not_found");
+    expect(error.retryable).toBe(false);
+  });
+
+  // One reply per Slack call, in order.
+  function slackRepliesInTurn(...bodies: unknown[]) {
+    const fetchMock = vi.fn();
+    for (const body of bodies)
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(body)));
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+  const methods = (fetchMock: ReturnType<typeof vi.fn>) =>
+    fetchMock.mock.calls.map(([url]) => String(url).split("/api/")[1]);
+
+  it("joins a public channel it isn't in, then invites", async () => {
+    const fetchMock = slackRepliesInTurn(
+      { ok: false, error: "not_in_channel" },
+      { ok: true },
+      { ok: true },
+    );
+    await expect(inviteToChannel("C0EVENT", "U0ADA")).resolves.toBe("ok");
+    expect(methods(fetchMock)).toEqual([
+      "conversations.invite",
+      "conversations.join",
+      "conversations.invite",
+    ]);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      channel: "C0EVENT",
+    });
+  });
+
+  it("still reports not_in_channel when it can't join (private channel)", async () => {
+    const fetchMock = slackRepliesInTurn(
+      { ok: false, error: "not_in_channel" },
+      { ok: false, error: "method_not_supported_for_channel_type" },
+    );
+    const error = await slackErrorFrom(inviteToChannel("G0EVENT", "U0ADA"));
     expect(error.code).toBe("not_in_channel");
     expect(error.retryable).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries later when the join is rate limited", async () => {
+    slackRepliesInTurn(
+      { ok: false, error: "not_in_channel" },
+      { ok: false, error: "ratelimited" },
+    );
+    const error = await slackErrorFrom(inviteToChannel("C0EVENT", "U0ADA"));
+    expect(error.retryable).toBe(true);
   });
 });

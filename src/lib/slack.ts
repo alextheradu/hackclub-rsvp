@@ -127,12 +127,32 @@ export async function slackApi<T = Record<string, unknown>>(
   return data as T;
 }
 
+// The bot can join a public channel on its own (channels:join), so a channel
+// it isn't in yet only fails when it's private.
+async function inviteJoiningFirst(channelId: string, slackId: string) {
+  const invite = () =>
+    slackApi("conversations.invite", { channel: channelId, users: slackId });
+  try {
+    await invite();
+  } catch (error) {
+    if (!(error instanceof SlackError) || error.code !== "not_in_channel")
+      throw error;
+    try {
+      await slackApi("conversations.join", { channel: channelId });
+    } catch (joinError) {
+      // A join that may work later (rate limit, network) retries the job;
+      // otherwise not_in_channel is the error an organizer can act on.
+      throw joinError instanceof SlackError && joinError.retryable
+        ? joinError
+        : error;
+    }
+    await invite();
+  }
+}
+
 export async function inviteToChannel(channelId: string, slackId: string) {
   try {
-    await slackApi("conversations.invite", {
-      channel: channelId,
-      users: slackId,
-    });
+    await inviteJoiningFirst(channelId, slackId);
     return "ok" as const;
   } catch (error) {
     if (error instanceof SlackError && error.code === "already_in_channel") {
