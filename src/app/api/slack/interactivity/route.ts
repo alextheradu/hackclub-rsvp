@@ -9,6 +9,11 @@ import {
   openFeedbackModal,
   submitFeedbackView,
 } from "@/lib/slack-feedback";
+import {
+  handleHomeAction,
+  HOME_CANCEL_ACTION,
+  HOME_PUBLISH_ACTION,
+} from "@/lib/slack-home";
 import { FEEDBACK_ACTION_ID } from "@/lib/slack-sender";
 import { verifySlackRequest } from "@/lib/slack-verify";
 
@@ -68,6 +73,23 @@ export async function POST(request: Request) {
         await openFeedbackModal(slackUserId, feedback.value, triggerId);
       } catch (error) {
         console.error("slack feedback modal failed:", errorMessage(error));
+      }
+    });
+    return new Response(null, { status: 200 });
+  }
+
+  const home = payload.actions?.find(
+    (a) =>
+      a.action_id === HOME_PUBLISH_ACTION || a.action_id === HOME_CANCEL_ACTION,
+  );
+  if (payload.type === "block_actions" && home?.action_id && slackUserId) {
+    const actionId = home.action_id;
+    const triggerId = payload.trigger_id;
+    after(async () => {
+      try {
+        await handleHomeAction(slackUserId, actionId, home.value, triggerId);
+      } catch (error) {
+        console.error("slack home action failed:", errorMessage(error));
       }
     });
     return new Response(null, { status: 200 });

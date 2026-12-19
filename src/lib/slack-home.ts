@@ -1,11 +1,20 @@
 import { q, sql } from "@/lib/db";
 import { rootDomain } from "@/lib/domain";
-import { listEventsForUser, type EventSummary } from "@/lib/events";
+import {
+  cancelEvent,
+  listEventsForUser,
+  publishEvent,
+  type EventSummary,
+} from "@/lib/events";
 import { formatEventWhen } from "@/lib/format";
+import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { escapeSlack, slackApi } from "@/lib/slack";
+import { parseEventId } from "@/lib/slack-links";
 
-// Slack caps a Home view at 100 blocks, and each event takes three.
 export const HOME_EVENT_LIMIT = 15;
+
+export const HOME_PUBLISH_ACTION = "home_publish";
+export const HOME_CANCEL_ACTION = "home_cancel";
 
 export type HomeView = { type: "home"; blocks: unknown[] };
 
@@ -43,6 +52,70 @@ export async function publishHome(
   });
 }
 
+// publishEvent only checks membership; the dashboard turns away cancelled
+// events before calling it, so this does too. Same messages as the dashboard.
+async function publishFromHome(
+  userId: number,
+  eventId: number,
+): Promise<string | null> {
+  if (!(await hit(`publish-event:user:${userId}`, 10, 60)).allowed)
+    return RATE_LIMIT_MESSAGE;
+  const event = await q().maybe<{ cancelled: boolean }>(sql`
+    SELECT cancelled_at IS NOT NULL AS cancelled FROM events
+    WHERE id = ${eventId}`);
+  if (event?.cancelled) return "Cancelled events can't be published.";
+  const result = await publishEvent(userId, eventId);
+  return result === "not_member"
+    ? "You can't publish an event you don't organize."
+    : null;
+}
+
+async function cancelFromHome(
+  userId: number,
+  eventId: number,
+): Promise<string | null> {
+  if (!(await hit(`cancel-event:user:${userId}`, 10, 60)).allowed)
+    return RATE_LIMIT_MESSAGE;
+  const result = await cancelEvent(userId, eventId);
+  return result === "not_member"
+    ? "You can't cancel an event you don't organize."
+    : null;
+}
+
+function notice(text: string) {
+  return {
+    type: "modal",
+    title: plain("RSVP"),
+    close: plain("Close"),
+    blocks: [{ type: "section", text: plain(text) }],
+  };
+}
+
+export async function handleHomeAction(
+  slackUserId: string,
+  actionId: string,
+  value: unknown,
+  triggerId: string | undefined,
+  deps: SlackHomeDeps = REAL,
+): Promise<void> {
+  const userId = await findSlackUser(slackUserId);
+  const eventId = parseEventId(value);
+  let error: string | null = null;
+  if (userId !== null && eventId !== null) {
+    if (actionId === HOME_PUBLISH_ACTION)
+      error = await publishFromHome(userId, eventId);
+    if (actionId === HOME_CANCEL_ACTION)
+      error = await cancelFromHome(userId, eventId);
+  }
+  if (error && triggerId) {
+    await deps.slackApi("views.open", {
+      trigger_id: triggerId,
+      view: notice(error),
+    });
+  }
+  await publishHome(slackUserId, deps);
+}
+
 function plain(text: string) {
   return { type: "plain_text", text, emoji: true };
 }
@@ -55,7 +128,6 @@ function linkButton(text: string, url: string, actionId: string) {
   return { type: "button", text: plain(text), url, action_id: actionId };
 }
 
-// Drafts stay listed even once their date passes: they still need work.
 function isPast(event: EventSummary, now: Date): boolean {
   if (event.cancelled) return true;
   const last = event.endsAt ?? event.startsAt;
@@ -90,18 +162,51 @@ function eventBlocks(event: EventSummary, root: string): unknown[] {
       type: "actions",
       block_id: `event:${event.id}`,
       elements: [
+        ...(event.published
+          ? []
+          : [
+              {
+                type: "button",
+                text: plain("Publish"),
+                action_id: HOME_PUBLISH_ACTION,
+                value: String(event.id),
+                style: "primary",
+              },
+            ]),
         linkButton(
           "Open in dashboard",
           `https://${root}/dashboard/events/${event.slug}`,
           "home_open_dashboard",
         ),
+        cancelButton(event),
       ],
     },
     { type: "divider" },
   ];
 }
 
-// events null is someone the app can't match to an account.
+function cancelButton(event: EventSummary) {
+  const notify = event.confirmedCount + event.waitlistedCount;
+  return {
+    type: "button",
+    text: plain("Cancel event"),
+    action_id: HOME_CANCEL_ACTION,
+    value: String(event.id),
+    style: "danger",
+    confirm: {
+      title: plain("Cancel this event?"),
+      text: plain(
+        notify === 0
+          ? "Nobody has RSVPed yet. This can't be undone."
+          : `${notify} ${notify === 1 ? "person gets" : "people get"} a cancellation email. This can't be undone.`,
+      ),
+      confirm: plain("Yes, cancel it"),
+      deny: plain("Keep it"),
+      style: "danger",
+    },
+  };
+}
+
 export function homeView(
   events: EventSummary[] | null,
   root: string,

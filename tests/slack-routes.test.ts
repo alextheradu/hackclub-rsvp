@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as events } from "@/app/api/slack/events/route";
 import { POST as interactivity } from "@/app/api/slack/interactivity/route";
 
-const { homes } = vi.hoisted(() => ({ homes: [] as string[] }));
+const { homes, homeActions } = vi.hoisted(() => ({
+  homes: [] as string[],
+  homeActions: [] as unknown[][],
+}));
 
 // after() needs a Next request scope that tests don't have; run it inline.
 vi.mock("next/server", async (original) => ({
@@ -13,9 +16,13 @@ vi.mock("next/server", async (original) => ({
   },
 }));
 
-vi.mock("@/lib/slack-home", () => ({
+vi.mock("@/lib/slack-home", async (original) => ({
+  ...(await original<typeof import("@/lib/slack-home")>()),
   publishHome: async (slackUserId: string) => {
     homes.push(slackUserId);
+  },
+  handleHomeAction: async (...args: unknown[]) => {
+    homeActions.push(args);
   },
 }));
 
@@ -26,6 +33,7 @@ beforeEach(() => {
   saved = process.env.SLACK_SIGNING_SECRET;
   process.env.SLACK_SIGNING_SECRET = SECRET;
   homes.length = 0;
+  homeActions.length = 0;
 });
 
 afterEach(() => {
@@ -178,5 +186,23 @@ describe("POST /api/slack/interactivity", () => {
     });
     const res = await interactivity(request("/api/slack/interactivity", body));
     expect(res.status).toBe(200);
+    expect(homeActions).toEqual([]);
   });
+
+  it.each(["home_publish", "home_cancel"])(
+    "sends a %s click to the Home handler",
+    async (actionId) => {
+      const body = form({
+        type: "block_actions",
+        user: { id: "U0ADA" },
+        trigger_id: "T0TRIGGER",
+        actions: [{ action_id: actionId, value: "5" }],
+      });
+      const res = await interactivity(
+        request("/api/slack/interactivity", body),
+      );
+      expect(res.status).toBe(200);
+      expect(homeActions).toEqual([["U0ADA", actionId, "5", "T0TRIGGER"]]);
+    },
+  );
 });

@@ -118,7 +118,7 @@ export async function unfurlLinks(
   return count;
 }
 
-function parseEventId(value: unknown): number | null {
+export function parseEventId(value: unknown): number | null {
   if (typeof value !== "string" || !/^[1-9]\d{0,15}$/.test(value)) return null;
   return Number(value);
 }

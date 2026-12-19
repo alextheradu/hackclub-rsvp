@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { EventSummary } from "@/lib/events";
-import { HOME_EVENT_LIMIT, homeView } from "@/lib/slack-home";
+import {
+  HOME_CANCEL_ACTION,
+  HOME_EVENT_LIMIT,
+  HOME_PUBLISH_ACTION,
+  homeView,
+} from "@/lib/slack-home";
 
 const ROOT = "hackclub.rsvp";
 const NOW = new Date("2026-12-19T12:00:00Z");
@@ -67,7 +72,9 @@ describe("homeView", () => {
       confirmedCount: 3,
       waitlistedCount: 2,
     });
-    const [text] = sectionTexts([draft]).filter((t) => t.includes("Hack Night"));
+    const [text] = sectionTexts([draft]).filter((t) =>
+      t.includes("Hack Night"),
+    );
     expect(text).toContain("*Hack Night*");
     expect(text).toContain("Draft");
     expect(text).toContain("Club");
@@ -86,7 +93,9 @@ describe("homeView", () => {
   });
 
   it("escapes the title", () => {
-    const text = sectionTexts([event({ title: "<!channel> & *x*" })]).join("\n");
+    const text = sectionTexts([event({ title: "<!channel> & *x*" })]).join(
+      "\n",
+    );
     expect(text).toContain("&lt;!channel&gt; &amp;");
     expect(text).not.toContain("<!channel>");
   });
@@ -124,6 +133,63 @@ describe("homeView", () => {
     expect(HOME_EVENT_LIMIT).toBe(15);
     expect(JSON.stringify(blocks(many))).toContain("25 more");
     expect(blocks(many).length).toBeLessThanOrEqual(100);
+  });
+
+  it("draft gets a Publish button", () => {
+    const draft = event();
+    const actions = blocks([draft]).find(
+      (b) => b.type === "actions",
+    ) as Block & { elements: Record<string, unknown>[] };
+    expect(actions.elements).toContainEqual(
+      expect.objectContaining({
+        action_id: HOME_PUBLISH_ACTION,
+        value: String(draft.id),
+        style: "primary",
+      }),
+    );
+  });
+
+  it("live event gets no Publish button", () => {
+    const json = JSON.stringify(blocks([event({ published: true })]));
+    expect(json).not.toContain(HOME_PUBLISH_ACTION);
+  });
+
+  function cancelButton(e: EventSummary) {
+    const actions = blocks([e]).find(
+      (b) => b.type === "actions",
+    ) as unknown as {
+      elements: Record<string, unknown>[];
+    };
+    return actions.elements.find(
+      (el) => el.action_id === HOME_CANCEL_ACTION,
+    ) as
+      | {
+          value: string;
+          style: string;
+          confirm: { text: { text: string }; confirm: { text: string } };
+        }
+      | undefined;
+  }
+
+  it("cancel button carries a confirm dialog", () => {
+    const live = event({
+      published: true,
+      confirmedCount: 2,
+      waitlistedCount: 1,
+    });
+    const button = cancelButton(live);
+    expect(button?.value).toBe(String(live.id));
+    expect(button?.style).toBe("danger");
+    expect(button?.confirm.confirm.text).toBe("Yes, cancel it");
+    expect(button?.confirm.text.text).toBe(
+      "3 people get a cancellation email. This can't be undone.",
+    );
+  });
+
+  it("cancel confirm says when nobody has RSVPed", () => {
+    expect(cancelButton(event())?.confirm.text.text).toBe(
+      "Nobody has RSVPed yet. This can't be undone.",
+    );
   });
 
   it("empty list offers to create one", () => {
