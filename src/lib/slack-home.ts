@@ -15,6 +15,7 @@ export const HOME_EVENT_LIMIT = 15;
 
 export const HOME_PUBLISH_ACTION = "home_publish";
 export const HOME_CANCEL_ACTION = "home_cancel";
+export const HOME_NEW_ACTION = "home_new";
 
 export type HomeView = { type: "home"; blocks: unknown[] };
 
@@ -82,7 +83,7 @@ async function cancelFromHome(
     : null;
 }
 
-function notice(text: string) {
+export function notice(text: string) {
   return {
     type: "modal",
     title: plain("RSVP"),
@@ -239,6 +240,17 @@ export function homeView(
 
   const blocks: unknown[] = [
     { type: "header", text: plain("Your RSVP pages") },
+    {
+      type: "actions",
+      elements: [
+        {
+          type: "button",
+          text: plain("New RSVP page"),
+          action_id: HOME_NEW_ACTION,
+          style: "primary",
+        },
+      ],
+    },
   ];
   if (shown.length === 0) {
     blocks.push({
@@ -247,11 +259,6 @@ export function homeView(
         topLevel.length === 0
           ? "You don't organize any events yet."
           : "Nothing upcoming right now.",
-      ),
-      accessory: linkButton(
-        "Create one",
-        `https://${root}/dashboard/events/new`,
-        "home_create_dashboard",
       ),
     });
   }

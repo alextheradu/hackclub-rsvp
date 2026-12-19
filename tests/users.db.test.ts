@@ -201,7 +201,7 @@ describe("backfillSlackNames", () => {
     const asked: string[] = [];
     const filled = await backfillSlackNames(50, async (slackId) => {
       asked.push(slackId!);
-      return { avatarUrl: AVATAR, slackName: "ada" };
+      return { avatarUrl: AVATAR, slackName: "ada", timeZone: null };
     });
     expect(filled).toBe(1);
     expect(asked).toEqual(["U0ADA"]);
@@ -220,6 +220,7 @@ describe("backfillSlackNames", () => {
     const filled = await backfillSlackNames(50, async () => ({
       avatarUrl: null,
       slackName: null,
+      timeZone: null,
     }));
     expect(filled).toBe(0);
   });

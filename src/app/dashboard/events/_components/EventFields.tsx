@@ -137,6 +137,7 @@ export function EventFields({
               <option key={zone} value={zone} />
             ))}
           </datalist>
+          <ErrorText name="timezone" error={error} />
         </div>
         <div className={styles.field}>
           <label className={styles.label} htmlFor="capacity">

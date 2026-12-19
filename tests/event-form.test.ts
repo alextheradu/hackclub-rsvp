@@ -217,6 +217,33 @@ describe("parseEventChanges", () => {
     );
   });
 
+  it("rejects a timezone that doesn't exist, even with no start time", () => {
+    const withStart = parseEventChanges(
+      { ...valid, timezone: "new york" },
+      "irl",
+    );
+    expect(withStart).toEqual({
+      ok: false,
+      field: "timezone",
+      error: "Pick a real timezone, like America/New_York.",
+    });
+    const noStart = parseEventChanges(
+      { ...valid, timezone: "Mars/Olympus", startsLocal: "", endsLocal: "" },
+      "ysws",
+    );
+    expect(!noStart.ok && noStart.field).toBe("timezone");
+  });
+
+  it("still treats an empty timezone as UTC", () => {
+    const result = parseEventChanges(
+      { ...valid, timezone: "", endsLocal: "" },
+      "irl",
+    );
+    expect(result.ok && result.changes.startsAt).toEqual(
+      new Date("2026-11-21T09:00:00Z"),
+    );
+  });
+
   it("names the field that failed", () => {
     expect(field({ ...valid, title: "" })).toBe("title");
     expect(field({ ...valid, startsLocal: "nope" })).toBe("startsLocal");

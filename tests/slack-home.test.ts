@@ -3,6 +3,7 @@ import type { EventSummary } from "@/lib/events";
 import {
   HOME_CANCEL_ACTION,
   HOME_EVENT_LIMIT,
+  HOME_NEW_ACTION,
   HOME_PUBLISH_ACTION,
   homeView,
 } from "@/lib/slack-home";
@@ -34,6 +35,7 @@ function event(overrides: Partial<EventSummary> = {}): EventSummary {
 
 type Block = {
   type: string;
+  block_id?: string;
   text?: { text: string };
   elements?: { type: string; text?: unknown; url?: string }[];
 };
@@ -138,7 +140,7 @@ describe("homeView", () => {
   it("draft gets a Publish button", () => {
     const draft = event();
     const actions = blocks([draft]).find(
-      (b) => b.type === "actions",
+      (b) => b.block_id === `event:${draft.id}`,
     ) as Block & { elements: Record<string, unknown>[] };
     expect(actions.elements).toContainEqual(
       expect.objectContaining({
@@ -156,7 +158,7 @@ describe("homeView", () => {
 
   function cancelButton(e: EventSummary) {
     const actions = blocks([e]).find(
-      (b) => b.type === "actions",
+      (b) => b.block_id === `event:${e.id}`,
     ) as unknown as {
       elements: Record<string, unknown>[];
     };
@@ -192,9 +194,28 @@ describe("homeView", () => {
     );
   });
 
-  it("empty list offers to create one", () => {
-    expect(JSON.stringify(blocks([]))).toContain(
-      "https://hackclub.rsvp/dashboard/events/new",
-    );
+  it("puts a New RSVP page button at the top", () => {
+    const [, top] = blocks([event()]) as (Block & {
+      elements: Record<string, unknown>[];
+    })[];
+    expect(top.type).toBe("actions");
+    expect(top.elements).toEqual([
+      expect.objectContaining({
+        action_id: HOME_NEW_ACTION,
+        style: "primary",
+        text: expect.objectContaining({ text: "New RSVP page" }),
+      }),
+    ]);
+  });
+
+  it("empty list says so, with the New RSVP page button above", () => {
+    const json = JSON.stringify(blocks([]));
+    expect(json).toContain(HOME_NEW_ACTION);
+    expect(json).toContain("You don't organize any events yet.");
+    expect(json).not.toContain("/dashboard/events/new");
+  });
+
+  it("signed-out view has no New RSVP page button", () => {
+    expect(JSON.stringify(blocks(null))).not.toContain(HOME_NEW_ACTION);
   });
 });

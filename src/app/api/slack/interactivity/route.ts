@@ -10,9 +10,16 @@ import {
   submitFeedbackView,
 } from "@/lib/slack-feedback";
 import {
+  CREATE_EVENT_CALLBACK_ID,
+  openCreateEventModal,
+  submitCreateEventView,
+} from "@/lib/slack-event-forms";
+import {
   handleHomeAction,
   HOME_CANCEL_ACTION,
+  HOME_NEW_ACTION,
   HOME_PUBLISH_ACTION,
+  publishHome,
 } from "@/lib/slack-home";
 import { FEEDBACK_ACTION_ID } from "@/lib/slack-sender";
 import { verifySlackRequest } from "@/lib/slack-verify";
@@ -55,6 +62,42 @@ export async function POST(request: Request) {
     return errors
       ? Response.json({ response_action: "errors", errors })
       : new Response(null, { status: 200 });
+  }
+
+  // Slack waits 3 seconds for this answer, so Home is redrawn after it.
+  if (
+    payload.type === "view_submission" &&
+    payload.view?.callback_id === CREATE_EVENT_CALLBACK_ID &&
+    slackUserId
+  ) {
+    const errors = await submitCreateEventView(slackUserId, payload.view);
+    if (errors) return Response.json({ response_action: "errors", errors });
+    after(async () => {
+      try {
+        await publishHome(slackUserId);
+      } catch (error) {
+        console.error("slack home failed:", errorMessage(error));
+      }
+    });
+    return new Response(null, { status: 200 });
+  }
+
+  const newPage = payload.actions?.find((a) => a.action_id === HOME_NEW_ACTION);
+  if (
+    payload.type === "block_actions" &&
+    newPage &&
+    slackUserId &&
+    payload.trigger_id
+  ) {
+    const triggerId = payload.trigger_id;
+    after(async () => {
+      try {
+        await openCreateEventModal(slackUserId, triggerId);
+      } catch (error) {
+        console.error("slack create form failed:", errorMessage(error));
+      }
+    });
+    return new Response(null, { status: 200 });
   }
 
   const feedback = payload.actions?.find(

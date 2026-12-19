@@ -1,3 +1,5 @@
+import { isValidTimeZone } from "@/lib/datetime";
+
 const AVATAR_HOSTS = new Set([
   "avatars.slack-edge.com",
   "secure.gravatar.com",
@@ -17,9 +19,14 @@ export function isSlackAvatarUrl(value: unknown): value is string {
 export type SlackProfile = {
   avatarUrl: string | null;
   slackName: string | null;
+  timeZone: string | null;
 };
 
-const NO_PROFILE: SlackProfile = { avatarUrl: null, slackName: null };
+const NO_PROFILE: SlackProfile = {
+  avatarUrl: null,
+  slackName: null,
+  timeZone: null,
+};
 
 // Slack caps display names at 80 characters; anything longer isn't from Slack.
 function cleanSlackName(value: unknown): string | null {
@@ -50,6 +57,7 @@ export async function fetchSlackProfile(
     const body = (await res.json()) as {
       ok?: boolean;
       user?: {
+        tz?: unknown;
         profile?: {
           image_192?: unknown;
           image_72?: unknown;
@@ -66,6 +74,10 @@ export async function fetchSlackProfile(
       slackName:
         cleanSlackName(profile?.display_name) ??
         cleanSlackName(profile?.real_name),
+      timeZone:
+        typeof body.user?.tz === "string" && isValidTimeZone(body.user.tz)
+          ? body.user.tz
+          : null,
     };
   } catch {
     return NO_PROFILE;

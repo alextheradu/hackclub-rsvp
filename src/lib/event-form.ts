@@ -1,4 +1,8 @@
-import { parseLocalDateTime, toLocalDateTime } from "@/lib/datetime";
+import {
+  isValidTimeZone,
+  parseLocalDateTime,
+  toLocalDateTime,
+} from "@/lib/datetime";
 import type { EventChanges, PublicEvent } from "@/lib/events";
 import { containsProfanity, PROFANITY_MESSAGE } from "@/lib/profanity";
 import { parseSlackChannel } from "@/lib/slack-channel";
@@ -64,6 +68,8 @@ export function parseEventChanges(
   }
 
   const timezone = get("timezone") || "UTC";
+  if (!isValidTimeZone(timezone))
+    return fail("timezone", "Pick a real timezone, like America/New_York.");
   // Draft YSWS programs often have no start date yet; IRL events need one.
   let startsAt: Date | null = null;
   if (get("startsLocal") || kind === "irl") {
@@ -100,10 +106,8 @@ export function parseEventChanges(
 
   const website = parseOptionalHttpUrl(get("website"));
   const onlineUrl = parseOptionalHttpUrl(get("onlineUrl"));
-  if (!website.ok)
-    return fail("website", "Enter a link, like example.com");
-  if (!onlineUrl.ok)
-    return fail("onlineUrl", "Enter a link, like example.com");
+  if (!website.ok) return fail("website", "Enter a link, like example.com");
+  if (!onlineUrl.ok) return fail("onlineUrl", "Enter a link, like example.com");
 
   const channel = parseSlackChannel(get("slackChannel"));
   if (!channel.ok)

@@ -27,7 +27,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const NONE = { avatarUrl: null, slackName: null };
+const NONE = { avatarUrl: null, slackName: null, timeZone: null };
 
 describe("fetchSlackProfile", () => {
   it("asks users.info for the user with the bot token and returns image_192", async () => {
@@ -43,6 +43,7 @@ describe("fetchSlackProfile", () => {
     await expect(fetchSlackProfile("U0ADA")).resolves.toEqual({
       avatarUrl: AVATAR,
       slackName: null,
+      timeZone: null,
     });
 
     const [url, init] = fetchMock.mock.calls[0];
@@ -72,6 +73,18 @@ describe("fetchSlackProfile", () => {
     });
     const { slackName } = await fetchSlackProfile("U0ADA");
     expect(slackName).toBe("Ada Lovelace");
+  });
+
+  it("returns the user's Slack timezone", async () => {
+    slackReplies({ ok: true, user: { tz: "America/New_York", profile: {} } });
+    const { timeZone } = await fetchSlackProfile("U0ADA");
+    expect(timeZone).toBe("America/New_York");
+  });
+
+  it("drops a timezone that isn't a real one", async () => {
+    slackReplies({ ok: true, user: { tz: "Mars/Olympus", profile: {} } });
+    const { timeZone } = await fetchSlackProfile("U0ADA");
+    expect(timeZone).toBeNull();
   });
 
   it("ignores names that aren't strings or are too long", async () => {

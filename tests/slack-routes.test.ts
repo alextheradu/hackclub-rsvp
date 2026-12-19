@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as events } from "@/app/api/slack/events/route";
 import { POST as interactivity } from "@/app/api/slack/interactivity/route";
 
-const { homes, homeActions } = vi.hoisted(() => ({
+const { homes, homeActions, createForms, createResult } = vi.hoisted(() => ({
   homes: [] as string[],
   homeActions: [] as unknown[][],
+  createForms: [] as unknown[][],
+  createResult: { errors: null as Record<string, string> | null },
 }));
 
 // after() needs a Next request scope that tests don't have; run it inline.
@@ -26,6 +28,14 @@ vi.mock("@/lib/slack-home", async (original) => ({
   },
 }));
 
+vi.mock("@/lib/slack-event-forms", async (original) => ({
+  ...(await original<typeof import("@/lib/slack-event-forms")>()),
+  openCreateEventModal: async (...args: unknown[]) => {
+    createForms.push(args);
+  },
+  submitCreateEventView: async () => createResult.errors,
+}));
+
 const SECRET = "test-signing-secret";
 let saved: string | undefined;
 
@@ -34,6 +44,8 @@ beforeEach(() => {
   process.env.SLACK_SIGNING_SECRET = SECRET;
   homes.length = 0;
   homeActions.length = 0;
+  createForms.length = 0;
+  createResult.errors = null;
 });
 
 afterEach(() => {
@@ -187,6 +199,49 @@ describe("POST /api/slack/interactivity", () => {
     const res = await interactivity(request("/api/slack/interactivity", body));
     expect(res.status).toBe(200);
     expect(homeActions).toEqual([]);
+  });
+
+  it("opens the create form on a New RSVP page click", async () => {
+    const body = form({
+      type: "block_actions",
+      user: { id: "U0ADA" },
+      trigger_id: "T0TRIGGER",
+      actions: [{ action_id: "home_new" }],
+    });
+    const res = await interactivity(request("/api/slack/interactivity", body));
+    expect(res.status).toBe(200);
+    expect(createForms).toEqual([["U0ADA", "T0TRIGGER"]]);
+    expect(homeActions).toEqual([]);
+  });
+
+  function createSubmit() {
+    return form({
+      type: "view_submission",
+      user: { id: "U0ADA" },
+      view: { callback_id: "home_create", state: { values: {} } },
+    });
+  }
+
+  it("sends create form errors back for Slack to show", async () => {
+    createResult.errors = { slug: "That URL name is already taken." };
+    const res = await interactivity(
+      request("/api/slack/interactivity", createSubmit()),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      response_action: "errors",
+      errors: { slug: "That URL name is already taken." },
+    });
+    expect(homes).toEqual([]);
+  });
+
+  it("closes the create form and redraws Home when it works", async () => {
+    const res = await interactivity(
+      request("/api/slack/interactivity", createSubmit()),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("");
+    expect(homes).toEqual(["U0ADA"]);
   });
 
   it.each(["home_publish", "home_cancel"])(
