@@ -118,10 +118,11 @@ npm run test
 make an app at [api.slack.com/apps](https://api.slack.com/apps) and install it in the workspace:
 
 1. **bot token scopes:** `chat:write`, `im:write`, `users:read`, `links:read`, `links:write`, `channels:read`, `groups:read`, `channels:manage`, `groups:write`, `channels:join`
-2. **event subscriptions:** turn it on, set the request url to `https://hackclub.rsvp/api/slack/events`, and subscribe to the `link_shared` bot event
+2. **event subscriptions:** turn it on, set the request url to `https://hackclub.rsvp/api/slack/events`, and subscribe to the `link_shared` and `app_home_opened` bot events
 3. **app unfurl domains** (also under event subscriptions): add `hackclub.rsvp`. that covers every `slug.hackclub.rsvp` too
 4. **interactivity:** turn it on and set the request url to `https://hackclub.rsvp/api/slack/interactivity` (this is what the rsvp buttons in link previews hit)
-5. install it, then copy the **bot user oauth token** into `SLACK_BOT_TOKEN` and the **signing secret** (under basic information) into `SLACK_SIGNING_SECRET`
+5. **app home:** turn on the home tab. organizers see and manage their events there
+6. install it, then copy the **bot user oauth token** into `SLACK_BOT_TOKEN` and the **signing secret** (under basic information) into `SLACK_SIGNING_SECRET`
 
 for an event's channel invites to work, the bot has to be in that channel. it joins public channels by itself; a private one needs `/invite @your-bot`.
 

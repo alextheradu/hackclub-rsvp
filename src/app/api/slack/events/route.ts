@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { publishHome } from "@/lib/slack-home";
 import { unfurlLinks, type LinkSharedEvent } from "@/lib/slack-links";
 import { verifySlackRequest } from "@/lib/slack-verify";
 
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
   let data: {
     type?: string;
     challenge?: unknown;
-    event?: { type?: string };
+    event?: { type?: string; user?: unknown; tab?: unknown };
   };
   try {
     data = JSON.parse(body);
@@ -37,6 +38,24 @@ export async function POST(request: Request) {
         await unfurlLinks(event);
       } catch (error) {
         console.error("slack unfurl failed:", errorMessage(error));
+      }
+    });
+  }
+
+  // The same event fires for the Messages tab, which has nothing to draw.
+  const opened = data.event;
+  if (
+    data.type === "event_callback" &&
+    opened?.type === "app_home_opened" &&
+    opened.tab === "home" &&
+    typeof opened.user === "string"
+  ) {
+    const slackUserId = opened.user;
+    after(async () => {
+      try {
+        await publishHome(slackUserId);
+      } catch (error) {
+        console.error("slack home failed:", errorMessage(error));
       }
     });
   }

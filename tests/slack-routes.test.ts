@@ -1,7 +1,23 @@
 import { createHmac } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as events } from "@/app/api/slack/events/route";
 import { POST as interactivity } from "@/app/api/slack/interactivity/route";
+
+const { homes } = vi.hoisted(() => ({ homes: [] as string[] }));
+
+// after() needs a Next request scope that tests don't have; run it inline.
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: (task: () => unknown) => {
+    void task();
+  },
+}));
+
+vi.mock("@/lib/slack-home", () => ({
+  publishHome: async (slackUserId: string) => {
+    homes.push(slackUserId);
+  },
+}));
 
 const SECRET = "test-signing-secret";
 let saved: string | undefined;
@@ -9,6 +25,7 @@ let saved: string | undefined;
 beforeEach(() => {
   saved = process.env.SLACK_SIGNING_SECRET;
   process.env.SLACK_SIGNING_SECRET = SECRET;
+  homes.length = 0;
 });
 
 afterEach(() => {
@@ -95,6 +112,26 @@ describe("POST /api/slack/events", () => {
     });
     const res = await events(request("/api/slack/events", body));
     expect(res.status).toBe(200);
+  });
+
+  it("publishes Home when someone opens the Home tab", async () => {
+    const body = JSON.stringify({
+      type: "event_callback",
+      event: { type: "app_home_opened", user: "U0ADA", tab: "home" },
+    });
+    const res = await events(request("/api/slack/events", body));
+    expect(res.status).toBe(200);
+    expect(homes).toEqual(["U0ADA"]);
+  });
+
+  it("ignores app_home_opened on the messages tab", async () => {
+    const body = JSON.stringify({
+      type: "event_callback",
+      event: { type: "app_home_opened", user: "U0ADA", tab: "messages" },
+    });
+    const res = await events(request("/api/slack/events", body));
+    expect(res.status).toBe(200);
+    expect(homes).toEqual([]);
   });
 });
 
