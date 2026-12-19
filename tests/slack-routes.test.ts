@@ -3,12 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as events } from "@/app/api/slack/events/route";
 import { POST as interactivity } from "@/app/api/slack/interactivity/route";
 
-const { homes, homeActions, createForms, createResult } = vi.hoisted(() => ({
-  homes: [] as string[],
-  homeActions: [] as unknown[][],
-  createForms: [] as unknown[][],
-  createResult: { errors: null as Record<string, string> | null },
-}));
+const { homes, homeActions, createForms, createResult, editForms, editResult } =
+  vi.hoisted(() => ({
+    homes: [] as string[],
+    homeActions: [] as unknown[][],
+    createForms: [] as unknown[][],
+    createResult: { errors: null as Record<string, string> | null },
+    editForms: [] as unknown[][],
+    editResult: {
+      value: { ok: true, saved: "Saved." } as
+        | { ok: true; saved: string }
+        | { ok: false; errors: Record<string, string> },
+    },
+  }));
 
 // after() needs a Next request scope that tests don't have; run it inline.
 vi.mock("next/server", async (original) => ({
@@ -34,6 +41,10 @@ vi.mock("@/lib/slack-event-forms", async (original) => ({
     createForms.push(args);
   },
   submitCreateEventView: async () => createResult.errors,
+  openEditEventModal: async (...args: unknown[]) => {
+    editForms.push(args);
+  },
+  submitEditEventView: async () => editResult.value,
 }));
 
 const SECRET = "test-signing-secret";
@@ -46,6 +57,8 @@ beforeEach(() => {
   homeActions.length = 0;
   createForms.length = 0;
   createResult.errors = null;
+  editForms.length = 0;
+  editResult.value = { ok: true, saved: "Saved." };
 });
 
 afterEach(() => {
@@ -241,6 +254,60 @@ describe("POST /api/slack/interactivity", () => {
     );
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("");
+    expect(homes).toEqual(["U0ADA"]);
+  });
+
+  it("opens the edit form on an Edit click", async () => {
+    const body = form({
+      type: "block_actions",
+      user: { id: "U0ADA" },
+      trigger_id: "T0TRIGGER",
+      actions: [{ action_id: "home_edit", value: "5" }],
+    });
+    const res = await interactivity(request("/api/slack/interactivity", body));
+    expect(res.status).toBe(200);
+    expect(editForms).toEqual([["U0ADA", "5", "T0TRIGGER"]]);
+  });
+
+  function editSubmit() {
+    return form({
+      type: "view_submission",
+      user: { id: "U0ADA" },
+      view: { callback_id: "home_edit", private_metadata: "5", state: {} },
+    });
+  }
+
+  it("sends edit form errors back for Slack to show", async () => {
+    editResult.value = { ok: false, errors: { capacity: "Too small." } };
+    const res = await interactivity(
+      request("/api/slack/interactivity", editSubmit()),
+    );
+    expect(await res.json()).toEqual({
+      response_action: "errors",
+      errors: { capacity: "Too small." },
+    });
+    expect(homes).toEqual([]);
+  });
+
+  it("closes the edit form on a plain save and redraws Home", async () => {
+    const res = await interactivity(
+      request("/api/slack/interactivity", editSubmit()),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("");
+    expect(homes).toEqual(["U0ADA"]);
+  });
+
+  it("shows a longer save note in the form", async () => {
+    const note = "Saved. 1 person moved off the waitlist and got an email.";
+    editResult.value = { ok: true, saved: note };
+    const res = await interactivity(
+      request("/api/slack/interactivity", editSubmit()),
+    );
+    const json = await res.json();
+    expect(json.response_action).toBe("update");
+    expect(json.view.type).toBe("modal");
+    expect(JSON.stringify(json.view)).toContain(note);
     expect(homes).toEqual(["U0ADA"]);
   });
 

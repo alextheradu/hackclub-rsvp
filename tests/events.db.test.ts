@@ -6,6 +6,7 @@ import {
   canManageEvent,
   createEvent,
   createOrg,
+  getEventById,
   getEventByKey,
   getEventBySlug,
   getTopLevelEventByKey,
@@ -654,6 +655,21 @@ describe("looking up events once sub-RSVPs share names", () => {
       parentTitle: "My Event",
     });
     expect((await getEventBySlug("my-ysws"))?.parentSlug).toBeNull();
+  });
+
+  it("finds either kind by its id, and nothing for an unknown one", async () => {
+    const { parentId, subId } = await setup();
+    expect(await getEventById(parentId)).toMatchObject({
+      id: parentId,
+      slug: "my-ysws",
+      parentSlug: null,
+    });
+    expect(await getEventById(subId)).toMatchObject({
+      id: subId,
+      slug: "kickoff",
+      parentSlug: "my-ysws",
+    });
+    expect(await getEventById(subId + 1000)).toBeNull();
   });
 
   it("finds either kind by its dashboard key", async () => {

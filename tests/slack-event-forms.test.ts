@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
+import type { PublicEvent } from "@/lib/events";
 import {
   CREATE_EVENT_CALLBACK_ID,
   createEventView,
+  EDIT_EVENT_CALLBACK_ID,
+  editEventView,
+  editFormValues,
   readFormValues,
 } from "@/lib/slack-event-forms";
+import { DEFAULT_THEME } from "@/lib/theme";
 
 type Element = {
   type: string;
   initial_value?: string;
+  initial_date_time?: number;
+  initial_conversation?: string;
   initial_option?: { value: string };
   options?: { text: { text: string }; value: string }[];
   max_length?: number;
@@ -180,7 +187,7 @@ describe("readFormValues", () => {
     expect(readFormValues(state)).toEqual({ startsLocal: "2027-01-10T23:00" });
   });
 
-  it("leaves out empty fields and values that aren't strings", () => {
+  it("turns empty fields and values that aren't strings into blanks", () => {
     const state = {
       values: {
         slug: { value: { type: "plain_text_input", value: null } },
@@ -191,12 +198,195 @@ describe("readFormValues", () => {
         },
       },
     };
-    expect(readFormValues(state)).toEqual({});
+    expect(readFormValues(state)).toEqual({
+      slug: "",
+      org: "",
+      title: "",
+      startsLocal: "",
+    });
+  });
+
+  it("reads the Slack channel picker", () => {
+    const state = {
+      values: {
+        slackChannel: {
+          value: {
+            type: "conversations_select",
+            selected_conversation: "C0NEWCHAN",
+          },
+        },
+      },
+    };
+    expect(readFormValues(state)).toEqual({ slackChannel: "C0NEWCHAN" });
   });
 
   it("returns nothing for a state that isn't shaped like Slack's", () => {
     expect(readFormValues(undefined)).toEqual({});
     expect(readFormValues({ values: "x" })).toEqual({});
     expect(readFormValues({ values: { title: null } })).toEqual({});
+  });
+});
+
+const COUNTERSPELL: PublicEvent = {
+  id: 7,
+  orgId: 1,
+  parentId: null,
+  slug: "counterspell",
+  title: "Counterspell",
+  kind: "irl",
+  description: "Game jam",
+  startsAt: new Date("2026-11-21T14:00:00Z"),
+  endsAt: new Date("2026-11-22T22:00:00Z"),
+  timezone: "America/New_York",
+  locationDisplay: "Brooklyn, NY",
+  onlineUrl: null,
+  website: null,
+  capacity: 120,
+  cancelled: false,
+  orgName: "Hack Club",
+  slackChannelId: "C0EVENTS1",
+  requiresVerification: false,
+  feedbackEnabled: true,
+  theme: DEFAULT_THEME,
+  questions: [],
+  logoKey: null,
+  fontKey: null,
+  customHost: null,
+  subsRequireParent: false,
+  parentSlug: null,
+  parentTitle: null,
+  parentLogoKey: null,
+  published: true,
+};
+
+describe("editEventView", () => {
+  const view = editEventView(COUNTERSPELL);
+  const edit = (id: string, v = view) =>
+    (v.blocks as unknown as InputBlock[]).find((b) => b.block_id === id);
+  const ids = (v: ReturnType<typeof editEventView>) =>
+    (v.blocks as unknown as InputBlock[]).map((b) => b.block_id);
+
+  it("is the edit form for that event", () => {
+    expect(view.type).toBe("modal");
+    expect(view.callback_id).toBe(EDIT_EVENT_CALLBACK_ID);
+    expect(EDIT_EVENT_CALLBACK_ID).toBe("home_edit");
+    expect(view.private_metadata).toBe("7");
+    expect(view.submit.text).toBe("Save");
+  });
+
+  it("shows an IRL event's place and online link, not a website", () => {
+    expect(ids(view)).toEqual([
+      "title",
+      "startsLocal",
+      "endsLocal",
+      "timezone",
+      "capacity",
+      "locationDisplay",
+      "onlineUrl",
+      "description",
+      "slackChannel",
+    ]);
+  });
+
+  it("shows a YSWS program's website instead", () => {
+    expect(ids(editEventView({ ...COUNTERSPELL, kind: "ysws" }))).toEqual([
+      "title",
+      "startsLocal",
+      "endsLocal",
+      "timezone",
+      "capacity",
+      "website",
+      "description",
+      "slackChannel",
+    ]);
+  });
+
+  it("fills in the event's current values", () => {
+    expect(edit("title")!.element.initial_value).toBe("Counterspell");
+    expect(edit("timezone")!.element.initial_value).toBe("America/New_York");
+    expect(edit("capacity")!.element.initial_value).toBe("120");
+    expect(edit("locationDisplay")!.element.initial_value).toBe("Brooklyn, NY");
+    expect(edit("description")!.element.initial_value).toBe("Game jam");
+    expect(edit("startsLocal")!.element.initial_date_time).toBe(
+      Date.UTC(2026, 10, 21, 14, 0) / 1000,
+    );
+    expect(edit("endsLocal")!.element.initial_date_time).toBe(
+      Date.UTC(2026, 10, 22, 22, 0) / 1000,
+    );
+    expect(edit("slackChannel")!.element.type).toBe("conversations_select");
+    expect(edit("slackChannel")!.element.initial_conversation).toBe(
+      "C0EVENTS1",
+    );
+  });
+
+  it("leaves empty fields without a starting value", () => {
+    const bare = editEventView({
+      ...COUNTERSPELL,
+      endsAt: null,
+      capacity: null,
+      onlineUrl: null,
+      slackChannelId: null,
+    });
+    for (const id of ["endsLocal", "capacity", "onlineUrl", "slackChannel"]) {
+      const element = edit(id, bare)!.element as Record<string, unknown>;
+      expect(Object.keys(element)).not.toContain("initial_value");
+      expect(Object.keys(element)).not.toContain("initial_date_time");
+      expect(Object.keys(element)).not.toContain("initial_conversation");
+    }
+  });
+
+  it("makes the start optional only for YSWS programs", () => {
+    expect(edit("startsLocal")!.optional).toBeUndefined();
+    expect(
+      edit("startsLocal", editEventView({ ...COUNTERSPELL, kind: "ysws" }))!
+        .optional,
+    ).toBe(true);
+  });
+
+  it("leaves a description too long for Slack to the dashboard", () => {
+    const long = editEventView({
+      ...COUNTERSPELL,
+      description: "x".repeat(3001),
+    });
+    expect(ids(long)).not.toContain("description");
+    expect(edit("description")!.element.max_length).toBe(3000);
+  });
+});
+
+describe("editFormValues", () => {
+  const text = (value: string | null) => ({
+    value: { type: "plain_text_input", value },
+  });
+
+  it("lays what was submitted over the event's current values", () => {
+    const values = editFormValues(
+      { ...COUNTERSPELL, requiresVerification: true },
+      { values: { title: text("Counterspell 2"), capacity: text("200") } },
+    );
+    expect(values.title).toBe("Counterspell 2");
+    expect(values.capacity).toBe("200");
+    expect(values.locationDisplay).toBe("Brooklyn, NY");
+  });
+
+  it("keeps settings the Slack form doesn't show", () => {
+    const values = editFormValues(
+      {
+        ...COUNTERSPELL,
+        requiresVerification: true,
+        description: "x".repeat(3500),
+      },
+      { values: { title: text("Counterspell") } },
+    );
+    expect(values.requiresVerification).toBe("on");
+    expect(values.feedbackEnabled).toBe("on");
+    expect(values.description).toHaveLength(3500);
+  });
+
+  it("lets a field emptied in the form come back empty", () => {
+    const values = editFormValues(COUNTERSPELL, {
+      values: { capacity: text(null), locationDisplay: text(null) },
+    });
+    expect(values.capacity).toBe("");
+    expect(values.locationDisplay).toBe("");
   });
 });

@@ -397,6 +397,18 @@ export async function getEventBySlug(
   };
 }
 
+// By id, for Slack buttons and forms that carry one.
+export async function getEventById(id: number): Promise<PublicEvent | null> {
+  const row = await q().maybe<{ slug: string; parent_slug: string | null }>(sql`
+    SELECT e.slug, p.slug AS parent_slug FROM events e
+    LEFT JOIN events p ON p.id = e.parent_id
+    WHERE e.id = ${id}`);
+  if (!row) return null;
+  return row.parent_slug
+    ? getEventBySlug(row.parent_slug, row.slug)
+    : getEventBySlug(row.slug);
+}
+
 // By dashboard key: "my-ysws", or "my-ysws.kickoff" for a sub-RSVP.
 export async function getEventByKey(key: string): Promise<PublicEvent | null> {
   const parsed = parseEventKey(key);

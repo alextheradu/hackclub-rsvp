@@ -11,14 +11,19 @@ import {
 } from "@/lib/slack-feedback";
 import {
   CREATE_EVENT_CALLBACK_ID,
+  EDIT_EVENT_CALLBACK_ID,
   openCreateEventModal,
+  openEditEventModal,
   submitCreateEventView,
+  submitEditEventView,
 } from "@/lib/slack-event-forms";
 import {
   handleHomeAction,
   HOME_CANCEL_ACTION,
+  HOME_EDIT_ACTION,
   HOME_NEW_ACTION,
   HOME_PUBLISH_ACTION,
+  notice,
   publishHome,
 } from "@/lib/slack-home";
 import { FEEDBACK_ACTION_ID } from "@/lib/slack-sender";
@@ -33,6 +38,17 @@ type BlockActions = InteractionPayload & {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "unknown error";
+}
+
+// Slack waits 3 seconds for a form's answer, so Home is redrawn after it.
+function redrawHome(slackUserId: string): void {
+  after(async () => {
+    try {
+      await publishHome(slackUserId);
+    } catch (error) {
+      console.error("slack home failed:", errorMessage(error));
+    }
+  });
 }
 
 export async function POST(request: Request) {
@@ -64,7 +80,6 @@ export async function POST(request: Request) {
       : new Response(null, { status: 200 });
   }
 
-  // Slack waits 3 seconds for this answer, so Home is redrawn after it.
   if (
     payload.type === "view_submission" &&
     payload.view?.callback_id === CREATE_EVENT_CALLBACK_ID &&
@@ -72,11 +87,45 @@ export async function POST(request: Request) {
   ) {
     const errors = await submitCreateEventView(slackUserId, payload.view);
     if (errors) return Response.json({ response_action: "errors", errors });
+    redrawHome(slackUserId);
+    return new Response(null, { status: 200 });
+  }
+
+  // A plain "Saved." just closes the form; a longer note, like people moving
+  // off the waitlist, replaces it so the organizer sees it.
+  if (
+    payload.type === "view_submission" &&
+    payload.view?.callback_id === EDIT_EVENT_CALLBACK_ID &&
+    slackUserId
+  ) {
+    const result = await submitEditEventView(slackUserId, payload.view);
+    if (!result.ok)
+      return Response.json({
+        response_action: "errors",
+        errors: result.errors,
+      });
+    redrawHome(slackUserId);
+    return result.saved === "Saved."
+      ? new Response(null, { status: 200 })
+      : Response.json({
+          response_action: "update",
+          view: notice(result.saved),
+        });
+  }
+
+  const edit = payload.actions?.find((a) => a.action_id === HOME_EDIT_ACTION);
+  if (
+    payload.type === "block_actions" &&
+    edit &&
+    slackUserId &&
+    payload.trigger_id
+  ) {
+    const triggerId = payload.trigger_id;
     after(async () => {
       try {
-        await publishHome(slackUserId);
+        await openEditEventModal(slackUserId, edit.value, triggerId);
       } catch (error) {
-        console.error("slack home failed:", errorMessage(error));
+        console.error("slack edit form failed:", errorMessage(error));
       }
     });
     return new Response(null, { status: 200 });

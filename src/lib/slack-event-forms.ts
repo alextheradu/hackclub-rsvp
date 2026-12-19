@@ -2,11 +2,21 @@ import { toLocalDateTime } from "@/lib/datetime";
 import { q, sql } from "@/lib/db";
 import { rootDomain } from "@/lib/domain";
 import { createEventFromValues } from "@/lib/event-create";
-import { listOrgsForUser, type OrgSummary } from "@/lib/events";
+import { eventFormValues } from "@/lib/event-form";
+import { updateEventFromValues } from "@/lib/event-update";
+import {
+  canManageEvent,
+  getEventById,
+  listOrgsForUser,
+  type OrgSummary,
+  type PublicEvent,
+} from "@/lib/events";
 import { fetchSlackProfile, slackApi, type SlackProfile } from "@/lib/slack";
 import { findSlackUser, notice } from "@/lib/slack-home";
+import { parseEventId } from "@/lib/slack-links";
 
 export const CREATE_EVENT_CALLBACK_ID = "home_create";
+export const EDIT_EVENT_CALLBACK_ID = "home_edit";
 
 export type SlackFormDeps = {
   slackApi: (method: string, body: Record<string, unknown>) => Promise<unknown>;
@@ -40,7 +50,37 @@ export async function openCreateEventModal(
 }
 
 function signInFirst(root: string): string {
-  return `Sign in at ${root} once before you create RSVP pages from Slack.`;
+  return `Sign in at ${root} once to manage your RSVP pages from Slack.`;
+}
+
+// value is the Edit button's, so untrusted: the event is looked up and
+// membership checked before the form opens. Same messages as the dashboard.
+export async function openEditEventModal(
+  slackUserId: string,
+  value: unknown,
+  triggerId: string,
+  deps: SlackFormDeps = REAL,
+  root: string = rootDomain(),
+): Promise<void> {
+  const open = (view: unknown) =>
+    deps.slackApi("views.open", { trigger_id: triggerId, view });
+  const userId = await findSlackUser(slackUserId);
+  if (userId === null) {
+    await open(notice(signInFirst(root)));
+    return;
+  }
+
+  const eventId = parseEventId(value);
+  const event = eventId === null ? null : await getEventById(eventId);
+  if (!event || !(await canManageEvent(userId, event.id))) {
+    await open(notice("You can't edit an event you don't organize."));
+    return;
+  }
+  if (event.cancelled) {
+    await open(notice("Cancelled events can't be edited."));
+    return;
+  }
+  await open(editEventView(event));
 }
 
 // Slack can only show an error under a block the form has.
@@ -192,15 +232,122 @@ export function createEventView(
   };
 }
 
+// Slack's text inputs stop at 3000 characters, under the dashboard's 4000.
+const SLACK_TEXT_MAX = 3000;
+
+// Slack rejects an empty initial value, so a blank field starts with none.
+function prefilled(key: string, value: string | number | undefined) {
+  return value === undefined || value === "" ? {} : { [key]: value };
+}
+
+// The same fields as the dashboard's settings form, filled in with the
+// event's current values. The event id rides along in private_metadata.
+export function editEventView(event: PublicEvent) {
+  const values = eventFormValues(event);
+  const text = (field: string, maxLength?: number) => ({
+    type: "plain_text_input",
+    ...(maxLength ? { max_length: maxLength } : {}),
+    ...prefilled("initial_value", values[field]),
+  });
+  const time = (date: Date | null) => ({
+    type: "datetimepicker",
+    ...prefilled("initial_date_time", date ? date.getTime() / 1000 : undefined),
+  });
+  const description = values.description ?? "";
+
+  const blocks = [
+    input("title", "Title", text("title", 120)),
+    input("startsLocal", "Starts", time(event.startsAt), {
+      optional: event.kind === "ysws",
+    }),
+    input("endsLocal", "Ends", time(event.endsAt), { optional: true }),
+    input("timezone", "Timezone", text("timezone"), {
+      hint: "Like America/New_York.",
+    }),
+    input(
+      "capacity",
+      "Capacity",
+      {
+        type: "number_input",
+        is_decimal_allowed: false,
+        min_value: "1",
+        placeholder: plain("No limit"),
+        ...prefilled("initial_value", values.capacity),
+      },
+      { optional: true, hint: "Raising it promotes the waitlist." },
+    ),
+    ...(event.kind === "ysws"
+      ? [
+          input(
+            "website",
+            "Program website",
+            { ...text("website"), placeholder: plain("example.com") },
+            { optional: true },
+          ),
+        ]
+      : [
+          input(
+            "locationDisplay",
+            "Where",
+            {
+              ...text("locationDisplay", 160),
+              placeholder: plain("Brooklyn, NY"),
+            },
+            { optional: true },
+          ),
+          input(
+            "onlineUrl",
+            "Online link",
+            { ...text("onlineUrl"), placeholder: plain("example.com/join") },
+            { optional: true },
+          ),
+        ]),
+    ...(description.length <= SLACK_TEXT_MAX
+      ? [
+          input(
+            "description",
+            "Description",
+            { ...text("description", SLACK_TEXT_MAX), multiline: true },
+            { optional: true },
+          ),
+        ]
+      : []),
+    input(
+      "slackChannel",
+      "Slack channel",
+      {
+        type: "conversations_select",
+        filter: { include: ["public", "private"], exclude_bot_users: true },
+        ...prefilled("initial_conversation", values.slackChannel),
+      },
+      {
+        optional: true,
+        hint: "If the channel is private, add the RSVP bot to it first.",
+      },
+    ),
+  ];
+  return {
+    type: "modal",
+    callback_id: EDIT_EVENT_CALLBACK_ID,
+    private_metadata: String(event.id),
+    title: plain("Edit event"),
+    submit: plain("Save"),
+    close: plain("Cancel"),
+    blocks,
+  };
+}
+
 type ElementState = {
   value?: unknown;
   selected_option?: { value?: unknown } | null;
   selected_date_time?: unknown;
+  selected_conversation?: unknown;
 };
 
-// Turns a submitted form back into the dashboard's form values. Slack sends
-// a picked date and time as Unix seconds, so it becomes local time in the
-// timezone typed into the same form.
+// Turns a submitted form back into the dashboard's form values. Every block
+// the form has gives a string, blank when emptied, so a cleared field clears.
+// Slack sends a picked date and time as Unix seconds, so it becomes local
+// time in the timezone typed into the same form.
 export function readFormValues(state: unknown): Record<string, string> {
   const blocks = (state as { values?: unknown } | undefined)?.values;
   if (!blocks || typeof blocks !== "object") return {};
@@ -210,8 +357,11 @@ export function readFormValues(state: unknown): Record<string, string> {
   for (const [field, block] of Object.entries(blocks)) {
     const element = (block as { value?: ElementState } | null)?.value;
     if (!element) continue;
-    const text = element.value ?? element.selected_option?.value;
-    if (typeof text === "string") values[field] = text;
+    const text =
+      element.value ??
+      element.selected_option?.value ??
+      element.selected_conversation;
+    values[field] = typeof text === "string" ? text : "";
     if (typeof element.selected_date_time === "number")
       times.push([field, element.selected_date_time]);
   }
@@ -220,4 +370,49 @@ export function readFormValues(state: unknown): Record<string, string> {
     values[field] = toLocalDateTime(new Date(seconds * 1000), timeZone);
   }
   return values;
+}
+
+// The edit form leaves out settings the dashboard has (verified only,
+// feedback, a description too long for Slack), so those keep their values.
+export function editFormValues(
+  event: PublicEvent,
+  state: unknown,
+): Record<string, string> {
+  return { ...eventFormValues(event), ...readFormValues(state) };
+}
+
+export type EditSubmitResult =
+  { ok: true; saved: string } | { ok: false; errors: Record<string, string> };
+
+// private_metadata is untrusted like a button value: the event is looked up
+// again and updateEvent checks membership. An error goes under its field if
+// the form the organizer saw has one, otherwise under the title.
+export async function submitEditEventView(
+  slackUserId: string,
+  view: { private_metadata?: unknown; state?: unknown },
+  root: string = rootDomain(),
+): Promise<EditSubmitResult> {
+  const fail = (field: string, error: string): EditSubmitResult => ({
+    ok: false,
+    errors: { [field]: error },
+  });
+  const userId = await findSlackUser(slackUserId);
+  if (userId === null) return fail("title", signInFirst(root));
+
+  const eventId = parseEventId(view.private_metadata);
+  const event = eventId === null ? null : await getEventById(eventId);
+  if (!event)
+    return fail("title", "You can't edit an event you don't organize.");
+
+  const result = await updateEventFromValues(
+    userId,
+    event,
+    editFormValues(event, view.state),
+  );
+  if (result.ok) return result;
+  const shown = editEventView(event).blocks.map((block) => block.block_id);
+  return fail(
+    result.field && shown.includes(result.field) ? result.field : "title",
+    result.error,
+  );
 }

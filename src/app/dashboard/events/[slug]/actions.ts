@@ -18,7 +18,6 @@ import {
   REMOVE_DOMAIN_MESSAGES,
   removeDomain,
 } from "@/lib/domains";
-import { parseEventChanges } from "@/lib/event-form";
 import {
   BROADCAST_MAX_LENGTH,
   BROADCASTS_PER_DAY,
@@ -29,11 +28,10 @@ import {
   getTopLevelEventByKey,
   publishEvent,
   queueBroadcast,
-  updateEvent,
   updateEventQuestions,
   updateEventTheme,
-  type UpdateEventResult,
 } from "@/lib/events";
+import { updateEventFromValues } from "@/lib/event-update";
 import {
   FONT_MAX_BYTES,
   LOGO_MAX_BYTES,
@@ -133,31 +131,6 @@ export type UpdateEventState = {
   saved: string | null;
 };
 
-const UPDATE_ERROR_FIELD: Partial<
-  Record<Extract<UpdateEventResult, { ok: false }>["reason"], string>
-> = {
-  title: "title",
-  dates: "endsLocal",
-  capacity: "capacity",
-};
-
-function updateError(
-  result: Extract<UpdateEventResult, { ok: false }>,
-): string {
-  switch (result.reason) {
-    case "title":
-      return "Give the event a title.";
-    case "dates":
-      return "The event has to end after it starts.";
-    case "not_member":
-      return "You can't edit an event you don't organize.";
-    case "cancelled":
-      return "Cancelled events can't be edited.";
-    case "capacity":
-      return `${result.confirmedCount} people are already going, so capacity can't be lower than ${result.confirmedCount}.`;
-  }
-}
-
 export async function updateEventAction(
   slug: string,
   _prev: UpdateEventState,
@@ -177,40 +150,16 @@ export async function updateEventAction(
     saved: null,
   });
 
-  if (!(await hit(`update-event:user:${user.id}`, 30, 60)).allowed) {
-    return fail(RATE_LIMIT_MESSAGE);
-  }
-
   const event = await getEventByKey(slug);
   if (!event) return fail("Event not found.");
 
-  const parsed = parseEventChanges(values, event.kind);
-  if (!parsed.ok) return fail(parsed.error, parsed.field);
-
-  const channelId = parsed.changes.slackChannelId;
-  if (channelId && channelId !== event.slackChannelId) {
-    const check = await checkSlackChannel(channelId);
-    if (check !== "ok")
-      return fail(CHANNEL_CHECK_MESSAGES[check], "slackChannel");
-  }
-
-  const result = await updateEvent(user.id, event.id, parsed.changes);
-  if (!result.ok)
-    return fail(updateError(result), UPDATE_ERROR_FIELD[result.reason]);
+  const result = await updateEventFromValues(user.id, event, values);
+  if (!result.ok) return fail(result.error, result.field);
 
   revalidatePath(`/dashboard/events/${slug}`, "layout");
   revalidatePath("/dashboard");
   revalidatePath(publicPath(slug));
-
-  const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
-  const notes = ["Saved."];
-  if (result.promoted > 0)
-    notes.push(
-      `${people(result.promoted)} moved off the waitlist and got an email.`,
-    );
-  if (result.invited > 0)
-    notes.push(`Inviting ${people(result.invited)} to the Slack channel.`);
-  return { error: null, saved: notes.join(" ") };
+  return { error: null, saved: result.saved };
 }
 
 export type ReinviteState = { error: string | null; done: string | null };

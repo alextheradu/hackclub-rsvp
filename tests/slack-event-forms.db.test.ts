@@ -5,8 +5,11 @@ import type { SlackProfile } from "@/lib/slack";
 import { RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import {
   openCreateEventModal,
+  openEditEventModal,
   submitCreateEventView,
+  submitEditEventView,
 } from "@/lib/slack-event-forms";
+import { createRsvp } from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -199,5 +202,184 @@ describe("submitCreateEventView", () => {
       "SELECT count(*)::int AS n FROM events",
     );
     expect(rows[0].n).toBe(0);
+  });
+});
+
+async function eventIn(orgId: number, cancelled = false) {
+  const { rows } = await getPool().query(
+    `INSERT INTO events (org_id, slug, title, starts_at, kind, cancelled_at)
+     VALUES ($1, 'hack-night', 'Hack Night', '2027-01-10T23:00:00Z', 'irl',
+             CASE WHEN $2::boolean THEN now() END)
+     RETURNING id`,
+    [orgId, cancelled],
+  );
+  return Number(rows[0].id);
+}
+
+function popup(slack: ReturnType<typeof fakeSlack>): string {
+  expect(slack.calls).toHaveLength(1);
+  expect(slack.calls[0].method).toBe("views.open");
+  expect(slack.calls[0].body.trigger_id).toBe("T0TRIGGER");
+  return JSON.stringify(slack.calls[0].body.view);
+}
+
+describe("openEditEventModal", () => {
+  it("opens the edit form for an event you organize", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    const slack = fakeSlack();
+    await openEditEventModal("U0ADA", String(eventId), "T0TRIGGER", slack.deps);
+    const view = popup(slack);
+    expect(view).toContain('"callback_id":"home_edit"');
+    expect(view).toContain(`"private_metadata":"${eventId}"`);
+    expect(view).toContain("Hack Night");
+  });
+
+  it("won't open another org's event, a missing one or a junk id", async () => {
+    await organizer("Night Owls");
+    const { rows } = await getPool().query(
+      "INSERT INTO orgs (name, slug) VALUES ('Theirs', 'theirs') RETURNING id",
+    );
+    const theirs = await eventIn(Number(rows[0].id));
+    for (const value of [String(theirs), String(theirs + 1000), "abc"]) {
+      const slack = fakeSlack();
+      await openEditEventModal("U0ADA", value, "T0TRIGGER", slack.deps);
+      const view = popup(slack);
+      expect(view).not.toContain("home_edit");
+      expect(view).toContain("You can't edit an event you don't organize.");
+    }
+  });
+
+  it("won't open a cancelled event", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"), true);
+    const slack = fakeSlack();
+    await openEditEventModal("U0ADA", String(eventId), "T0TRIGGER", slack.deps);
+    expect(popup(slack)).toContain("Cancelled events can't be edited.");
+  });
+
+  it("tells a Slack user with no account to sign in", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    const slack = fakeSlack();
+    await openEditEventModal(
+      "U0NOPE",
+      String(eventId),
+      "T0TRIGGER",
+      slack.deps,
+    );
+    expect(popup(slack)).toContain("Sign in at hackclub.rsvp");
+  });
+});
+
+function editSubmit(eventId: unknown, fields: Record<string, string | null>) {
+  const values: Record<string, { value: Record<string, unknown> }> = {};
+  for (const [field, text] of Object.entries(fields)) {
+    values[field] = { value: { type: "plain_text_input", value: text } };
+  }
+  return { private_metadata: String(eventId), state: { values } };
+}
+
+async function rsvps(eventId: number, count: number) {
+  for (let i = 0; i < count; i++) {
+    const { rows } = await getPool().query(
+      "INSERT INTO users (hca_id, email) VALUES ($1, $1 || '@example.com') RETURNING id",
+      [`guest${i}`],
+    );
+    const result = await createRsvp(eventId, Number(rows[0].id));
+    if ("error" in result) throw new Error(result.error);
+  }
+}
+
+async function titleOf(eventId: number): Promise<string> {
+  const { rows } = await getPool().query(
+    "SELECT title FROM events WHERE id = $1",
+    [eventId],
+  );
+  return rows[0].title;
+}
+
+describe("submitEditEventView", () => {
+  it("saves the changes", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    expect(
+      await submitEditEventView(
+        "U0ADA",
+        editSubmit(eventId, { title: "Renamed", capacity: "50" }),
+      ),
+    ).toEqual({ ok: true, saved: "Saved." });
+    const { rows } = await getPool().query(
+      "SELECT title, capacity, location_display FROM events WHERE id = $1",
+      [eventId],
+    );
+    expect(rows[0]).toMatchObject({ title: "Renamed", capacity: 50 });
+  });
+
+  it("says when raising capacity moved people off the waitlist", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    await getPool().query(
+      "UPDATE events SET capacity = 1, published_at = now() WHERE id = $1",
+      [eventId],
+    );
+    await rsvps(eventId, 2);
+    expect(
+      await submitEditEventView(
+        "U0ADA",
+        editSubmit(eventId, { capacity: "2" }),
+      ),
+    ).toEqual({
+      ok: true,
+      saved: "Saved. 1 person moved off the waitlist and got an email.",
+    });
+  });
+
+  it("returns an error under the field that failed", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    const result = await submitEditEventView(
+      "U0ADA",
+      editSubmit(eventId, { capacity: "lots" }),
+    );
+    expect(result.ok).toBe(false);
+    expect(!result.ok && Object.keys(result.errors)).toEqual(["capacity"]);
+    expect(await titleOf(eventId)).toBe("Hack Night");
+  });
+
+  it("won't save another org's event named in private_metadata", async () => {
+    await organizer("Night Owls");
+    const { rows } = await getPool().query(
+      "INSERT INTO orgs (name, slug) VALUES ('Theirs', 'theirs') RETURNING id",
+    );
+    const theirs = await eventIn(Number(rows[0].id));
+    for (const id of [theirs, "abc"]) {
+      expect(
+        await submitEditEventView(
+          "U0ADA",
+          editSubmit(id, { title: "Mine now" }),
+        ),
+      ).toEqual({
+        ok: false,
+        errors: { title: "You can't edit an event you don't organize." },
+      });
+    }
+    expect(await titleOf(theirs)).toBe("Hack Night");
+  });
+
+  it("puts an error with no field of its own under the title", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"), true);
+    expect(
+      await submitEditEventView("U0ADA", editSubmit(eventId, { title: "X" })),
+    ).toEqual({
+      ok: false,
+      errors: { title: "Cancelled events can't be edited." },
+    });
+  });
+
+  it("tells a Slack user with no account to sign in", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    const result = await submitEditEventView(
+      "U0NOPE",
+      editSubmit(eventId, { title: "X" }),
+    );
+    expect(!result.ok && result.errors.title).toContain(
+      "Sign in at hackclub.rsvp",
+    );
+    expect(await titleOf(eventId)).toBe("Hack Night");
   });
 });

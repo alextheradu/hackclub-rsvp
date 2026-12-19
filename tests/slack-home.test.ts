@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EventSummary } from "@/lib/events";
 import {
   HOME_CANCEL_ACTION,
+  HOME_EDIT_ACTION,
   HOME_EVENT_LIMIT,
   HOME_NEW_ACTION,
   HOME_PUBLISH_ACTION,
@@ -154,6 +155,32 @@ describe("homeView", () => {
   it("live event gets no Publish button", () => {
     const json = JSON.stringify(blocks([event({ published: true })]));
     expect(json).not.toContain(HOME_PUBLISH_ACTION);
+  });
+
+  function rowActions(e: EventSummary): Record<string, unknown>[] {
+    const row = blocks([e]).find((b) => b.block_id === `event:${e.id}`) as
+      (Block & { elements: Record<string, unknown>[] }) | undefined;
+    return row?.elements ?? [];
+  }
+
+  it("every event gets an Edit button carrying its id", () => {
+    for (const e of [event(), event({ published: true })]) {
+      expect(rowActions(e)).toContainEqual(
+        expect.objectContaining({
+          action_id: HOME_EDIT_ACTION,
+          value: String(e.id),
+        }),
+      );
+    }
+  });
+
+  it("orders a draft's buttons Publish, Edit, dashboard, Cancel", () => {
+    expect(rowActions(event()).map((el) => el.action_id)).toEqual([
+      HOME_PUBLISH_ACTION,
+      HOME_EDIT_ACTION,
+      "home_open_dashboard",
+      HOME_CANCEL_ACTION,
+    ]);
   });
 
   function cancelButton(e: EventSummary) {
