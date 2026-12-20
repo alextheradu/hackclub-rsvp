@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { isAdminEmail, listUsers } from "@/lib/admin";
 import { timeAgo } from "@/lib/format";
 import buttons from "@/components/buttons.module.css";
+import { Hint } from "@/components/Hint";
 import { Chip } from "@/components/Chip";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { banUserAction, unbanUserAction } from "../actions";
@@ -33,6 +34,12 @@ async function UserRows({ searchParams }: Pick<Props, "searchParams">) {
         <button type="submit" className={`${buttons.btn} ${buttons.ghost}`}>
           Search
         </button>
+          <Hint>
+            Ban signs the person out everywhere, blocks sign-in and cancels
+            their RSVPs, so waitlists move up. Unban doesn&apos;t restore RSVPs.
+            Admins come from ADMIN_EMAILS and can&apos;t be banned here. Shows
+            the newest 200.
+          </Hint>
       </form>
 
       {users.length === 0 ? (
@@ -95,12 +102,6 @@ async function UserRows({ searchParams }: Pick<Props, "searchParams">) {
           ))}
         </ul>
       )}
-      <p className={styles.note}>
-        Ban signs the person out everywhere, blocks sign-in and cancels their
-        RSVPs, so waitlists move up. Unban doesn&apos;t restore RSVPs. Admins
-        come from ADMIN_EMAILS and can&apos;t be banned here. Shows the newest
-        200.
-      </p>
     </>
   );
 }

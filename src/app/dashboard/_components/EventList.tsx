@@ -159,7 +159,6 @@ export function EventListView({
     return (
       <div className={styles.empty}>
         <p className={styles.emptyTitle}>No events yet</p>
-        <p>Create one and share its link.</p>
         <Link
           className={`${buttons.btn} ${buttons.primary}`}
           href="/dashboard/events/new"

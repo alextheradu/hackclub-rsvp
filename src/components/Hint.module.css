@@ -1,0 +1,99 @@
+.hint {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.trigger {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--faint);
+  font: 600 11px/1 var(--font-sans);
+  cursor: help;
+  transition:
+    color 120ms var(--ease-out),
+    border-color 120ms var(--ease-out);
+}
+
+/* 24px hit area around the 16px dot. */
+.trigger::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+.hint:hover .trigger,
+.trigger:focus-visible {
+  border-color: var(--foreground);
+  color: var(--foreground);
+}
+
+.tip {
+  position: absolute;
+  z-index: 30;
+  top: 100%;
+  left: calc(-8px - var(--shift, 0px));
+  width: max-content;
+  max-width: min(280px, calc(100vw - 32px));
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: 0 8px 24px oklch(0.1 0.005 285 / 0.35);
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.45;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-2px);
+  transition:
+    opacity 120ms var(--ease-out),
+    transform 150ms var(--ease-out),
+    visibility 0s linear 150ms;
+}
+
+/* Bridges the gap so the pointer can move onto a link in the tip. */
+.tip::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 10px;
+}
+
+.tip a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.hint:hover .tip,
+.hint:focus-within .tip {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tip {
+    transform: none;
+  }
+}

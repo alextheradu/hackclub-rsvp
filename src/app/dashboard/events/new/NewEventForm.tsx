@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import buttons from "@/components/buttons.module.css";
+import { Hint } from "@/components/Hint";
 import type { OrgSummary } from "@/lib/events";
 import {
   eventUrl,
@@ -153,7 +154,7 @@ export function NewEventForm({
           <span className={styles.fieldError}>{error.message}</span>
         ) : slugStatus && SLUG_PROBLEM[slugStatus] ? (
           <span className={styles.fieldError}>{SLUG_PROBLEM[slugStatus]}</span>
-        ) : slugStatus === "format" || !effectiveSlug ? (
+        ) : !effectiveSlug ? null : slugStatus === "format" ? (
           "Lowercase letters, numbers and hyphens, 3 to 40 characters."
         ) : (
           <>
@@ -184,11 +185,11 @@ export function NewEventForm({
     >
       {parent && <input type="hidden" name="parent" value={parent.slug} />}
       <section className={styles.section} aria-labelledby="kind-heading">
-        <div>
+        <div className={styles.sectionHead}>
           <h2 id="kind-heading" className={styles.sectionTitle}>
             Kind
           </h2>
-          <p className={styles.sectionText}>Can&apos;t be changed later.</p>
+          <Hint>Can&apos;t be changed later.</Hint>
         </div>
         <div className={styles.field}>
           <div
@@ -208,11 +209,6 @@ export function NewEventForm({
               <span className={styles.kindName}>
                 {parent ? "Online" : "YSWS program"}
               </span>
-              <span className={styles.kindHint}>
-                {parent
-                  ? "With a link or website"
-                  : "Online, with a program website"}
-              </span>
             </label>
             <label className={styles.kind}>
               <input
@@ -225,9 +221,6 @@ export function NewEventForm({
               <span className={styles.kindName}>
                 {parent ? "In person" : "IRL event"}
               </span>
-              <span className={styles.kindHint}>
-                {parent ? "With a place" : "In person, with a place"}
-              </span>
             </label>
           </div>
           <ErrorText name="kind" error={error} />
@@ -235,12 +228,9 @@ export function NewEventForm({
       </section>
 
       <section className={styles.section} aria-labelledby="details-heading">
-        <div>
-          <h2 id="details-heading" className={styles.sectionTitle}>
-            Details
-          </h2>
-          <p className={styles.sectionText}>Editable later.</p>
-        </div>
+        <h2 id="details-heading" className={styles.sectionTitle}>
+          Details
+        </h2>
         <EventFields
           kind={kind}
           values={values}
@@ -252,12 +242,9 @@ export function NewEventForm({
 
       {!parent && (
         <section className={styles.section} aria-labelledby="org-heading">
-          <div>
-            <h2 id="org-heading" className={styles.sectionTitle}>
-              Organization
-            </h2>
-            <p className={styles.sectionText}>Who runs it.</p>
-          </div>
+          <h2 id="org-heading" className={styles.sectionTitle}>
+            Organization
+          </h2>
           <div className={styles.fields}>
             {orgs.length > 0 && (
               <div className={styles.field}>

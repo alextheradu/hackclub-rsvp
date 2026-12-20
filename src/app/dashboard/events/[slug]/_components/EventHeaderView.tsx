@@ -4,6 +4,7 @@ import { formatEventWhen } from "@/lib/format";
 import { eventKey } from "@/lib/slug";
 import type { CurrentUser } from "@/lib/auth";
 import { Chip } from "@/components/Chip";
+import { Hint } from "@/components/Hint";
 import { Segmented } from "@/components/Segmented";
 import { Tabs } from "@/components/Tabs";
 import { TopBar } from "../../../_components/TopBar";
@@ -98,9 +99,11 @@ export function EventHeaderView({ user, event, subs, rsvpCount, now }: Props) {
         </p>
         {!event.published && !event.cancelled && (
           <div className={styles.draft}>
-            <p>
-              Draft. Only organizers can see this event. Publish to open the
-              page and RSVPs. Publishing can&apos;t be undone.
+            <p className={styles.draftText}>
+              Draft, only organizers can see it.
+              <Hint>
+                Publishing opens the page and RSVPs. It can&apos;t be undone.
+              </Hint>
             </p>
             <PublishEventButton slug={key} />
           </div>

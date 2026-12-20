@@ -44,8 +44,7 @@ export function BroadcastForm({
           aria-describedby="broadcast-hint"
         />
         <p id="broadcast-hint" className={form.hint}>
-          {text.length}/{MAX}. Goes out by email and Slack DM, minus anyone who
-          muted the event.
+          {text.length}/{MAX}
         </p>
       </div>
 

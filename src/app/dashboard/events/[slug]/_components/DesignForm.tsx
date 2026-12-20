@@ -407,10 +407,6 @@ export function DesignForm({ slug, initial, url, preview, uploads }: Props) {
                   />
                 ))}
               </div>
-              <p className={form.hint}>
-                Sets the page color and the accent. Change either below to make
-                it your own.
-              </p>
             </fieldset>
             <fieldset className={styles.group}>
               <legend className={form.label}>Accent</legend>
@@ -470,11 +466,6 @@ export function DesignForm({ slug, initial, url, preview, uploads }: Props) {
                     <span className={form.mono}>{theme.background}</span>
                   </label>
                 </div>
-              )}
-              {theme.background !== null && (
-                <p className={form.hint}>
-                  Text turns dark or light to stay readable on it.
-                </p>
               )}
             </div>
 

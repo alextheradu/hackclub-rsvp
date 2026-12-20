@@ -262,15 +262,15 @@ export async function EventView({
       )}
       {!published && (
         <p className={styles.draft} role="status">
-          <strong>Draft.</strong> Only organizers can see this page.{" "}
+          <strong>Draft.</strong> Only organizers can see this.{" "}
           <a
             href={`https://${rootDomain()}/dashboard/events/${
               parent && event.published ? parent.slug : eventKey(event)
             }`}
           >
             {parent && event.published
-              ? `It goes public once ${parent.title} is published.`
-              : "Publish it from the dashboard."}
+              ? `Goes public with ${parent.title}.`
+              : "Publish it"}
           </a>
         </p>
       )}

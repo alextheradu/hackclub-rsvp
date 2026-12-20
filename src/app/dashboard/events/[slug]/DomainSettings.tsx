@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import buttons from "@/components/buttons.module.css";
+import { Hint } from "@/components/Hint";
 import form from "../_components/form.module.css";
 import {
   addDomainAction,
@@ -23,9 +24,9 @@ export type DomainView = {
 function statusLine(domain: DomainView): string {
   switch (domain.status) {
     case "active":
-      return `Hostname and certificate verified · expires ${domain.expires}`;
+      return `Live · expires ${domain.expires}`;
     case "pending":
-      return "Waiting for DNS · checked every 5 minutes for 24 hours";
+      return "Waiting for DNS";
     case "failed":
       return `Failed · ${domain.failureReason ?? "couldn't be set up"}`;
   }
@@ -86,13 +87,10 @@ export function DomainSettings({
         </div>
       )}
 
-      {domain && domain.status !== "failed" && (
-        <div
-          className={styles.newKey}
-          role={domain.status === "pending" ? "status" : undefined}
-        >
+      {domain?.status === "pending" && (
+        <div className={styles.newKey} role="status">
           <p>
-            Point the CNAME record for <strong>{domain.host}</strong> to
+            Point a CNAME for <strong>{domain.host}</strong> to
           </p>
           <code className={styles.keyValue}>{cnameTarget}</code>
         </div>
@@ -100,9 +98,19 @@ export function DomainSettings({
 
       {!domain && canAdd && (
         <form action={addAction} className={styles.keyForm} aria-busy={adding}>
-          <label className={form.field}>
-            <span className={form.label}>Domain</span>
+          <div className={form.field}>
+            <div className={form.labelRow}>
+              <label className={form.label} htmlFor="domain-host">
+                Domain
+              </label>
+              <Hint>
+                A subdomain you own. Then point its CNAME record to{" "}
+                <code>{cnameTarget}</code>. Checked every 5 minutes for 24
+                hours.
+              </Hint>
+            </div>
             <input
+              id="domain-host"
               name="host"
               className={form.input}
               placeholder="rsvp.yourysws.org"
@@ -113,13 +121,8 @@ export function DomainSettings({
               spellCheck={false}
               inputMode="url"
               aria-invalid={addState.error ? true : undefined}
-              aria-describedby="domain-hint"
             />
-            <p id="domain-hint" className={form.hint}>
-              A subdomain you own. Then add a CNAME record pointing it to{" "}
-              <code>{cnameTarget}</code>.
-            </p>
-          </label>
+          </div>
           <button
             type="submit"
             className={`${buttons.btn} ${buttons.ghost}`}

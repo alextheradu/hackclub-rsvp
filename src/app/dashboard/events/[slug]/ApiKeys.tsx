@@ -30,8 +30,8 @@ export function ApiKeys({ slug, keys }: { slug: string; keys: Key[] }) {
       {state.created && (
         <div className={styles.newKey} role="status">
           <p>
-            Copy the key for <strong>{state.created.name}</strong> now. It
-            won&apos;t be shown again.
+            Copy <strong>{state.created.name}</strong> now. It won&apos;t be
+            shown again.
           </p>
           <code className={styles.keyValue}>{state.created.key}</code>
         </div>

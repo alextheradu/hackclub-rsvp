@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useActionState, useId, useState } from "react";
 import buttons from "@/components/buttons.module.css";
+import { Hint } from "@/components/Hint";
 import form from "../_components/form.module.css";
 import {
   removeFileAction,
@@ -20,7 +21,7 @@ type Props = {
   label: string;
   // File types for the picker, e.g. "image/png,image/webp".
   accept: string;
-  // One line under the control: accepted types and what works best.
+  // Accepted types and what works best, shown in a "?" tip.
   hint: string;
   // True when the event already has this file.
   has: boolean;
@@ -54,9 +55,12 @@ export function FileUpload({
 
   return (
     <div className={styles.group}>
-      <span className={form.label} id={`${id}-label`}>
-        {label}
-      </span>
+      <div className={form.labelRow}>
+        <span className={form.label} id={`${id}-label`}>
+          {label}
+        </span>
+        {enabled && <Hint>{`${hint} Up to ${limit}.`}</Hint>}
+      </div>
       <div className={styles.logoRow}>
         {children}
         <form
@@ -77,7 +81,7 @@ export function FileUpload({
             required
             disabled={!enabled}
             aria-labelledby={`${id}-label`}
-            aria-describedby={`${id}-hint`}
+            aria-describedby={enabled ? undefined : `${id}-hint`}
             className={styles.logoFile}
           />
           <button
@@ -101,11 +105,11 @@ export function FileUpload({
           </form>
         )}
       </div>
-      <p className={form.hint} id={`${id}-hint`}>
-        {enabled
-          ? `${hint} Up to ${limit}.`
-          : "File uploads aren't set up on this server."}
-      </p>
+      {!enabled && (
+        <p className={form.hint} id={`${id}-hint`}>
+          File uploads aren&apos;t set up on this server.
+        </p>
+      )}
       {error && (
         <p className={form.fieldError} role="alert">
           {error}

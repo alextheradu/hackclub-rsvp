@@ -14,6 +14,7 @@ import { rsvpRate, type ViewStats } from "@/lib/views";
 import { eventKey, eventUrl } from "@/lib/slug";
 import buttons from "@/components/buttons.module.css";
 import { Chip } from "@/components/Chip";
+import { Hint } from "@/components/Hint";
 import { ShareLink } from "../ShareLink";
 import { RsvpChart } from "./RsvpChart";
 import styles from "../overview.module.css";
@@ -67,11 +68,6 @@ export function OverviewView({
             Public page
           </h2>
           <ShareLink url={eventUrl(event)} />
-          {!event.published && (
-            <p className={styles.recentEmpty}>
-              This link only works for organizers until you publish.
-            </p>
-          )}
           <div className={styles.shortcuts}>
             {/* A sub-RSVP wears its program's design. */}
             {!event.parentSlug && (
@@ -149,8 +145,12 @@ export function OverviewView({
           <dd>+{lastWeek}</dd>
         </div>
         <div>
-          <dt title="People who opened the public page, counted once a day each. Organizers and link previews aren't counted.">
+          <dt>
             Visitors
+            <Hint>
+              People who opened the public page, once a day each. Organizers
+              and link previews aren&apos;t counted.
+            </Hint>
           </dt>
           <dd>
             {views.visitors}
@@ -161,7 +161,10 @@ export function OverviewView({
           </dd>
         </div>
         <div>
-          <dt title="Visitors who went on to RSVP.">RSVP rate</dt>
+          <dt>
+            RSVP rate
+            <Hint>Visitors who went on to RSVP.</Hint>
+          </dt>
           <dd>
             {rate === null ? (
               <span className={styles.unset}>Not enough data</span>
@@ -171,7 +174,10 @@ export function OverviewView({
           </dd>
         </div>
         <div>
-          <dt title="People who RSVPed and then left.">Dropped out</dt>
+          <dt>
+            Dropped out
+            <Hint>People who RSVPed and then left.</Hint>
+          </dt>
           <dd>{views.droppedOut}</dd>
         </div>
         <div>
@@ -197,11 +203,7 @@ export function OverviewView({
             <h3 className={styles.recentHeading}>Latest</h3>
             {recent.length === 0 ? (
               <p className={styles.recentEmpty}>
-                {event.cancelled
-                  ? "Nobody RSVPed."
-                  : event.published
-                    ? "No RSVPs yet. Share the link to get some."
-                    : "No RSVPs yet. Publish the event to open them."}
+                {event.cancelled ? "Nobody RSVPed." : "No RSVPs yet."}
               </p>
             ) : (
               <ul className={styles.recentList}>
@@ -312,10 +314,7 @@ export function OverviewView({
               Events in this program
             </h2>
             {subs.length === 0 ? (
-              <p className={styles.recentEmpty}>
-                None yet. A kickoff call or a workshop gets its own page and
-                RSVP list here.
-              </p>
+              <p className={styles.recentEmpty}>None yet.</p>
             ) : (
               <ul className={styles.recentList}>
                 {subs.map((sub) => (
@@ -364,10 +363,7 @@ export function OverviewView({
               Feedback
             </h2>
             {feedback.count === 0 ? (
-              <p className={styles.recentEmpty}>
-                No answers yet. Confirmed attendees are asked once the event
-                ends.
-              </p>
+              <p className={styles.recentEmpty}>No answers yet.</p>
             ) : (
               <>
                 <p className={styles.feedbackScore}>

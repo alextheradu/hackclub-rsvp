@@ -89,6 +89,9 @@
 }
 
 .stats dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 4px;
   color: var(--muted);
   font-size: var(--text-xs);

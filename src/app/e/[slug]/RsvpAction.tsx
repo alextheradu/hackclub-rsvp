@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import buttons from "@/components/buttons.module.css";
+import { Hint } from "@/components/Hint";
 import { ANSWER_MAX, type Question } from "@/lib/questions";
 import type { RsvpButtonState } from "@/lib/rsvp-state";
 import {
@@ -37,13 +38,6 @@ const STATUS: Partial<Record<RsvpButtonState, string>> = {
   confirmed: "You're going",
   waitlisted: "You're on the waitlist",
   closed: "RSVPs are closed",
-};
-
-const NOTES: Partial<Record<RsvpButtonState, string>> = {
-  confirmed: "Check your email for the details.",
-  waitlisted: "You get the spot automatically if one opens.",
-  full: "Full. Join the waitlist and you get in if a spot opens.",
-  signed_out: "Sign in with Hack Club, one tap.",
 };
 
 function SubmitButton({
@@ -155,9 +149,7 @@ function MuteButton({ muted }: { muted: boolean }) {
       disabled={status.pending}
       aria-busy={status.pending}
     >
-      {muted
-        ? "Updates muted. Turn emails and DMs back on"
-        : "Mute emails and DMs for this event"}
+      {muted ? "Unmute emails and DMs" : "Mute emails and DMs"}
     </button>
   );
 }
@@ -195,9 +187,14 @@ export function RsvpAction({
       {countdown && <p className={styles.countdown}>{countdown}</p>}
 
       {STATUS[state] && (
-        <p className={styles.status} data-state={state} role="status">
-          {STATUS[state]}
-        </p>
+        <div className={styles.statusRow}>
+          <p className={styles.status} data-state={state} role="status">
+            {STATUS[state]}
+          </p>
+          {state === "waitlisted" && (
+            <Hint>You get the spot automatically if one opens.</Hint>
+          )}
+        </div>
       )}
       {state === "parent_required" && parent && (
         <p className={styles.status} data-state={state} role="status">
@@ -296,7 +293,6 @@ export function RsvpAction({
         </p>
       )}
 
-      {NOTES[state] && <p className={styles.note}>{NOTES[state]}</p>}
       {verifiedOnly && canRsvp && (
         <p className={styles.note}>Verified Hack Club members only.</p>
       )}

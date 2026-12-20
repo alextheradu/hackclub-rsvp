@@ -61,16 +61,9 @@ async function NewEventContent({ searchParams }: Pick<Props, "searchParams">) {
       />
       <main id="main" className={styles.column}>
         <div className={styles.heading}>
-          <div>
-            <h1 className={styles.title}>
-              {parent ? `New event in ${parent.title}` : "New event"}
-            </h1>
-            <p className={styles.sub}>
-              {parent
-                ? `It gets its own page and RSVP list under ${parent.title}, and starts as a draft until you publish.`
-                : "Pick a kind and name it. It starts as a draft until you publish."}
-            </p>
-          </div>
+          <h1 className={styles.title}>
+            {parent ? `New event in ${parent.title}` : "New event"}
+          </h1>
         </div>
         <NewEventForm
           orgs={orgs}

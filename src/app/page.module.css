@@ -88,13 +88,6 @@
   color: var(--accent);
 }
 
-.lede {
-  max-width: 48ch;
-  color: var(--muted);
-  font-size: 1.125rem;
-  line-height: 1.5;
-}
-
 .cta {
   display: inline-flex;
   align-items: center;

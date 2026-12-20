@@ -155,6 +155,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+.statusRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .status {
   font-size: 20px;
   font-weight: 700;

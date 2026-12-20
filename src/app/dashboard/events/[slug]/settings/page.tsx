@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Hint } from "@/components/Hint";
 import { listApiKeys } from "@/lib/api-keys";
 import { rootDomain } from "@/lib/domain";
 import { getEventDomain } from "@/lib/domains";
@@ -64,12 +65,9 @@ async function Settings({ params }: Pick<Props, "params">) {
   return (
     <div className={styles.settings}>
       <section className={styles.section} aria-labelledby="details-heading">
-        <div>
-          <h2 id="details-heading" className={styles.sectionTitle}>
-            Details
-          </h2>
-          <p className={styles.sectionText}>Live on save.</p>
-        </div>
+        <h2 id="details-heading" className={styles.sectionTitle}>
+          Details
+        </h2>
         {event.cancelled ? (
           <p className={styles.notice}>
             Cancelled events can&apos;t be edited.
@@ -86,14 +84,11 @@ async function Settings({ params }: Pick<Props, "params">) {
 
       {!event.cancelled && (
         <section className={styles.section} aria-labelledby="questions-heading">
-          <div>
+          <div className={styles.sectionHead}>
             <h2 id="questions-heading" className={styles.sectionTitle}>
               RSVP questions
             </h2>
-            <p className={styles.sectionText}>
-              Asked when someone RSVPs. Editing a question keeps the answers
-              people already gave.
-            </p>
+            <Hint>Editing a question keeps the answers people already gave.</Hint>
           </div>
           <QuestionsEditor slug={eventKey(event)} initial={event.questions} />
         </section>
@@ -101,13 +96,14 @@ async function Settings({ params }: Pick<Props, "params">) {
 
       {!event.cancelled && (
         <section className={styles.section} aria-labelledby="broadcast-heading">
-          <div>
+          <div className={styles.sectionHead}>
             <h2 id="broadcast-heading" className={styles.sectionTitle}>
               Message attendees
             </h2>
-            <p className={styles.sectionText}>
-              Everyone going or waitlisted. Up to 3 a day.
-            </p>
+            <Hint>
+              Email and Slack DM to everyone going or waitlisted, minus anyone
+              who muted the event. Up to 3 a day.
+            </Hint>
           </div>
           <BroadcastForm
             slug={eventKey(event)}
@@ -118,13 +114,11 @@ async function Settings({ params }: Pick<Props, "params">) {
 
       {event.slackChannelId && !event.cancelled && (
         <section className={styles.section} aria-labelledby="slack-heading">
-          <div>
+          <div className={styles.sectionHead}>
             <h2 id="slack-heading" className={styles.sectionTitle}>
               Slack channel
             </h2>
-            <p className={styles.sectionText}>
-              Invites everyone going and retries failed invites.
-            </p>
+            <Hint>Also retries invites that failed.</Hint>
           </div>
           <ReinviteChannelButton slug={eventKey(event)} />
         </section>
@@ -132,14 +126,14 @@ async function Settings({ params }: Pick<Props, "params">) {
 
       {top && (
         <section className={styles.section} aria-labelledby="domain-heading">
-          <div>
+          <div className={styles.sectionHead}>
             <h2 id="domain-heading" className={styles.sectionTitle}>
               Custom domain
             </h2>
-            <p className={styles.sectionText}>
+            <Hint>
               Serve this event from a subdomain you own. Lasts 90 days; the{" "}
               {rootDomain()} link keeps working either way.
-            </p>
+            </Hint>
           </div>
           <DomainSettings
             slug={eventKey(event)}
@@ -159,14 +153,14 @@ async function Settings({ params }: Pick<Props, "params">) {
 
       {top && !event.cancelled && (
         <section className={styles.section} aria-labelledby="embed-heading">
-          <div>
+          <div className={styles.sectionHead}>
             <h2 id="embed-heading" className={styles.sectionTitle}>
               Embed on your site
             </h2>
-            <p className={styles.sectionText}>
-              Paste where the card should appear. It shows spots left and an
-              RSVP button that opens this event&apos;s page.
-            </p>
+            <Hint>
+              Paste it where the card should appear. Shows spots left and an
+              RSVP button.
+            </Hint>
           </div>
           <ShareLink
             url={`<script src="https://${rootDomain()}/widget.js" data-event="${event.slug}" async></script>`}
@@ -180,14 +174,14 @@ async function Settings({ params }: Pick<Props, "params">) {
       {top && (
         <>
           <section className={styles.section} aria-labelledby="api-heading">
-            <div>
+            <div className={styles.sectionHead}>
               <h2 id="api-heading" className={styles.sectionTitle}>
                 API keys
               </h2>
-              <p className={styles.sectionText}>
-                For your own site&apos;s server. Never put a key in browser
-                code. <Link href="/docs">Read the API docs</Link>.
-              </p>
+              <Hint>
+                For your server only, never browser code.{" "}
+                <Link href="/docs">API docs</Link>
+              </Hint>
             </div>
             <ApiKeys
               slug={eventKey(event)}
@@ -206,15 +200,15 @@ async function Settings({ params }: Pick<Props, "params">) {
             className={styles.section}
             aria-labelledby="webhooks-heading"
           >
-            <div>
+            <div className={styles.sectionHead}>
               <h2 id="webhooks-heading" className={styles.sectionTitle}>
                 Webhooks
               </h2>
-              <p className={styles.sectionText}>
+              <Hint>
                 We POST to your server when someone RSVPs, cancels or gets off
                 the waitlist, signed with a secret.{" "}
-                <Link href="/docs#webhooks">How to verify it</Link>.
-              </p>
+                <Link href="/docs#webhooks">How to verify it</Link>
+              </Hint>
             </div>
             <Webhooks
               slug={eventKey(event)}
@@ -233,11 +227,9 @@ async function Settings({ params }: Pick<Props, "params">) {
           <h2 id="cancel-heading" className={styles.sectionTitle}>
             Cancel event
           </h2>
-          <p className={styles.sectionText}>
-            {event.cancelled
-              ? "Cancelled. RSVPs are closed."
-              : "Closes RSVPs and emails everyone. Can't be undone."}
-          </p>
+          {event.cancelled && (
+            <p className={styles.sectionText}>Cancelled. RSVPs are closed.</p>
+          )}
         </div>
         {!event.cancelled && (
           <CancelEventButton

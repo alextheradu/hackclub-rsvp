@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
+import { Hint } from "@/components/Hint";
 import type { EventFormValues } from "@/lib/event-form";
 import type { EventKind } from "@/lib/slug";
 import { useTimeZones } from "@/lib/use-time-zones";
@@ -140,9 +141,12 @@ export function EventFields({
           <ErrorText name="timezone" error={error} />
         </div>
         <div className={styles.field}>
-          <label className={styles.label} htmlFor="capacity">
-            Capacity <span className={styles.optional}>optional</span>
-          </label>
+          <div className={styles.labelRow}>
+            <label className={styles.label} htmlFor="capacity">
+              Capacity <span className={styles.optional}>optional</span>
+            </label>
+            <Hint>{capacityHint}</Hint>
+          </div>
           <input
             id="capacity"
             name="capacity"
@@ -155,11 +159,7 @@ export function EventFields({
             placeholder="No limit"
             {...invalidProps("capacity", error)}
           />
-          {error?.field === "capacity" ? (
-            <ErrorText name="capacity" error={error} />
-          ) : (
-            <p className={styles.hint}>{capacityHint}</p>
-          )}
+          <ErrorText name="capacity" error={error} />
         </div>
       </div>
 

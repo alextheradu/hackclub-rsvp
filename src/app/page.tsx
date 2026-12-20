@@ -37,9 +37,6 @@ export default function Home() {
         <h1 className={styles.title}>
           One RSVP for every <em>Hack Club</em> event.
         </h1>
-        <p className={styles.lede}>
-          Create an event, share the link, and track RSVPs.
-        </p>
         <a className={styles.cta} href="/login">
           <Image
             className={styles.ctaIcon}

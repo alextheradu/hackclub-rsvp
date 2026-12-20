@@ -245,7 +245,7 @@ export function RosterView({
           ) : filter.status ? (
             EMPTY_STATUS[filter.status]
           ) : (
-            "No RSVPs yet. Share the event link to get some."
+            "No RSVPs yet."
           )}
         </p>
       ) : (

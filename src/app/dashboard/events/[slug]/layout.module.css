@@ -93,6 +93,12 @@
   content: "";
 }
 
+.draftText {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .draft {
   display: flex;
   align-items: center;

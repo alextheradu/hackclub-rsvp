@@ -156,14 +156,10 @@ export function QuestionsEditor({
                       rows={3}
                       value={draft.optionsText}
                       placeholder={"S\nM\nL"}
-                      aria-describedby={`q-options-hint-${draft.id}`}
                       onChange={(e) =>
                         set(index, "optionsText", e.target.value)
                       }
                     />
-                    <p id={`q-options-hint-${draft.id}`} className={form.hint}>
-                      One per line.
-                    </p>
                   </div>
                 )}
 

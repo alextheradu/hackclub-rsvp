@@ -38,11 +38,9 @@ async function Feedback({ searchParams }: Pick<Props, "searchParams">) {
   return (
     <>
       <h1 className={styles.title}>{ctx.eventTitle}</h1>
-      <p className={styles.sub}>
-        {ctx.rating === null
-          ? "Tell the organizers how it went. Takes ten seconds."
-          : "You already answered. Change it if you like."}
-      </p>
+      {ctx.rating !== null && (
+        <p className={styles.sub}>You already answered.</p>
+      )}
       <FeedbackForm
         token={t}
         rating={ctx.rating}

@@ -18,8 +18,7 @@ export default function DashboardError({
       <p className={styles.code}>Error</p>
       <h1 className={styles.title}>That didn&apos;t load.</h1>
       <p className={styles.sub}>
-        Something went wrong on our side. Try again in a moment. If it keeps
-        happening, include the code below when you report it.
+        Try again in a moment.
       </p>
       {digest && <p className={styles.digest}>{digest}</p>}
       <div className={styles.actions}>

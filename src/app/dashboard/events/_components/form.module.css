@@ -49,11 +49,15 @@
   font-weight: 600;
 }
 
-.sectionText {
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: 1.5;
+.sectionHead,
+.labelRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sectionHead {
+  align-self: start;
 }
 
 .field {
@@ -199,12 +203,6 @@
   letter-spacing: -0.01em;
 }
 
-.kindHint {
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1.4;
-}
-
 @media (hover: hover) {
   .kind:hover {
     background: var(--raised);
@@ -244,13 +242,6 @@
   flex-shrink: 0;
   accent-color: var(--foreground);
   cursor: pointer;
-}
-
-.checkHint {
-  display: block;
-  color: var(--faint);
-  font-size: 13px;
-  font-weight: 400;
 }
 
 .error {
