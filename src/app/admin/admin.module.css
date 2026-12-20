@@ -179,3 +179,53 @@
     padding: 14px 16px;
   }
 }
+
+:global(html[data-theme="ai-overdrive"]) .stat,
+:global(html[data-theme="ai-overdrive"]) .list,
+:global(html[data-theme="ai-overdrive"]) .empty {
+  position: relative;
+  border: 1px solid rgb(167 139 250 / 0.35);
+  background: var(--ai-glass);
+  box-shadow: var(--ai-card-shadow);
+  backdrop-filter: blur(18px) saturate(180%);
+}
+
+:global(html[data-theme="ai-overdrive"]) .stat {
+  overflow: hidden;
+}
+
+:global(html[data-theme="ai-overdrive"]) .stat::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--ai-gradient);
+  background-size: 300% 100%;
+  box-shadow: 0 0 14px rgb(168 85 247 / 0.8);
+  animation: var(--ai-anim-flow);
+}
+
+:global(html[data-theme="ai-overdrive"]) .stat dt,
+:global(html[data-theme="ai-overdrive"]) .sectionTitle {
+  color: #a5b4fc;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+:global(html[data-theme="ai-overdrive"]) .stat dd {
+  background: var(--ai-text-gradient);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 12px rgb(168 85 247 / 0.55));
+  animation: var(--ai-anim-flow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(html[data-theme="ai-overdrive"]) .stat::before,
+  :global(html[data-theme="ai-overdrive"]) .stat dd {
+    animation: none;
+  }
+}

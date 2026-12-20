@@ -512,3 +512,23 @@ form.controls > [role="alert"] {
     transition: none;
   }
 }
+
+:global(html[data-theme="ai-overdrive"]) .choices,
+:global(html[data-theme="ai-overdrive"]) .custom {
+  border: 1px solid rgb(167 139 250 / 0.35);
+  background: rgb(18 14 48 / 0.7);
+  box-shadow: 0 0 18px rgb(139 92 246 / 0.2);
+  backdrop-filter: blur(14px);
+}
+
+:global(html[data-theme="ai-overdrive"]) .choice input:checked + span {
+  background: linear-gradient(110deg, #6366f1, #a855f7, #06b6d4);
+  box-shadow: 0 0 14px rgb(168 85 247 / 0.65);
+  color: #ffffff;
+}
+
+:global(html[data-theme="ai-overdrive"]) .sectionTitle {
+  color: #c4b5fd;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}

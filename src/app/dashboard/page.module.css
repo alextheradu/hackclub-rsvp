@@ -292,3 +292,76 @@
     transform: none;
   }
 }
+
+:global(html[data-theme="ai-overdrive"]) .list,
+:global(html[data-theme="ai-overdrive"]) .emptyTab {
+  border: 1px solid rgb(167 139 250 / 0.34);
+  background: var(--ai-glass);
+  box-shadow: var(--ai-card-shadow);
+  backdrop-filter: blur(18px) saturate(180%);
+}
+
+/* Signature AI-slop glass card with glowing neon left accent stripe and
+   excessive hover levitation. */
+:global(html[data-theme="ai-overdrive"]) .event {
+  border: 1px solid rgb(167 139 250 / 0.34);
+  border-left: 4px solid #a855f7;
+  background: var(--ai-glass);
+  box-shadow:
+    var(--ai-card-shadow),
+    -4px 0 20px rgb(168 85 247 / 0.32);
+  backdrop-filter: blur(18px) saturate(180%);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :global(html[data-theme="ai-overdrive"]) .event:hover {
+    border-color: rgb(34 211 238 / 0.72);
+    border-left-color: #22d3ee;
+    background: linear-gradient(
+      135deg,
+      rgb(48 33 116 / 0.82),
+      rgb(17 20 64 / 0.72)
+    );
+    transform: translateY(-4px) scale(1.012);
+    box-shadow:
+      0 14px 40px rgb(139 92 246 / 0.42),
+      0 0 28px rgb(34 211 238 / 0.35),
+      inset 0 1px 0 rgb(255 255 255 / 0.32);
+  }
+}
+
+:global(html[data-theme="ai-overdrive"]) .goingNum {
+  background: var(--ai-text-gradient);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  font-weight: 800;
+  animation: var(--ai-anim-flow);
+}
+
+:global(html[data-theme="ai-overdrive"]) .live {
+  padding: 2px 8px;
+  border: 1px solid rgb(52 211 153 / 0.65);
+  border-radius: 999px;
+  background: rgb(16 185 129 / 0.2);
+  box-shadow: 0 0 14px rgb(52 211 153 / 0.55);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+:global(html[data-theme="ai-overdrive"]) .live::before {
+  content: "⚡ ";
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(html[data-theme="ai-overdrive"]) .goingNum {
+    animation: none;
+  }
+
+  :global(html[data-theme="ai-overdrive"]) .event:hover {
+    transform: none;
+  }
+}

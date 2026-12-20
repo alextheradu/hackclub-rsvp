@@ -231,3 +231,23 @@
   gap: 8px;
   flex-shrink: 0;
 }
+
+:global(html[data-theme="ai-overdrive"]) .notice,
+:global(html[data-theme="ai-overdrive"]) .newKey {
+  border: 1px solid rgb(167 139 250 / 0.38);
+  background: var(--ai-glass);
+  box-shadow: var(--ai-card-shadow);
+  backdrop-filter: blur(18px) saturate(180%);
+}
+
+:global(html[data-theme="ai-overdrive"]) .sectionTitle,
+:global(html[data-theme="ai-overdrive"]) .groupTitle {
+  color: #a5b4fc;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+:global(html[data-theme="ai-overdrive"]) .sectionTitle::before {
+  content: "✦ ";
+  color: #22d3ee;
+}

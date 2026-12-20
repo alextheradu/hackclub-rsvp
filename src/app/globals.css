@@ -47,6 +47,7 @@ html {
   --accent-lip: initial;
   --on-accent: initial;
   --btn-shadow: initial;
+  --btn-radius: initial;
 }
 
 html,

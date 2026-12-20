@@ -195,3 +195,129 @@
     transform: none;
   }
 }
+
+/* AI Overdrive bonus theme (keeps [data-base-theme] event previews untouched). */
+:global(html[data-theme="ai-overdrive"]) .btn:not([data-base-theme] *) {
+  border: 1px solid rgb(192 132 252 / 0.5);
+  border-radius: 999px;
+  background: linear-gradient(
+    135deg,
+    rgb(45 31 112 / 0.78),
+    rgb(19 16 54 / 0.72)
+  );
+  box-shadow:
+    0 4px 18px rgb(139 92 246 / 0.28),
+    inset 0 1px 0 rgb(255 255 255 / 0.24);
+  backdrop-filter: blur(14px);
+  color: #f5f3ff;
+  letter-spacing: 0.01em;
+}
+
+@media (hover: hover) {
+  :global(html[data-theme="ai-overdrive"])
+    .btn:not([data-base-theme] *):hover:not(:disabled) {
+    border-color: #22d3ee;
+    transform: translateY(-3px) scale(1.03);
+    box-shadow:
+      0 8px 26px rgb(139 92 246 / 0.48),
+      0 0 22px rgb(34 211 238 / 0.45),
+      inset 0 1px 0 rgb(255 255 255 / 0.35);
+  }
+}
+
+:global(html[data-theme="ai-overdrive"]) .primary:not([data-base-theme] *) {
+  border: 1px solid rgb(233 213 255 / 0.55);
+  background: var(--ai-gradient);
+  background-size: 300% 100%;
+  box-shadow:
+    0 0 22px rgb(168 85 247 / 0.72),
+    0 0 42px rgb(6 182 212 / 0.38),
+    inset 0 1px 0 rgb(255 255 255 / 0.45);
+  color: #ffffff;
+  text-shadow: 0 1px 6px rgb(15 5 45 / 0.6);
+  animation: var(--ai-anim-flow-fast);
+}
+
+:global(html[data-theme="ai-overdrive"])
+  .primary:not([data-base-theme] *)::before {
+  content: "✨";
+  font-size: 12px;
+}
+
+:global(html[data-theme="ai-overdrive"])
+  .primary:not([data-base-theme] *)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  border-radius: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(255 255 255 / 0.45),
+    transparent
+  );
+  -webkit-mask: none;
+  mask: none;
+  animation: var(--ai-anim-shimmer);
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  :global(html[data-theme="ai-overdrive"])
+    .primary:not([data-base-theme] *):hover:not(:disabled) {
+    border-color: #ffffff;
+    background: var(--ai-gradient);
+    background-size: 300% 100%;
+    transform: translateY(-3px) scale(1.05);
+    box-shadow:
+      0 0 32px rgb(236 72 153 / 0.8),
+      0 0 56px rgb(34 211 238 / 0.55),
+      inset 0 1px 0 rgb(255 255 255 / 0.6);
+  }
+}
+
+:global(html[data-theme="ai-overdrive"]) .ghost:not([data-base-theme] *) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: #c4b5fd;
+}
+
+@media (hover: hover) {
+  :global(html[data-theme="ai-overdrive"])
+    .ghost:not([data-base-theme] *):hover:not(:disabled) {
+    border-color: rgb(167 139 250 / 0.45);
+    background: rgb(139 92 246 / 0.22);
+    box-shadow: 0 0 18px rgb(139 92 246 / 0.35);
+    color: #ffffff;
+  }
+}
+
+:global(html[data-theme="ai-overdrive"]) .danger:not([data-base-theme] *) {
+  color: #fda4af;
+}
+
+@media (hover: hover) {
+  :global(html[data-theme="ai-overdrive"])
+    .danger:not([data-base-theme] *):hover:not(:disabled) {
+    border-color: rgb(244 63 94 / 0.8);
+    background: rgb(244 63 94 / 0.24);
+    box-shadow: 0 0 24px rgb(244 63 94 / 0.55);
+    color: #fff1f2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(html[data-theme="ai-overdrive"]) .primary:not([data-base-theme] *),
+  :global(html[data-theme="ai-overdrive"])
+    .primary:not([data-base-theme] *)::after {
+    animation: none;
+  }
+
+  :global(html[data-theme="ai-overdrive"])
+    .btn:not([data-base-theme] *):hover:not(:disabled) {
+    transform: none;
+  }
+}

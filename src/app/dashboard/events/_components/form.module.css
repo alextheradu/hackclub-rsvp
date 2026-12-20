@@ -499,3 +499,48 @@
     transition: none;
   }
 }
+
+:global(html[data-theme="ai-overdrive"]) .group,
+:global(html[data-theme="ai-overdrive"]) .kind {
+  border: 1px solid rgb(167 139 250 / 0.34);
+  background: var(--ai-glass);
+  box-shadow: var(--ai-card-shadow);
+  backdrop-filter: blur(18px) saturate(180%);
+}
+
+:global(html[data-theme="ai-overdrive"]) .kind:has(input:checked) {
+  border-color: #22d3ee;
+  box-shadow:
+    var(--ai-card-shadow),
+    0 0 26px rgb(34 211 238 / 0.4),
+    0 0 36px rgb(168 85 247 / 0.35);
+}
+
+:global(html[data-theme="ai-overdrive"]) .sectionTitle {
+  color: #a5b4fc;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+:global(html[data-theme="ai-overdrive"]) .sectionTitle::before {
+  content: "✦ ";
+  color: #22d3ee;
+}
+
+:global(html[data-theme="ai-overdrive"]) .switch {
+  border: 1px solid rgb(167 139 250 / 0.45);
+  background: rgb(25 20 64 / 0.85);
+}
+
+:global(html[data-theme="ai-overdrive"]) .switch:checked {
+  border-color: #67e8f9;
+  background: linear-gradient(90deg, #8b5cf6, #ec4899, #06b6d4);
+  box-shadow:
+    0 0 18px rgb(34 211 238 / 0.65),
+    0 0 28px rgb(168 85 247 / 0.5);
+}
+
+:global(html[data-theme="ai-overdrive"]) .switch:checked::after {
+  background: #ffffff;
+  box-shadow: 0 0 8px rgb(255 255 255 / 0.8);
+}

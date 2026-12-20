@@ -83,6 +83,24 @@ export const PALETTES: readonly Palette[] = [
   colored("bubblegum", "Bubblegum", "#fde8f1", "#e11d74"),
 ];
 
+// Full visual overhauls for the dashboard only — not color-only presets for
+// event pages.
+export type BonusTheme = {
+  id: string;
+  name: string;
+};
+
+export const BONUS_THEMES: readonly BonusTheme[] = [
+  { id: "ai-overdrive", name: "AI Overdrive" },
+];
+
+export function isAppTheme(id: string): boolean {
+  return (
+    PALETTES.some((palette) => palette.id === id) ||
+    BONUS_THEMES.some((theme) => theme.id === id)
+  );
+}
+
 type Colors = Pick<EventTheme, "accent" | "background" | "mode">;
 
 // Whether a palette's text is dark or light.

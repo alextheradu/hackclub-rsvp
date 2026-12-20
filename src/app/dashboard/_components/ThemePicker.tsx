@@ -4,7 +4,9 @@ import { useSyncExternalStore } from "react";
 import {
   APP_THEME_EVENT,
   APP_THEME_STORAGE_KEY,
+  BONUS_THEMES,
   DEFAULT_PALETTE_ID,
+  isAppTheme,
   PALETTES,
   paletteMode,
 } from "@/lib/palettes";
@@ -41,10 +43,19 @@ function choose(id: string) {
   window.dispatchEvent(new Event(APP_THEME_EVENT));
 }
 
-const GROUPS = (["dark", "light"] as const).map((mode) => ({
-  label: mode === "dark" ? "Dark" : "Light",
-  palettes: PALETTES.filter((palette) => paletteMode(palette) === mode),
-}));
+const GROUPS: readonly {
+  label: string;
+  options: readonly { id: string; name: string }[];
+}[] = [
+  ...(["dark", "light"] as const).map((mode) => ({
+    label: mode === "dark" ? "Dark" : "Light",
+    options: PALETTES.filter((palette) => paletteMode(palette) === mode),
+  })),
+  {
+    label: "Bonus",
+    options: BONUS_THEMES,
+  },
+];
 
 export function ThemePicker() {
   const theme = useSyncExternalStore(
@@ -53,7 +64,7 @@ export function ThemePicker() {
     () => DEFAULT_PALETTE_ID,
   );
   // A saved id this version no longer has shows as the default it falls to.
-  const known = PALETTES.some((palette) => palette.id === theme);
+  const known = isAppTheme(theme);
 
   return (
     <label className={styles.themeRow}>
@@ -65,9 +76,9 @@ export function ThemePicker() {
       >
         {GROUPS.map((group) => (
           <optgroup key={group.label} label={group.label}>
-            {group.palettes.map((palette) => (
-              <option key={palette.id} value={palette.id}>
-                {palette.name}
+            {group.options.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.name}
               </option>
             ))}
           </optgroup>

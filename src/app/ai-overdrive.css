@@ -1,0 +1,325 @@
+/* "AI Overdrive" — maximum-slop bonus theme: forbidden purple-cyan-magenta
+   gradients, overcooked glassmorphism, neon glow halos, sparkles on every
+   heading, floating aurora blobs, and a cyber grid. */
+
+@keyframes ai-gradient-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 300% 50%;
+  }
+}
+
+@keyframes ai-orb-drift {
+  0% {
+    transform: translate3d(-2%, -1%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(3%, 2%, 0) scale(1.08);
+  }
+  100% {
+    transform: translate3d(-1%, 3%, 0) scale(0.97);
+  }
+}
+
+@keyframes ai-shimmer-sweep {
+  0% {
+    transform: translateX(-160%) skewX(-24deg);
+  }
+  38%,
+  100% {
+    transform: translateX(260%) skewX(-24deg);
+  }
+}
+
+@keyframes ai-pulse-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 12px rgb(168 85 247 / 0.55),
+      0 0 28px rgb(6 182 212 / 0.3);
+  }
+  50% {
+    box-shadow:
+      0 0 20px rgb(236 72 153 / 0.75),
+      0 0 42px rgb(34 211 238 / 0.45);
+  }
+}
+
+html[data-theme="ai-overdrive"] {
+  --background: #050516;
+  --surface: rgb(19 16 52 / 0.64);
+  --raised: rgb(33 25 84 / 0.78);
+  --border: rgb(167 139 250 / 0.3);
+  --line-strong: rgb(192 132 252 / 0.58);
+  --foreground: #f5f3ff;
+  --muted: #b6b4ec;
+  --faint: #818cf8;
+
+  --accent: #8b5cf6;
+  --accent-hover: #a855f7;
+  --accent-lip: #4c1d95;
+  --on-accent: #ffffff;
+  --danger: #f43f5e;
+  --danger-text: #fda4af;
+  --green: #34d399;
+  --yellow: #fbbf24;
+  --cyan: #22d3ee;
+  --orange: #fb923c;
+
+  --radius: 16px;
+  --radius-card: 24px;
+  --btn-radius: 999px;
+  --btn-shadow: rgb(139 92 246 / 0.55);
+
+  --ai-gradient: linear-gradient(
+    110deg,
+    #6366f1 0%,
+    #a855f7 25%,
+    #ec4899 50%,
+    #06b6d4 75%,
+    #6366f1 100%
+  );
+  --ai-text-gradient: linear-gradient(
+    90deg,
+    #e9d5ff 0%,
+    #c084fc 24%,
+    #38bdf8 50%,
+    #f472b6 76%,
+    #e9d5ff 100%
+  );
+  --ai-glass: linear-gradient(
+    135deg,
+    rgb(34 24 88 / 0.74),
+    rgb(13 11 40 / 0.62)
+  );
+  --ai-card-shadow:
+    0 10px 36px rgb(2 2 18 / 0.62),
+    0 0 28px rgb(139 92 246 / 0.2),
+    0 0 48px rgb(6 182 212 / 0.08),
+    inset 0 1px 0 rgb(255 255 255 / 0.2);
+  /* Passed via custom properties so CSS Modules never hash the keyframe names. */
+  --ai-anim-flow: ai-gradient-flow 4s linear infinite;
+  --ai-anim-flow-fast: ai-gradient-flow 3.2s linear infinite;
+  --ai-anim-shimmer: ai-shimmer-sweep 3.2s ease-in-out infinite;
+  --ai-anim-pulse: ai-pulse-glow 3s ease-in-out infinite;
+
+  color-scheme: dark;
+  background-color: #050516;
+  background-image:
+    radial-gradient(
+      ellipse 80% 45% at 50% -10%,
+      rgb(139 92 246 / 0.34),
+      transparent 70%
+    ),
+    linear-gradient(rgb(139 92 246 / 0.11) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(6 182 212 / 0.09) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    42px 42px,
+    42px 42px;
+  background-attachment: fixed;
+}
+
+html[data-theme="ai-overdrive"] body {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+}
+
+/* Drifting glowing neon aurora mesh blobs behind every page. */
+html[data-theme="ai-overdrive"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      circle 38vmax at 14% 18%,
+      rgb(124 58 237 / 0.38),
+      transparent 62%
+    ),
+    radial-gradient(
+      circle 34vmax at 86% 24%,
+      rgb(6 182 212 / 0.3),
+      transparent 60%
+    ),
+    radial-gradient(
+      circle 36vmax at 74% 84%,
+      rgb(236 72 153 / 0.28),
+      transparent 62%
+    ),
+    radial-gradient(
+      circle 30vmax at 18% 82%,
+      rgb(59 130 246 / 0.26),
+      transparent 60%
+    );
+  filter: blur(44px);
+  animation: ai-orb-drift 14s ease-in-out infinite alternate;
+}
+
+/* Gratuitous AI-slop footer badge at the bottom of the page. */
+html[data-theme="ai-overdrive"] body::after {
+  content: "✨ Powered by Next-Gen AI Overdrive™ · Elevating Event Synergy 10x ✨";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  max-width: calc(100vw - 32px);
+  margin: auto auto 28px;
+  padding: 8px 18px;
+  border: 1px solid rgb(192 132 252 / 0.45);
+  border-radius: 999px;
+  background: linear-gradient(
+    110deg,
+    rgb(99 102 241 / 0.24),
+    rgb(168 85 247 / 0.26),
+    rgb(6 182 212 / 0.22)
+  );
+  box-shadow:
+    0 0 24px rgb(139 92 246 / 0.32),
+    0 0 40px rgb(6 182 212 / 0.16),
+    inset 0 1px 0 rgb(255 255 255 / 0.24);
+  backdrop-filter: blur(16px);
+  color: #e9d5ff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+html[data-theme="ai-overdrive"] ::selection {
+  background: rgb(236 72 153 / 0.5);
+  color: #ffffff;
+}
+
+html[data-theme="ai-overdrive"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html[data-theme="ai-overdrive"] ::-webkit-scrollbar-track {
+  background: rgb(10 8 30 / 0.85);
+}
+
+html[data-theme="ai-overdrive"] ::-webkit-scrollbar-thumb {
+  border: 2px solid #050516;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #8b5cf6, #ec4899, #06b6d4);
+}
+
+/* Gradient text + mandatory sparkle emoji on every h1. */
+html[data-theme="ai-overdrive"] h1:not([data-base-theme] *) {
+  background: var(--ai-text-gradient);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 20px rgb(168 85 247 / 0.5));
+  animation: ai-gradient-flow 4.5s linear infinite;
+}
+
+html[data-theme="ai-overdrive"] h1:not([data-base-theme] *)::before {
+  content: "✨ ";
+  -webkit-text-fill-color: initial;
+  color: #f5f3ff;
+  filter: drop-shadow(0 0 8px rgb(34 211 238 / 0.85));
+}
+
+html[data-theme="ai-overdrive"] h2:not(.sr-only):not([data-base-theme] *),
+html[data-theme="ai-overdrive"] h3:not(.sr-only):not([data-base-theme] *) {
+  background: linear-gradient(90deg, #e0e7ff, #c084fc, #67e8f9);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Glassmorphic glowing inputs, textareas, and selects. */
+html[data-theme="ai-overdrive"]
+  :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not(
+        [type="file"]
+      ),
+    textarea,
+    select
+  ):not([data-base-theme] *) {
+  border: 1px solid rgb(167 139 250 / 0.38);
+  background: rgb(15 12 42 / 0.72);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 0 14px rgb(139 92 246 / 0.14);
+  backdrop-filter: blur(12px);
+}
+
+html[data-theme="ai-overdrive"]
+  :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not(
+        [type="file"]
+      ),
+    textarea,
+    select
+  ):not([data-base-theme] *):focus-visible {
+  outline: none;
+  border-color: #22d3ee;
+  box-shadow:
+    0 0 0 3px rgb(139 92 246 / 0.42),
+    0 0 22px rgb(34 211 238 / 0.45);
+}
+
+html[data-theme="ai-overdrive"] select option,
+html[data-theme="ai-overdrive"] select optgroup {
+  background: #0d0a28;
+  color: #f5f3ff;
+}
+
+html[data-theme="ai-overdrive"] code:not([data-base-theme] *),
+html[data-theme="ai-overdrive"] pre:not([data-base-theme] *) {
+  border-color: rgb(167 139 250 / 0.38);
+  box-shadow: 0 0 20px rgb(139 92 246 / 0.18);
+}
+
+html[data-theme="ai-overdrive"] dialog {
+  border: 1px solid rgb(192 132 252 / 0.55);
+  background: linear-gradient(
+    145deg,
+    rgb(22 16 62 / 0.92),
+    rgb(9 8 28 / 0.94)
+  );
+  box-shadow:
+    0 24px 64px rgb(0 0 0 / 0.75),
+    0 0 48px rgb(139 92 246 / 0.45),
+    0 0 80px rgb(6 182 212 / 0.2),
+    inset 0 1px 0 rgb(255 255 255 / 0.22);
+  backdrop-filter: blur(24px) saturate(180%);
+}
+
+html[data-theme="ai-overdrive"] dialog::backdrop {
+  background: radial-gradient(
+    circle at center,
+    rgb(88 28 135 / 0.45),
+    rgb(5 5 22 / 0.82)
+  );
+  backdrop-filter: blur(8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="ai-overdrive"] {
+    --ai-anim-flow: none;
+    --ai-anim-flow-fast: none;
+    --ai-anim-shimmer: none;
+    --ai-anim-pulse: none;
+  }
+
+  html[data-theme="ai-overdrive"] body::before,
+  html[data-theme="ai-overdrive"] h1:not([data-base-theme] *) {
+    animation: none;
+  }
+}

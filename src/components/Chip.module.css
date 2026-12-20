@@ -32,3 +32,22 @@
 .chip[data-tone="red"] {
   --tone: var(--danger);
 }
+
+:global(html[data-theme="ai-overdrive"]) .chip {
+  border-color: color-mix(in srgb, var(--tone) 75%, white);
+  background: color-mix(in srgb, var(--tone) 22%, rgb(15 12 42 / 0.7));
+  box-shadow:
+    0 0 16px color-mix(in srgb, var(--tone) 55%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.35);
+  backdrop-filter: blur(10px);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+:global(html[data-theme="ai-overdrive"]) .chip[data-tone="green"]::before {
+  content: "⚡ ";
+}
+
+:global(html[data-theme="ai-overdrive"]) .chip[data-tone="yellow"]::before {
+  content: "✨ ";
+}

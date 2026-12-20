@@ -3,7 +3,9 @@ import {
   APP_THEME_SCRIPT,
   appThemeCss,
   applyPalette,
+  BONUS_THEMES,
   DEFAULT_PALETTE_ID,
+  isAppTheme,
   matchingPalette,
   PALETTES,
   paletteMode,
@@ -128,5 +130,26 @@ describe("appThemeCss", () => {
   it("can't break out of a style tag", () => {
     expect(css).not.toMatch(/[<>]/);
     expect(APP_THEME_SCRIPT).not.toMatch(/<\/script/i);
+  });
+});
+
+describe("BONUS_THEMES and isAppTheme", () => {
+  it("includes AI Overdrive with unique, CSS-safe ids", () => {
+    expect(BONUS_THEMES).toContainEqual({
+      id: "ai-overdrive",
+      name: "AI Overdrive",
+    });
+    const paletteIds = new Set(PALETTES.map((p) => p.id));
+    for (const theme of BONUS_THEMES) {
+      expect(theme.id).toMatch(/^[a-z0-9-]+$/);
+      expect(paletteIds.has(theme.id)).toBe(false);
+    }
+  });
+
+  it("recognizes palettes and bonus themes, rejecting unknown ids", () => {
+    expect(isAppTheme(DEFAULT_PALETTE_ID)).toBe(true);
+    expect(isAppTheme("catppuccin-mocha")).toBe(true);
+    expect(isAppTheme("ai-overdrive")).toBe(true);
+    expect(isAppTheme("does-not-exist")).toBe(false);
   });
 });

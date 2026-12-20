@@ -298,3 +298,119 @@
     }
   }
 }
+
+/* AI Overdrive bonus theme */
+:global(html[data-theme="ai-overdrive"]) .topbar {
+  border-bottom: 1px solid rgb(167 139 250 / 0.35);
+  background: rgb(9 8 30 / 0.72);
+  box-shadow:
+    0 4px 30px rgb(139 92 246 / 0.24),
+    0 1px 0 rgb(34 211 238 / 0.2);
+  backdrop-filter: blur(20px) saturate(200%);
+}
+
+:global(html[data-theme="ai-overdrive"]) .topbar::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--ai-gradient);
+  background-size: 300% 100%;
+  box-shadow:
+    0 0 12px rgb(168 85 247 / 0.85),
+    0 0 24px rgb(34 211 238 / 0.55);
+  animation: var(--ai-anim-flow);
+  pointer-events: none;
+}
+
+:global(html[data-theme="ai-overdrive"]) .logo img {
+  filter: drop-shadow(0 0 10px rgb(168 85 247 / 0.85))
+    drop-shadow(0 0 18px rgb(34 211 238 / 0.55));
+}
+
+:global(html[data-theme="ai-overdrive"]) .wordmark,
+:global(html[data-theme="ai-overdrive"]) .wordmark span {
+  background: var(--ai-text-gradient);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: var(--ai-anim-flow);
+}
+
+:global(html[data-theme="ai-overdrive"]) .logo::after {
+  content: "✨ AI PRO";
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid rgb(192 132 252 / 0.65);
+  border-radius: 999px;
+  background: linear-gradient(
+    110deg,
+    rgb(139 92 246 / 0.35),
+    rgb(236 72 153 / 0.32),
+    rgb(6 182 212 / 0.35)
+  );
+  box-shadow:
+    0 0 14px rgb(168 85 247 / 0.55),
+    inset 0 1px 0 rgb(255 255 255 / 0.35);
+  color: #f5f3ff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  animation: var(--ai-anim-pulse);
+}
+
+:global(html[data-theme="ai-overdrive"]) .avatar {
+  border: 2px solid #c084fc;
+  box-shadow:
+    0 0 14px rgb(168 85 247 / 0.75),
+    0 0 26px rgb(34 211 238 / 0.45);
+  animation: var(--ai-anim-pulse);
+}
+
+:global(html[data-theme="ai-overdrive"]) .menu {
+  border: 1px solid rgb(192 132 252 / 0.5);
+  border-radius: 22px;
+  background: linear-gradient(
+    145deg,
+    rgb(24 18 68 / 0.88),
+    rgb(10 9 32 / 0.92)
+  );
+  box-shadow:
+    0 20px 56px rgb(0 0 0 / 0.7),
+    0 0 36px rgb(139 92 246 / 0.45),
+    0 0 64px rgb(6 182 212 / 0.2),
+    inset 0 1px 0 rgb(255 255 255 / 0.22);
+  backdrop-filter: blur(24px) saturate(190%);
+}
+
+:global(html[data-theme="ai-overdrive"]) .menuItem {
+  border-radius: 12px;
+}
+
+:global(html[data-theme="ai-overdrive"]) .menuItem:hover,
+:global(html[data-theme="ai-overdrive"]) .menuItem:focus-visible {
+  background: linear-gradient(
+    90deg,
+    rgb(139 92 246 / 0.35),
+    rgb(6 182 212 / 0.22)
+  );
+  box-shadow: inset 0 0 0 1px rgb(192 132 252 / 0.45);
+  color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(html[data-theme="ai-overdrive"]) .topbar::after,
+  :global(html[data-theme="ai-overdrive"]) .wordmark,
+  :global(html[data-theme="ai-overdrive"]) .wordmark span,
+  :global(html[data-theme="ai-overdrive"]) .logo::after,
+  :global(html[data-theme="ai-overdrive"]) .avatar {
+    animation: none;
+  }
+}
