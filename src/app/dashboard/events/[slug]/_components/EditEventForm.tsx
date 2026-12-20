@@ -63,23 +63,25 @@ export function EditEventForm({ slug, kind, initial }: Props) {
         </p>
       )}
 
-      <div className={styles.saveRow}>
-        <p className={styles.saved} role="status">
-          {!pending && !dirty && state.saved}
-        </p>
-        <Hint>
-          Changing the time or place tells everyone who RSVPed, about 10
-          minutes after you save.
-        </Hint>
-        <button
-          type="submit"
-          className={`${buttons.btn} ${buttons.primary}`}
-          disabled={pending}
-          aria-busy={pending}
-        >
-          {pending ? "Saving…" : "Save changes"}
-        </button>
-      </div>
+      {(dirty || pending || state.saved) && (
+        <div className={styles.saveRow}>
+          <p className={styles.saved} role="status">
+            {!pending && !dirty && state.saved}
+          </p>
+          <Hint>
+            Changing the time or place tells everyone who RSVPed, about 10
+            minutes after you save.
+          </Hint>
+          <button
+            type="submit"
+            className={`${buttons.btn} ${buttons.primary}`}
+            disabled={pending || !dirty}
+            aria-busy={pending}
+          >
+            {pending ? "Saving…" : "Save"}
+          </button>
+        </div>
+      )}
     </form>
   );
 }

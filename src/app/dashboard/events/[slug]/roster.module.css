@@ -69,9 +69,9 @@
 }
 
 .emptyRoster {
-  padding: 40px 20px;
-  border: 1px dashed var(--border);
+  padding: 56px 20px;
   border-radius: var(--radius-card);
+  background: var(--surface);
   color: var(--muted);
   font-size: var(--text-sm);
   text-align: center;

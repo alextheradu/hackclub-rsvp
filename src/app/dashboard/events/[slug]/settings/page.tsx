@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Hint } from "@/components/Hint";
 import { listApiKeys } from "@/lib/api-keys";
 import { rootDomain } from "@/lib/domain";
 import { getEventDomain } from "@/lib/domains";
 import { eventFormValues } from "@/lib/event-form";
 import { eventKey } from "@/lib/slug";
 import { listWebhooks } from "@/lib/webhooks";
+import { FormRow } from "../../_components/FormRow";
+import form from "../../_components/form.module.css";
 import { ApiKeys } from "../ApiKeys";
 import { CancelEventButton } from "../CancelEventButton";
 import { DomainSettings } from "../DomainSettings";
@@ -59,10 +60,7 @@ async function Settings({ params }: Pick<Props, "params">) {
 
   return (
     <div className={styles.settings}>
-      <SettingsSection
-        id="details-heading"
-        title="Event details"
-      >
+      <SettingsSection id="details-heading" title="Event details">
         {event.cancelled ? (
           <p className={styles.notice}>
             Cancelled events can&apos;t be edited.
@@ -76,127 +74,119 @@ async function Settings({ params }: Pick<Props, "params">) {
         )}
       </SettingsSection>
 
+      {/* Closed until one is in use: most events never need these. */}
       {top && (
-        <section className={styles.group} aria-labelledby="integrations-heading">
-          <h2 id="integrations-heading" className={styles.groupTitle}>
-            Integrations
-          </h2>
-
-          <SettingsSection
-            id="domain-heading"
-            level={3}
-            title="Custom domain"
-            description={
-              <>
-                Serve this event from a subdomain you own, like
-                rsvp.yourclub.org. Lasts 90 days; the {rootDomain()} link
-                keeps working.
-              </>
-            }
-          >
-            <DomainSettings
-              slug={key}
-              cnameTarget={`domains.${rootDomain()}`}
-              canAdd={!event.cancelled}
-              domain={
-                domain && {
-                  host: domain.host,
-                  status: domain.status,
-                  failureReason: domain.failureReason,
-                  expires: domain.expiresAt.toISOString().slice(0, 10),
-                }
+        <details
+          className={styles.group}
+          open={
+            domain !== null ||
+            (apiKeys ?? []).length > 0 ||
+            (webhooks ?? []).length > 0
+          }
+        >
+          <summary className={styles.groupTitle}>Integrations</summary>
+          {/* Spacing lives on this wrapper: a details element doesn't lay out
+              its own children. */}
+          <div className={`${form.group} ${styles.groupBody}`}>
+            <FormRow
+              label="Custom domain"
+              hint={
+                <>
+                  A subdomain you own, like rsvp.yourclub.org. Point its CNAME
+                  to <code>domains.{rootDomain()}</code>; we check every 5
+                  minutes for 24 hours. Lasts 90 days, and the {rootDomain()}{" "}
+                  link keeps working.
+                </>
               }
-            />
-          </SettingsSection>
-
-          {!event.cancelled && (
-            <SettingsSection
-              id="embed-heading"
-              level={3}
-              title="Embed"
-              description="Paste this on your own site to show an RSVP card with spots left."
             >
-              <ShareLink
-                url={`<script src="https://${rootDomain()}/widget.js" data-event="${event.slug}" async></script>`}
-                label="Embed code"
-                copyLabel="Copy code"
-                openable={false}
+              <DomainSettings
+                slug={key}
+                cnameTarget={`domains.${rootDomain()}`}
+                canAdd={!event.cancelled}
+                domain={
+                  domain && {
+                    host: domain.host,
+                    status: domain.status,
+                    failureReason: domain.failureReason,
+                    expires: domain.expiresAt.toISOString().slice(0, 10),
+                  }
+                }
               />
-            </SettingsSection>
-          )}
+            </FormRow>
 
-          <SettingsSection
-            id="api-heading"
-            level={3}
-            title="API keys"
-            description={
-              <>
-                Let your own server read and add RSVPs. Never put a key in
-                browser code. <Link href="/docs">API docs</Link>
-              </>
-            }
-          >
-            <ApiKeys
-              slug={key}
-              keys={(apiKeys ?? []).map((apiKey) => ({
-                id: apiKey.id,
-                name: apiKey.name,
-                prefix: apiKey.prefix,
-                lastUsed: apiKey.lastUsedAt
-                  ? apiKey.lastUsedAt.toISOString().slice(0, 10)
-                  : null,
-              }))}
-            />
-          </SettingsSection>
+            {!event.cancelled && (
+              <FormRow
+                label="Embed"
+                hint="Paste this on your own site to show an RSVP card with spots left."
+              >
+                <ShareLink
+                  url={`<script src="https://${rootDomain()}/widget.js" data-event="${event.slug}" async></script>`}
+                  label="Embed code"
+                  copyLabel="Copy code"
+                  openable={false}
+                />
+              </FormRow>
+            )}
 
-          <SettingsSection
-            id="webhooks-heading"
-            level={3}
-            title="Webhooks"
-            description={
-              <>
-                We POST to your server when someone RSVPs, cancels or gets off
-                the waitlist.{" "}
-                <Link href="/docs#webhooks">How to verify them</Link>
-              </>
-            }
-          >
-            <Webhooks
-              slug={key}
-              hooks={(webhooks ?? []).map((hook) => ({
-                id: hook.id,
-                url: hook.url,
-                added: hook.createdAt.toISOString().slice(0, 10),
-              }))}
-            />
-          </SettingsSection>
-        </section>
+            <FormRow
+              label="API keys"
+              hint={
+                <>
+                  Let your own server read and add RSVPs. Never put a key in
+                  browser code. <Link href="/docs">API docs</Link>
+                </>
+              }
+            >
+              <ApiKeys
+                slug={key}
+                keys={(apiKeys ?? []).map((apiKey) => ({
+                  id: apiKey.id,
+                  name: apiKey.name,
+                  prefix: apiKey.prefix,
+                  lastUsed: apiKey.lastUsedAt
+                    ? apiKey.lastUsedAt.toISOString().slice(0, 10)
+                    : null,
+                }))}
+              />
+            </FormRow>
+
+            <FormRow
+              label="Webhooks"
+              hint={
+                <>
+                  We POST to your server when someone RSVPs, cancels or gets off
+                  the waitlist.{" "}
+                  <Link href="/docs#webhooks">How to verify them</Link>
+                </>
+              }
+            >
+              <Webhooks
+                slug={key}
+                hooks={(webhooks ?? []).map((hook) => ({
+                  id: hook.id,
+                  url: hook.url,
+                  added: hook.createdAt.toISOString().slice(0, 10),
+                }))}
+              />
+            </FormRow>
+          </div>
+        </details>
       )}
 
-      <section className={styles.dangerZone} aria-labelledby="cancel-heading">
-        <div>
-          <div className={styles.sectionHead}>
-            <h2 id="cancel-heading" className={styles.sectionTitle}>
-              Cancel event
-            </h2>
-            {!event.cancelled && (
-              <Hint>
-                Closes RSVPs and emails everyone going or waitlisted. Can&apos;t
-                be undone.
-              </Hint>
-            )}
-          </div>
-          {event.cancelled && (
-            <p className={styles.sectionText}>Cancelled. RSVPs are closed.</p>
-          )}
+      {!event.cancelled && (
+        <div className={form.group}>
+          <FormRow
+            label="Cancel event"
+            hint="Closes RSVPs and emails everyone going or waitlisted. Can't be undone."
+            inline
+          >
+            <CancelEventButton
+              slug={key}
+              notifyCount={counts.confirmedCount + counts.waitlistedCount}
+            />
+          </FormRow>
         </div>
-        {!event.cancelled && (
-          <CancelEventButton
-            slug={key}
-            notifyCount={counts.confirmedCount + counts.waitlistedCount}
-          />
-        )}
-      </section>
+      )}
     </div>
   );
 }

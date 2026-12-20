@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Hint } from "@/components/Hint";
 import { eventFormValues } from "@/lib/event-form";
 import { canHaveSubRsvps } from "@/lib/events";
 import { eventKey } from "@/lib/slug";
+import { FormRow } from "../../_components/FormRow";
 import form from "../../_components/form.module.css";
 import { QuestionsEditor } from "../QuestionsEditor";
 import { ReinviteChannelButton } from "../ReinviteChannelButton";
@@ -46,9 +46,7 @@ async function Registration({ params }: Pick<Props, "params">) {
 
   if (event.cancelled) {
     return (
-      <p className={styles.notice}>
-        Cancelled, so RSVPs are closed for good.
-      </p>
+      <p className={styles.notice}>Cancelled, so RSVPs are closed for good.</p>
     );
   }
 
@@ -69,10 +67,7 @@ async function Registration({ params }: Pick<Props, "params">) {
             ...(program ? ["subsRequireParent"] : []),
           ]}
         >
-          <div className={form.field}>
-            <label className={form.label} htmlFor="capacity">
-              Capacity <span className={form.optional}>optional</span>
-            </label>
+          <FormRow label="Capacity" htmlFor="capacity">
             <input
               id="capacity"
               name="capacity"
@@ -80,37 +75,42 @@ async function Registration({ params }: Pick<Props, "params">) {
               inputMode="numeric"
               min={1}
               max={100000}
-              className={`${form.input} ${styles.narrowInput}`}
+              className={`${form.input} ${form.short}`}
               defaultValue={values.capacity}
               placeholder="No limit"
             />
-          </div>
-          <div className={form.labelRow}>
-            <label className={form.check}>
-              <input
-                type="checkbox"
-                name="requiresVerification"
-                defaultChecked={values.requiresVerification === "on"}
-              />
-              <span>Verified only</span>
-            </label>
-            <Hint>Only people Hack Club has verified can RSVP.</Hint>
-          </div>
+          </FormRow>
+          <FormRow
+            label="Verified only"
+            htmlFor="requiresVerification"
+            hint="Only people Hack Club has verified can RSVP."
+            inline
+          >
+            <input
+              id="requiresVerification"
+              type="checkbox"
+              role="switch"
+              name="requiresVerification"
+              className={form.switch}
+              defaultChecked={values.requiresVerification === "on"}
+            />
+          </FormRow>
           {program && (
-            <div className={form.labelRow}>
-              <label className={form.check}>
-                <input
-                  type="checkbox"
-                  name="subsRequireParent"
-                  defaultChecked={values.subsRequireParent === "on"}
-                />
-                <span>RSVP to the program first</span>
-              </label>
-              <Hint>
-                Its events only take people going to this program. Leaving the
-                program cancels those RSVPs.
-              </Hint>
-            </div>
+            <FormRow
+              label="RSVP to the program first"
+              htmlFor="subsRequireParent"
+              hint="Its events only take people going to this program. Leaving the program cancels those RSVPs."
+              inline
+            >
+              <input
+                id="subsRequireParent"
+                type="checkbox"
+                role="switch"
+                name="subsRequireParent"
+                className={form.switch}
+                defaultChecked={values.subsRequireParent === "on"}
+              />
+            </FormRow>
           )}
         </EventSettingsForm>
       </SettingsSection>
@@ -124,21 +124,15 @@ async function Registration({ params }: Pick<Props, "params">) {
       </SettingsSection>
 
       <SettingsSection id="after-heading" title="After they RSVP">
-        <div className={styles.stack}>
-          <EventSettingsForm
-            slug={key}
-            fields={["slackChannel", "feedbackEnabled"]}
+        <EventSettingsForm
+          slug={key}
+          fields={["slackChannel", "feedbackEnabled"]}
+        >
+          <FormRow
+            label="Slack channel"
+            htmlFor="slackChannel"
+            hint="Everyone going gets invited. For a private channel, add the RSVP bot to it first."
           >
-          <div className={form.field}>
-            <div className={form.labelRow}>
-              <label className={form.label} htmlFor="slackChannel">
-                Slack channel <span className={form.optional}>optional</span>
-              </label>
-              <Hint>
-                Everyone going gets invited. For a private channel, add the
-                RSVP bot to it first.
-              </Hint>
-            </div>
             <input
               id="slackChannel"
               name="slackChannel"
@@ -148,34 +142,33 @@ async function Registration({ params }: Pick<Props, "params">) {
               autoComplete="off"
               spellCheck={false}
             />
-          </div>
-          <div className={form.labelRow}>
-            <label className={form.check}>
-              <input
-                type="checkbox"
-                name="feedbackEnabled"
-                defaultChecked={values.feedbackEnabled === "on"}
-              />
-              <span>Ask for feedback</span>
-            </label>
-            <Hint>
-              When it ends, people who went get a 1–5 rating form by email and
-              Slack.
-            </Hint>
-          </div>
-          </EventSettingsForm>
-          {event.slackChannelId && (
-            <div className={styles.inlineAction}>
-              <div className={form.labelRow}>
-                <span className={form.label}>Slack invites</span>
-                <Hint>
-                  Invites everyone going again and retries any that failed.
-                </Hint>
-              </div>
+          </FormRow>
+          <FormRow
+            label="Ask for feedback"
+            htmlFor="feedbackEnabled"
+            hint="When it ends, people who went get a 1–5 rating form by email and Slack."
+            inline
+          >
+            <input
+              id="feedbackEnabled"
+              type="checkbox"
+              role="switch"
+              name="feedbackEnabled"
+              className={form.switch}
+              defaultChecked={values.feedbackEnabled === "on"}
+            />
+          </FormRow>
+        </EventSettingsForm>
+        {event.slackChannelId && (
+          <div className={form.group}>
+            <FormRow
+              label="Slack invites"
+              hint="Invites everyone going again and retries any that failed."
+            >
               <ReinviteChannelButton slug={key} />
-            </div>
-          )}
-        </div>
+            </FormRow>
+          </div>
+        )}
       </SettingsSection>
     </div>
   );

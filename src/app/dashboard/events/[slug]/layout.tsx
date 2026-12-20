@@ -45,7 +45,7 @@ async function EventHeader({ params }: Pick<Props, "params">) {
 
 export default function EventLayout({ params, children }: Props) {
   return (
-    <div className={dash.page}>
+    <div className={`${dash.page} ${dash.narrow}`}>
       <Suspense fallback={<EventHeaderSkeleton />}>
         <EventHeader params={params} />
       </Suspense>

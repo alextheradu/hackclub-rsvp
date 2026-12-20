@@ -4,6 +4,12 @@
   flex-direction: column;
 }
 
+/* Organizer pages run narrower than the admin tables, so a form's rows don't
+   stretch a name and its control far apart. */
+.narrow {
+  --container: 840px;
+}
+
 .column {
   width: 100%;
   max-width: var(--container);
@@ -49,17 +55,23 @@
   border-top: 1px solid var(--border);
 }
 
-/* Events: plain rows on the page, no card. The negative margin lines the
-   text up with the heading while the hover background still has room. */
+/* Events: each one a filled row, so it reads as something to open before
+   the pointer is over it. */
 
 .events {
   display: flex;
   flex-direction: column;
-  margin: 0 -12px;
+  gap: 8px;
+  margin: 0;
   list-style: none;
 }
 
+/* A program's events sit under it, stepped in. */
 .subs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0 24px;
   list-style: none;
 }
 
@@ -68,21 +80,33 @@
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 12px;
-  border-radius: 10px;
-  transition: background 150ms var(--ease-out);
+  min-height: 60px;
+  padding: 12px 18px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  transition:
+    background 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out),
+    transform 160ms var(--ease-out);
 }
 
-.event:hover {
-  background: var(--surface);
+/* The highlight is a lighter fill and an edge, plain to see on the row.
+   Hover only where there is a pointer, so a tap doesn't leave it stuck. */
+@media (hover: hover) and (pointer: fine) {
+  .event:hover {
+    background: var(--raised);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+}
+
+/* Pressing answers at once. */
+.event:active {
+  background: var(--border);
+  transform: scale(0.995);
 }
 
 .event:focus-visible {
-  outline-offset: -2px;
-}
-
-.event[data-sub] {
-  padding-left: 32px;
+  outline-offset: 2px;
 }
 
 .event[data-cancelled] {
@@ -214,7 +238,11 @@
 
 .skeletonRow {
   display: flex;
-  padding: 12px;
+  align-items: center;
+  min-height: 60px;
+  padding: 12px 18px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
 }
 
 .skeletonRow .eventMain {
@@ -258,5 +286,9 @@
 @media (prefers-reduced-motion: reduce) {
   .skeleton {
     animation: none;
+  }
+
+  .event:active {
+    transform: none;
   }
 }

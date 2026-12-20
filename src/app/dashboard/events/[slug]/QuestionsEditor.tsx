@@ -91,138 +91,133 @@ export function QuestionsEditor({
         value={JSON.stringify(drafts.map(toQuestion))}
       />
 
-      {drafts.length > 0 && (
-        <ol className={styles.questionList}>
-          {drafts.map((draft, index) => {
-            const n = index + 1;
-            return (
-              <li key={draft.id} className={styles.questionCard}>
-                <div className={form.row}>
-                  <div className={form.field}>
-                    <label
-                      className={form.label}
-                      htmlFor={`q-label-${draft.id}`}
-                    >
-                      Question {n}
+      <div className={form.group}>
+        {drafts.length > 0 && (
+          <ol className={styles.questionList}>
+            {drafts.map((draft, index) => {
+              const n = index + 1;
+              return (
+                <li key={draft.id} className={styles.questionCard}>
+                  <div className={form.row}>
+                    <div className={form.field}>
+                      <label
+                        className={form.label}
+                        htmlFor={`q-label-${draft.id}`}
+                      >
+                        Question {n}
+                      </label>
+                      <input
+                        id={`q-label-${draft.id}`}
+                        className={form.input}
+                        value={draft.label}
+                        maxLength={LABEL_MAX}
+                        placeholder={
+                          draft.type === "checkbox"
+                            ? "I agree to the code of conduct"
+                            : "What's your GitHub username?"
+                        }
+                        onChange={(e) => set(index, "label", e.target.value)}
+                      />
+                    </div>
+                    <div className={form.field}>
+                      <label
+                        className={form.label}
+                        htmlFor={`q-type-${draft.id}`}
+                      >
+                        Type
+                      </label>
+                      <select
+                        id={`q-type-${draft.id}`}
+                        className={form.input}
+                        value={draft.type}
+                        onChange={(e) =>
+                          set(index, "type", e.target.value as QuestionType)
+                        }
+                      >
+                        {Object.entries(TYPE_LABELS).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {draft.type === "select" && (
+                    <div className={form.field}>
+                      <label
+                        className={form.label}
+                        htmlFor={`q-options-${draft.id}`}
+                      >
+                        Options
+                      </label>
+                      <textarea
+                        id={`q-options-${draft.id}`}
+                        className={`${form.input} ${form.textarea}`}
+                        rows={3}
+                        value={draft.optionsText}
+                        placeholder={"S\nM\nL"}
+                        onChange={(e) =>
+                          set(index, "optionsText", e.target.value)
+                        }
+                      />
+                    </div>
+                  )}
+
+                  <div className={styles.questionActions}>
+                    <label className={form.check}>
+                      <input
+                        type="checkbox"
+                        checked={draft.required}
+                        onChange={(e) =>
+                          set(index, "required", e.target.checked)
+                        }
+                      />
+                      <span>
+                        {draft.type === "checkbox"
+                          ? "Must be ticked"
+                          : "Required"}
+                      </span>
                     </label>
-                    <input
-                      id={`q-label-${draft.id}`}
-                      className={form.input}
-                      value={draft.label}
-                      maxLength={LABEL_MAX}
-                      placeholder={
-                        draft.type === "checkbox"
-                          ? "I agree to the code of conduct"
-                          : "What's your GitHub username?"
-                      }
-                      onChange={(e) => set(index, "label", e.target.value)}
-                    />
+                    <div className={styles.questionButtons}>
+                      <button
+                        type="button"
+                        className={`${buttons.btn} ${buttons.ghost}`}
+                        disabled={index === 0}
+                        aria-label={`Move question ${n} up`}
+                        onClick={() => move(index, -1)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className={`${buttons.btn} ${buttons.ghost}`}
+                        disabled={index === drafts.length - 1}
+                        aria-label={`Move question ${n} down`}
+                        onClick={() => move(index, 1)}
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        className={`${buttons.btn} ${buttons.ghost} ${buttons.danger}`}
+                        aria-label={`Remove question ${n}`}
+                        onClick={() =>
+                          update(drafts.filter((_, i) => i !== index))
+                        }
+                      >
+                        Remove
+                      </button>
+                    </div>
                   </div>
-                  <div className={form.field}>
-                    <label
-                      className={form.label}
-                      htmlFor={`q-type-${draft.id}`}
-                    >
-                      Type
-                    </label>
-                    <select
-                      id={`q-type-${draft.id}`}
-                      className={form.input}
-                      value={draft.type}
-                      onChange={(e) =>
-                        set(index, "type", e.target.value as QuestionType)
-                      }
-                    >
-                      {Object.entries(TYPE_LABELS).map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {draft.type === "select" && (
-                  <div className={form.field}>
-                    <label
-                      className={form.label}
-                      htmlFor={`q-options-${draft.id}`}
-                    >
-                      Options
-                    </label>
-                    <textarea
-                      id={`q-options-${draft.id}`}
-                      className={`${form.input} ${form.textarea}`}
-                      rows={3}
-                      value={draft.optionsText}
-                      placeholder={"S\nM\nL"}
-                      onChange={(e) =>
-                        set(index, "optionsText", e.target.value)
-                      }
-                    />
-                  </div>
-                )}
-
-                <div className={styles.questionActions}>
-                  <label className={form.check}>
-                    <input
-                      type="checkbox"
-                      checked={draft.required}
-                      onChange={(e) => set(index, "required", e.target.checked)}
-                    />
-                    <span>
-                      {draft.type === "checkbox"
-                        ? "Must be ticked"
-                        : "Required"}
-                    </span>
-                  </label>
-                  <div className={styles.questionButtons}>
-                    <button
-                      type="button"
-                      className={`${buttons.btn} ${buttons.ghost}`}
-                      disabled={index === 0}
-                      aria-label={`Move question ${n} up`}
-                      onClick={() => move(index, -1)}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      className={`${buttons.btn} ${buttons.ghost}`}
-                      disabled={index === drafts.length - 1}
-                      aria-label={`Move question ${n} down`}
-                      onClick={() => move(index, 1)}
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      className={`${buttons.btn} ${buttons.ghost} ${buttons.danger}`}
-                      aria-label={`Remove question ${n}`}
-                      onClick={() =>
-                        update(drafts.filter((_, i) => i !== index))
-                      }
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-
-      {state.error && (
-        <p className={form.error} role="alert">
-          {state.error}
-        </p>
-      )}
-
-      <div className={styles.saveRow}>
+                </li>
+              );
+            })}
+          </ol>
+        )}
         <button
           type="button"
-          className={`${buttons.btn} ${styles.questionAdd}`}
+          className={form.addRow}
           disabled={drafts.length >= MAX_QUESTIONS}
           onClick={() =>
             update([
@@ -239,18 +234,29 @@ export function QuestionsEditor({
         >
           Add question
         </button>
-        <p className={styles.saved} role="status">
-          {!pending && !dirty && state.saved}
-        </p>
-        <button
-          type="submit"
-          className={`${buttons.btn} ${buttons.primary}`}
-          disabled={pending || !dirty}
-          aria-busy={pending}
-        >
-          {pending ? "Saving…" : "Save"}
-        </button>
       </div>
+
+      {state.error && (
+        <p className={form.error} role="alert">
+          {state.error}
+        </p>
+      )}
+
+      {(dirty || pending || state.saved) && (
+        <div className={styles.saveRow}>
+          <p className={styles.saved} role="status">
+            {!pending && !dirty && state.saved}
+          </p>
+          <button
+            type="submit"
+            className={`${buttons.btn} ${buttons.primary}`}
+            disabled={pending || !dirty}
+            aria-busy={pending}
+          >
+            {pending ? "Saving…" : "Save"}
+          </button>
+        </div>
+      )}
     </form>
   );
 }

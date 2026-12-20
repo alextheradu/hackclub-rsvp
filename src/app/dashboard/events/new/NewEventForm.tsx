@@ -25,6 +25,7 @@ import {
   useFocusError,
   type FieldError,
 } from "../_components/EventFields";
+import { FormRow } from "../_components/FormRow";
 import styles from "../_components/form.module.css";
 import { createEventAction, type FormState } from "./actions";
 
@@ -130,10 +131,7 @@ export function NewEventForm({
     (!state.field || hiddenFields.includes(state.field));
 
   const slugField = (
-    <div className={styles.field}>
-      <label className={styles.label} htmlFor="slug">
-        URL name
-      </label>
+    <FormRow label="URL name" htmlFor="slug">
       <input
         id="slug"
         name="slug"
@@ -154,22 +152,25 @@ export function NewEventForm({
           <span className={styles.fieldError}>{error.message}</span>
         ) : slugStatus && SLUG_PROBLEM[slugStatus] ? (
           <span className={styles.fieldError}>{SLUG_PROBLEM[slugStatus]}</span>
-        ) : slugStatus === "format" || !effectiveSlug ? (
+        ) : slugStatus === "format" ? (
+          // Only while the name breaks the rule, so it reads as the fix.
           "Lowercase letters, numbers and hyphens, 3 to 40 characters."
         ) : (
-          <>
-            <span className={styles.mono}>
-              {parent
-                ? subRsvpUrl(parent, { slug: effectiveSlug }, root)
-                : eventUrl({ kind, slug: effectiveSlug }, root)}
-            </span>
-            {slugStatus === "ok" && (
-              <span className={styles.available}> · Available</span>
-            )}
-          </>
+          effectiveSlug && (
+            <>
+              <span className={styles.mono}>
+                {parent
+                  ? subRsvpUrl(parent, { slug: effectiveSlug }, root)
+                  : eventUrl({ kind, slug: effectiveSlug }, root)}
+              </span>
+              {slugStatus === "ok" && (
+                <span className={styles.available}> · Available</span>
+              )}
+            </>
+          )
         )}
       </p>
-    </div>
+    </FormRow>
   );
 
   return (
@@ -228,7 +229,7 @@ export function NewEventForm({
       </section>
 
       <section className={styles.section} aria-labelledby="details-heading">
-        <h2 id="details-heading" className={styles.sectionTitle}>
+        <h2 id="details-heading" className="sr-only">
           Details
         </h2>
         <EventFields
@@ -237,61 +238,51 @@ export function NewEventForm({
           error={error}
           afterTitle={slugField}
           onTitleChange={setTitle}
+          compact
         />
       </section>
 
       {!parent && (
-        <section className={styles.section} aria-labelledby="org-heading">
-          <h2 id="org-heading" className={styles.sectionTitle}>
-            Organization
-          </h2>
-          <div className={styles.fields}>
-            {orgs.length > 0 && (
-              <div className={styles.field}>
-                <label className="sr-only" htmlFor="org">
-                  Organization
-                </label>
-                <select
-                  id="org"
-                  name="org"
-                  className={styles.input}
-                  value={org}
-                  onChange={(event) => setOrg(event.target.value)}
-                  {...invalidProps("org", error)}
-                >
-                  {orgs.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                  <option value="new">New organization…</option>
-                </select>
-                <ErrorText name="org" error={error} />
-              </div>
-            )}
+        <div className={styles.group}>
+          {orgs.length > 0 && (
+            <FormRow label="Organization" htmlFor="org">
+              <select
+                id="org"
+                name="org"
+                className={styles.input}
+                value={org}
+                onChange={(event) => setOrg(event.target.value)}
+                {...invalidProps("org", error)}
+              >
+                {orgs.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+                <option value="new">New organization…</option>
+              </select>
+              <ErrorText name="org" error={error} />
+            </FormRow>
+          )}
 
-            {makingNewOrg && (
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="orgName">
-                  {orgs.length > 0
-                    ? "New organization name"
-                    : "Organization name"}{" "}
-                  <span className={styles.optional}>optional</span>
-                </label>
-                <input
-                  id="orgName"
-                  name="orgName"
-                  className={styles.input}
-                  defaultValue={values.orgName}
-                  placeholder="Defaults to your name"
-                  maxLength={80}
-                  {...invalidProps("orgName", error)}
-                />
-                <ErrorText name="orgName" error={error} />
-              </div>
-            )}
-          </div>
-        </section>
+          {makingNewOrg && (
+            <FormRow
+              label={orgs.length > 0 ? "New organization" : "Organization"}
+              htmlFor="orgName"
+            >
+              <input
+                id="orgName"
+                name="orgName"
+                className={styles.input}
+                defaultValue={values.orgName}
+                placeholder="Defaults to your name"
+                maxLength={80}
+                {...invalidProps("orgName", error)}
+              />
+              <ErrorText name="orgName" error={error} />
+            </FormRow>
+          )}
+        </div>
       )}
 
       <div className={styles.footer}>

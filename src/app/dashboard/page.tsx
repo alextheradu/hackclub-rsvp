@@ -42,7 +42,7 @@ export default function DashboardPage({
   searchParams,
 }: PageProps<"/dashboard">) {
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page} ${styles.narrow}`}>
       <Suspense fallback={<TopBar crumbs={[{ label: "Events" }]} />}>
         <DashboardTopBar />
       </Suspense>

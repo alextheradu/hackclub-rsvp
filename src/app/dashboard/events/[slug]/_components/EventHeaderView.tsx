@@ -27,6 +27,13 @@ export function EventHeaderView({ user, event, subs, rsvpCount, now }: Props) {
   const key = eventKey(event);
   const base = `/dashboard/events/${key}`;
   const programSlug = event.parentSlug ?? event.slug;
+  // The org and a missing date say nothing here: Settings has both.
+  const meta = [
+    (event.startsAt || event.endsAt) &&
+      formatEventWhen(event.startsAt, event.endsAt, event.timezone),
+    event.kind === "irl" ? "In person" : event.parentTitle ? "Online" : "YSWS",
+    event.parentTitle && `Part of ${event.parentTitle}`,
+  ].filter(Boolean);
 
   return (
     <>
@@ -82,32 +89,17 @@ export function EventHeaderView({ user, event, subs, rsvpCount, now }: Props) {
           {event.cancelled && <Chip tone="red">Cancelled</Chip>}
           {live && <Chip tone="green">Live now</Chip>}
           {ended && <Chip>Ended</Chip>}
-        </div>
-        <p className={styles.meta}>
-          <span>
-            {formatEventWhen(event.startsAt, event.endsAt, event.timezone)}
-          </span>
-          <span className={styles.metaRest}>
-            {event.kind === "irl"
-              ? "In person"
-              : event.parentTitle
-                ? "Online"
-                : "YSWS"}
-            <span className={styles.dot} aria-hidden="true" />
-            {event.parentTitle ? `Part of ${event.parentTitle}` : event.orgName}
-          </span>
-        </p>
-        {!event.published && !event.cancelled && (
-          <div className={styles.draft}>
-            <p className={styles.draftText}>
-              Draft, only organizers can see it.
+          {!event.published && !event.cancelled && (
+            <div className={styles.publishSlot}>
               <Hint>
-                Publishing opens the page and RSVPs. It can&apos;t be undone.
+                Only organizers can see a draft. Publishing opens the page and
+                RSVPs, and can&apos;t be undone.
               </Hint>
-            </p>
-            <PublishEventButton slug={key} />
-          </div>
-        )}
+              <PublishEventButton slug={key} />
+            </div>
+          )}
+        </div>
+        <p className={styles.meta}>{meta.join(" · ")}</p>
         <Tabs
           label="Event sections"
           items={[

@@ -241,12 +241,22 @@ function Preview({
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+// One group of controls. Only Color starts open, so the tab is a short list
+// of headings instead of every control at once.
+function Section({
+  title,
+  open = false,
+  children,
+}: {
+  title: string;
+  open?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <section className={styles.section}>
-      <h2 className={styles.sectionTitle}>{title}</h2>
-      {children}
-    </section>
+    <details className={styles.section} open={open}>
+      <summary className={styles.sectionTitle}>{title}</summary>
+      <div className={styles.sectionBody}>{children}</div>
+    </details>
   );
 }
 
@@ -296,25 +306,24 @@ export function DesignForm({ slug, initial, url, preview, uploads }: Props) {
     options: (ThemeFont | null)[],
   ) {
     return (
-      <fieldset className={styles.group}>
-        <legend className={form.label}>{label}</legend>
-        <div className={styles.choices}>
+      <div className={form.field}>
+        <label className={form.label} htmlFor={key}>
+          {label}
+        </label>
+        <select
+          id={key}
+          name={key}
+          className={form.input}
+          value={theme[key] ?? ""}
+          onChange={(event) => set(key, (event.target.value || null) as never)}
+        >
           {options.map((font) => (
-            <label key={font ?? "same"} className={styles.choice}>
-              <input
-                type="radio"
-                name={key}
-                value={font ?? ""}
-                checked={theme[key] === font}
-                onChange={() => set(key, font as never)}
-              />
-              <span style={font ? { fontFamily: fontFamily(font) } : undefined}>
-                {font ? FONT_LABELS[font] : "Same as text"}
-              </span>
-            </label>
+            <option key={font ?? "same"} value={font ?? ""}>
+              {font ? FONT_LABELS[font] : "Same as text"}
+            </option>
           ))}
-        </div>
-      </fieldset>
+        </select>
+      </div>
     );
   }
 
@@ -323,41 +332,43 @@ export function DesignForm({ slug, initial, url, preview, uploads }: Props) {
       {/* Uploads have their own forms, and a form can't sit inside another,
           so they come first and the theme form follows. */}
       <div className={styles.controls}>
-        <Section title="Brand">
-          <FileUpload
-            slug={slug}
-            kind="logo"
-            label="Logo"
-            accept="image/png,image/jpeg,image/webp"
-            hint="PNG, JPEG or WebP. Square or wide both work."
-            has={uploads.logo.src !== null}
-            maxBytes={uploads.logo.maxBytes}
-            enabled={uploads.enabled}
-          >
-            {uploads.logo.src ? (
-              <Image
-                className={styles.logoThumb}
-                src={uploads.logo.src}
-                alt="Current logo"
-                width={48}
-                height={48}
-                unoptimized
-              />
-            ) : (
-              <span className={styles.logoThumb} aria-hidden="true" />
-            )}
-          </FileUpload>
-          <FileUpload
-            slug={slug}
-            kind="font"
-            label="Your own font"
-            accept=".woff2,.woff,.ttf,.otf,font/woff2,font/woff,font/ttf,font/otf"
-            hint="WOFF2, WOFF, TTF or OTF. Pick it under Type once uploaded."
-            has={uploads.font.src !== null}
-            maxBytes={uploads.font.maxBytes}
-            enabled={uploads.enabled}
-          />
-        </Section>
+        {uploads.enabled && (
+          <Section title="Brand">
+            <FileUpload
+              slug={slug}
+              kind="logo"
+              label="Logo"
+              accept="image/png,image/jpeg,image/webp"
+              hint="PNG, JPEG or WebP. Square or wide both work."
+              has={uploads.logo.src !== null}
+              maxBytes={uploads.logo.maxBytes}
+              enabled={uploads.enabled}
+            >
+              {uploads.logo.src ? (
+                <Image
+                  className={styles.logoThumb}
+                  src={uploads.logo.src}
+                  alt="Current logo"
+                  width={48}
+                  height={48}
+                  unoptimized
+                />
+              ) : (
+                <span className={styles.logoThumb} aria-hidden="true" />
+              )}
+            </FileUpload>
+            <FileUpload
+              slug={slug}
+              kind="font"
+              label="Your own font"
+              accept=".woff2,.woff,.ttf,.otf,font/woff2,font/woff,font/ttf,font/otf"
+              hint="WOFF2, WOFF, TTF or OTF. Pick it under Type once uploaded."
+              has={uploads.font.src !== null}
+              maxBytes={uploads.font.maxBytes}
+              enabled={uploads.enabled}
+            />
+          </Section>
+        )}
 
         <form
           method="post"
@@ -377,7 +388,7 @@ export function DesignForm({ slug, initial, url, preview, uploads }: Props) {
             value={theme.background ?? ""}
           />
 
-          <Section title="Color">
+          <Section title="Color" open>
             <fieldset className={styles.group}>
               <legend className={form.label}>
                 Theme
@@ -570,14 +581,14 @@ export function DesignForm({ slug, initial, url, preview, uploads }: Props) {
 
       <div className={styles.previewCol}>
         <div className={styles.previewBar}>
-          <span className={form.label}>Preview</span>
           <a
             className={styles.open}
             href={url}
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open page<span aria-hidden="true"> ↗</span>
+            Open<span aria-hidden="true"> ↗</span>
+            <span className="sr-only"> (opens in a new tab)</span>
           </a>
         </div>
         <Preview

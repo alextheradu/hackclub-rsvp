@@ -8,7 +8,6 @@
 .controls {
   display: flex;
   flex-direction: column;
-  gap: 18px;
   min-width: 0;
 }
 
@@ -215,8 +214,11 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+
+form.controls > [role="alert"] {
+  margin-top: 14px;
 }
 
 .saved {
@@ -234,8 +236,7 @@
 
 .previewBar {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  justify-content: flex-end;
   margin-bottom: 6px;
 }
 
@@ -465,19 +466,49 @@
 }
 
 .section {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding-top: 18px;
-  border-top: 1px solid var(--border);
-}
-
-.section:first-child {
-  padding-top: 0;
-  border-top: 0;
+  border-bottom: 1px solid var(--border);
 }
 
 .sectionTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0;
   font-size: var(--text-sm);
   font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.sectionTitle::-webkit-details-marker {
+  display: none;
+}
+
+.sectionTitle::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin: -3px 4px 0 0;
+  border-right: 2px solid var(--faint);
+  border-bottom: 2px solid var(--faint);
+  transform: rotate(45deg);
+  transition: transform 200ms var(--ease-out);
+}
+
+.section[open] > .sectionTitle::after {
+  margin-top: 3px;
+  transform: rotate(225deg);
+}
+
+.sectionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sectionTitle::after {
+    transition: none;
+  }
 }

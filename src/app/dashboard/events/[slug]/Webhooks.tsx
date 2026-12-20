@@ -84,7 +84,7 @@ export function Webhooks({ slug, hooks }: { slug: string; hooks: Webhook[] }) {
 
       <form action={formAction} className={styles.keyForm} aria-busy={pending}>
         <label className={form.field}>
-          <span className={form.label}>Endpoint URL</span>
+          <span className="sr-only">Endpoint URL</span>
           <input
             name="url"
             inputMode="url"

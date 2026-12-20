@@ -1,8 +1,183 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  max-width: 640px;
+  gap: 16px;
+  width: 100%;
+  max-width: none;
+}
+
+/* Grouped form: a filled group, one setting per row, its name leading and
+   its control trailing, so a row spans the page and nothing hangs off one
+   side. No overflow clipping: the "?" tips have to escape the group. */
+.group {
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 10px 16px;
+}
+
+.group > * + * {
+  border-top: 1px solid var(--border);
+}
+
+.itemLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-height: 36px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.itemControl {
+  display: flex;
+  flex: 0 1 58%;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 36px;
+}
+
+.itemControl > * {
+  max-width: 100%;
+}
+
+.item[data-stack] {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.item[data-stack] > .itemControl {
+  flex: none;
+  align-items: stretch;
+  padding-bottom: 6px;
+}
+
+/* Inside a group the field steps up one surface so it still reads as a
+   field. */
+.group .input {
+  height: 36px;
+  background: var(--raised);
+}
+
+.group .input:hover {
+  background: var(--border);
+}
+
+.group .input:focus-visible {
+  background: var(--raised);
+}
+
+.group .textarea {
+  height: auto;
+}
+
+/* Fields that hold something short don't stretch. */
+.input.short {
+  width: 140px;
+}
+
+.input.medium {
+  width: 260px;
+}
+
+.group .fieldError,
+.group .hint {
+  text-align: right;
+}
+
+/* An on/off setting. A real checkbox underneath. */
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 42px;
+  height: 26px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--line-strong);
+  appearance: none;
+  cursor: pointer;
+  transition: background 200ms var(--ease-out);
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--foreground);
+  transition: transform 200ms var(--ease-out);
+}
+
+.switch:checked {
+  background: var(--green);
+}
+
+.switch:checked::after {
+  background: var(--background);
+  transform: translateX(16px);
+}
+
+.switch:active::after {
+  width: 23px;
+}
+
+.switch:checked:active::after {
+  transform: translateX(13px);
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--faint);
+  outline-offset: 2px;
+}
+
+/* The last row of a list in a group: "Add question". */
+.addRow {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 16px;
+  border: 0;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 150ms var(--ease-out);
+}
+
+.addRow:only-child {
+  border-radius: var(--radius-card);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .addRow:hover:not(:disabled) {
+    background: var(--raised);
+  }
+}
+
+.addRow:active:not(:disabled) {
+  background: var(--border);
+}
+
+.addRow:disabled {
+  color: var(--faint);
+  cursor: default;
 }
 
 .fields {
@@ -12,40 +187,31 @@
   min-width: 0;
 }
 
+/* The new-event form. */
 .sections {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 24px;
+  width: 100%;
+  max-width: none;
 }
 
 .section {
-  display: grid;
-  grid-template-columns: minmax(0, 160px) minmax(0, 640px);
-  gap: 12px 32px;
-  padding-top: 24px;
-  border-top: 1px solid var(--border);
-}
-
-.sections > .section:first-child {
-  padding-top: 0;
-  border-top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
 }
 
 .footer {
-  display: grid;
-  grid-template-columns: minmax(0, 160px) minmax(0, 640px);
-  column-gap: 32px;
-  row-gap: 16px;
-  padding-top: 24px;
-  border-top: 1px solid var(--border);
-}
-
-.footer > * {
-  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .sectionTitle {
-  font-size: var(--text-base);
+  padding-left: 4px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -74,20 +240,40 @@
   font-weight: 500;
 }
 
-.optional {
-  margin-left: 4px;
-  color: var(--faint);
-  font-weight: 400;
-}
-
 .hint {
   color: var(--faint);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 
+.hint:empty {
+  display: none;
+}
+
 .mono {
   font-family: var(--font-mono);
+}
+
+/* Optional fields, folded away until asked for. */
+.more > summary {
+  width: fit-content;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 150ms var(--ease-out);
+}
+
+.more > summary:hover {
+  color: var(--foreground);
+}
+
+.more > summary {
+  padding-left: 4px;
+}
+
+.more[open] > summary {
+  margin-bottom: 12px;
 }
 
 .input {
@@ -255,21 +441,41 @@
   padding-top: 4px;
 }
 
-@media (max-width: 720px) {
-  .section,
-  .footer {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .footer > * {
-    grid-column: 1;
-  }
-}
-
 @media (max-width: 640px) {
   .row,
   .kinds {
     grid-template-columns: 1fr;
+  }
+
+  /* Name over control on a phone, except a switch, which stays beside it. */
+  .item:not([data-inline]) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .item:not([data-inline]) > .itemControl {
+    flex: none;
+    align-items: stretch;
+  }
+
+  .item:not([data-inline]) > .itemLabel {
+    min-height: 0;
+    padding-top: 4px;
+  }
+
+  .input.short,
+  .input.medium {
+    width: 100%;
+  }
+
+  /* A finger needs 44px. */
+  .group .input:not(.textarea) {
+    height: 44px;
+  }
+
+  .group .fieldError,
+  .group .hint {
+    text-align: left;
   }
 
   /* 16px stops iOS zooming the page on focus */
@@ -279,6 +485,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .switch::after {
+    transition: none;
+  }
+
   .kind {
     transition:
       border-color 150ms ease,

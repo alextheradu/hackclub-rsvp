@@ -65,7 +65,7 @@ export function ApiKeys({ slug, keys }: { slug: string; keys: Key[] }) {
 
       <form action={formAction} className={styles.keyForm} aria-busy={pending}>
         <label className={form.field}>
-          <span className={form.label}>Key name</span>
+          <span className="sr-only">Key name</span>
           <input
             name="name"
             className={form.input}

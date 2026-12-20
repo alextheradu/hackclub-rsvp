@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
-import { Hint } from "@/components/Hint";
+import { useEffect, type InputHTMLAttributes, type ReactNode } from "react";
 import type { EventFormValues } from "@/lib/event-form";
 import type { EventKind } from "@/lib/slug";
 import { useTimeZones } from "@/lib/use-time-zones";
+import { FormRow } from "./FormRow";
 import styles from "./form.module.css";
 
 export type FieldError = { field: string; message: string } | null;
@@ -40,11 +40,22 @@ type Props = {
   kind: EventKind;
   values: EventFormValues;
   error: FieldError;
+  // Rows to put right under the title (the new-event form's URL name).
   afterTitle?: ReactNode;
   onTitleChange?: (title: string) => void;
   // The settings tab edits capacity on the Registration tab instead.
   showCapacity?: boolean;
+  // The new-event form: everything past the title and dates folds away.
+  compact?: boolean;
 };
+
+const EXTRA_FIELDS = [
+  "capacity",
+  "website",
+  "locationDisplay",
+  "onlineUrl",
+  "description",
+] as const;
 
 export function EventFields({
   kind,
@@ -53,81 +64,110 @@ export function EventFields({
   afterTitle,
   onTitleChange,
   showCapacity = true,
+  compact = false,
 }: Props) {
   const zones = useTimeZones();
 
+  // One plain text row.
+  const text = (
+    name: string,
+    label: string,
+    props: InputHTMLAttributes<HTMLInputElement> = {},
+  ) => (
+    <FormRow label={label} htmlFor={name}>
+      <input
+        id={name}
+        name={name}
+        className={styles.input}
+        defaultValue={values[name]}
+        {...props}
+        {...invalidProps(name, error)}
+      />
+      <ErrorText name={name} error={error} />
+    </FormRow>
+  );
+
+  const extra = (
+    <>
+      {showCapacity && (
+        <FormRow
+          label="Capacity"
+          htmlFor="capacity"
+          hint="Extra RSVPs join a waitlist."
+        >
+          <input
+            id="capacity"
+            name="capacity"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={100000}
+            className={`${styles.input} ${styles.short}`}
+            defaultValue={values.capacity}
+            placeholder="No limit"
+            {...invalidProps("capacity", error)}
+          />
+          <ErrorText name="capacity" error={error} />
+        </FormRow>
+      )}
+      {kind === "ysws" ? (
+        text("website", "Website", {
+          inputMode: "url",
+          placeholder: "example.com",
+        })
+      ) : (
+        <>
+          {text("locationDisplay", "Where", {
+            placeholder: "Brooklyn, NY",
+            maxLength: 160,
+          })}
+          {text("onlineUrl", "Online link", {
+            inputMode: "url",
+            placeholder: "example.com/join",
+          })}
+        </>
+      )}
+      <FormRow label="Description" htmlFor="description" stack>
+        <textarea
+          id="description"
+          name="description"
+          className={`${styles.input} ${styles.textarea}`}
+          defaultValue={values.description}
+          rows={4}
+          maxLength={4000}
+          {...invalidProps("description", error)}
+        />
+        <ErrorText name="description" error={error} />
+      </FormRow>
+    </>
+  );
+
   return (
     <div className={styles.fields}>
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="title">
-          Title
-        </label>
-        <input
-          id="title"
-          name="title"
-          className={styles.input}
-          defaultValue={values.title}
-          maxLength={120}
-          required
-          autoComplete="off"
-          onChange={
-            onTitleChange && ((event) => onTitleChange(event.target.value))
-          }
-          {...invalidProps("title", error)}
-        />
-        <ErrorText name="title" error={error} />
-      </div>
-
-      {afterTitle}
-
-      <div className={styles.row}>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="startsLocal">
-            Starts
-            {kind === "ysws" && (
-              <>
-                {" "}
-                <span className={styles.optional}>optional</span>
-              </>
-            )}
-          </label>
-          <input
-            id="startsLocal"
-            name="startsLocal"
-            type="datetime-local"
-            className={styles.input}
-            defaultValue={values.startsLocal}
-            required={kind === "irl"}
-            {...invalidProps("startsLocal", error)}
-          />
-          <ErrorText name="startsLocal" error={error} />
-        </div>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="endsLocal">
-            Ends <span className={styles.optional}>optional</span>
-          </label>
-          <input
-            id="endsLocal"
-            name="endsLocal"
-            type="datetime-local"
-            className={styles.input}
-            defaultValue={values.endsLocal}
-            {...invalidProps("endsLocal", error)}
-          />
-          <ErrorText name="endsLocal" error={error} />
-        </div>
-      </div>
-
-      <div className={styles.row}>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="timezone">
-            Timezone
-          </label>
+      <div className={styles.group}>
+        {text("title", "Title", {
+          maxLength: 120,
+          required: true,
+          autoComplete: "off",
+          onChange:
+            onTitleChange && ((event) => onTitleChange(event.target.value)),
+        })}
+        {afterTitle}
+        {text("startsLocal", "Starts", {
+          type: "datetime-local",
+          className: `${styles.input} ${styles.medium}`,
+          required: kind === "irl",
+        })}
+        {text("endsLocal", "Ends", {
+          type: "datetime-local",
+          className: `${styles.input} ${styles.medium}`,
+        })}
+        <FormRow label="Timezone" htmlFor="timezone">
           <input
             id="timezone"
             name="timezone"
             list="timezones"
-            className={styles.input}
+            className={`${styles.input} ${styles.medium}`}
             defaultValue={values.timezone}
             autoComplete="off"
             spellCheck={false}
@@ -140,98 +180,24 @@ export function EventFields({
             ))}
           </datalist>
           <ErrorText name="timezone" error={error} />
-        </div>
-        {showCapacity && (
-          <div className={styles.field}>
-            <div className={styles.labelRow}>
-              <label className={styles.label} htmlFor="capacity">
-                Capacity <span className={styles.optional}>optional</span>
-              </label>
-              <Hint>Extra RSVPs join a waitlist.</Hint>
-            </div>
-            <input
-              id="capacity"
-              name="capacity"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={100000}
-              className={styles.input}
-              defaultValue={values.capacity}
-              placeholder="No limit"
-              {...invalidProps("capacity", error)}
-            />
-            <ErrorText name="capacity" error={error} />
-          </div>
-        )}
+        </FormRow>
+        {!compact && extra}
       </div>
 
-      {kind === "ysws" ? (
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="website">
-            Program website <span className={styles.optional}>optional</span>
-          </label>
-          <input
-            id="website"
-            name="website"
-            inputMode="url"
-            className={styles.input}
-            defaultValue={values.website}
-            placeholder="example.com"
-            {...invalidProps("website", error)}
-          />
-          <ErrorText name="website" error={error} />
-        </div>
-      ) : (
-        <div className={styles.row}>
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="locationDisplay">
-              Where <span className={styles.optional}>optional</span>
-            </label>
-            <input
-              id="locationDisplay"
-              name="locationDisplay"
-              className={styles.input}
-              defaultValue={values.locationDisplay}
-              placeholder="Brooklyn, NY"
-              maxLength={160}
-              {...invalidProps("locationDisplay", error)}
-            />
-            <ErrorText name="locationDisplay" error={error} />
-          </div>
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="onlineUrl">
-              Online link <span className={styles.optional}>optional</span>
-            </label>
-            <input
-              id="onlineUrl"
-              name="onlineUrl"
-              inputMode="url"
-              className={styles.input}
-              defaultValue={values.onlineUrl}
-              placeholder="example.com/join"
-              {...invalidProps("onlineUrl", error)}
-            />
-            <ErrorText name="onlineUrl" error={error} />
-          </div>
-        </div>
+      {compact && (
+        // Open when it holds something: a value sent back, or the error.
+        <details
+          className={styles.more}
+          open={
+            EXTRA_FIELDS.some(
+              (name) => values[name] || error?.field === name,
+            ) || undefined
+          }
+        >
+          <summary>More</summary>
+          <div className={styles.group}>{extra}</div>
+        </details>
       )}
-
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="description">
-          Description <span className={styles.optional}>optional</span>
-        </label>
-        <textarea
-          id="description"
-          name="description"
-          className={`${styles.input} ${styles.textarea}`}
-          defaultValue={values.description}
-          rows={4}
-          maxLength={4000}
-          {...invalidProps("description", error)}
-        />
-        <ErrorText name="description" error={error} />
-      </div>
     </div>
   );
 }

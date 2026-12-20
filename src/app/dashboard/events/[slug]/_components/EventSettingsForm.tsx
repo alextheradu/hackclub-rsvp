@@ -1,6 +1,11 @@
 "use client";
 
-import { startTransition, useActionState, useState, type ReactNode } from "react";
+import {
+  startTransition,
+  useActionState,
+  useState,
+  type ReactNode,
+} from "react";
 import buttons from "@/components/buttons.module.css";
 import form from "../../_components/form.module.css";
 import { updateEventAction, type UpdateEventState } from "../actions";
@@ -40,25 +45,28 @@ export function EventSettingsForm({
       }}
     >
       <input type="hidden" name="fields" value={fields.join(",")} />
-      {children}
+      <div className={form.group}>{children}</div>
       {state.error && (
         <p className={form.error} role="alert">
           {state.error}
         </p>
       )}
-      <div className={styles.saveRow}>
-        <p className={styles.saved} role="status">
-          {!pending && !dirty && state.saved}
-        </p>
-        <button
-          type="submit"
-          className={`${buttons.btn} ${buttons.primary}`}
-          disabled={pending || !dirty}
-          aria-busy={pending}
-        >
-          {pending ? "Saving…" : "Save"}
-        </button>
-      </div>
+      {/* Nothing to save, nothing to show. */}
+      {(dirty || pending || state.saved) && (
+        <div className={styles.saveRow}>
+          <p className={styles.saved} role="status">
+            {!pending && !dirty && state.saved}
+          </p>
+          <button
+            type="submit"
+            className={`${buttons.btn} ${buttons.primary}`}
+            disabled={pending || !dirty}
+            aria-busy={pending}
+          >
+            {pending ? "Saving…" : "Save"}
+          </button>
+        </div>
+      )}
     </form>
   );
 }

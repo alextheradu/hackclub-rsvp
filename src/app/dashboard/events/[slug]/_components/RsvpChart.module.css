@@ -65,7 +65,7 @@
   height: 8px;
   border-radius: 999px;
   background: var(--series);
-  box-shadow: 0 0 0 2px var(--surface);
+  box-shadow: 0 0 0 2px var(--background);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }

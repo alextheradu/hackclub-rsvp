@@ -38,11 +38,11 @@ function Going({ event, tab }: { event: EventSummary; tab: EventTab }) {
   );
 }
 
-function when(event: EventSummary, now: Date): string {
+function when(event: EventSummary, now: Date): string | null {
   if (!event.startsAt) {
     return event.endsAt
       ? formatEventWhen(null, event.endsAt, event.timezone)
-      : "No date yet";
+      : null;
   }
   const d = dateTile(event.startsAt, event.timezone);
   const year = d.year === String(now.getUTCFullYear()) ? "" : `, ${d.year}`;
@@ -88,7 +88,9 @@ function EventRow({
               <span className={styles.live}>Live now</span>
             )}
           </span>
-          <span className={styles.eventMeta}>{meta.join(" · ")}</span>
+          {meta.length > 0 && (
+            <span className={styles.eventMeta}>{meta.join(" · ")}</span>
+          )}
         </span>
         <Going event={event} tab={tab} />
       </Link>

@@ -214,6 +214,10 @@ export function RosterView({
   if (counts.cancelled > 0 || filter.status === "cancelled")
     statuses.push("cancelled");
 
+  if (counts.all === 0 && !filter.q) {
+    return <p className={styles.emptyRoster}>No RSVPs yet.</p>;
+  }
+
   return (
     <>
       <RosterSearch

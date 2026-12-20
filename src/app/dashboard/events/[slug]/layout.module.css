@@ -7,7 +7,7 @@
 }
 
 .head {
-  padding-top: 56px;
+  padding-top: 40px;
 }
 
 .body {
@@ -65,52 +65,18 @@
 }
 
 .meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  margin: 8px 0 24px;
+  margin: 6px 0 20px;
   color: var(--muted);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 
-.metaRest {
+/* Publish sits at the far end of the title line. */
+.publishSlot {
   display: flex;
   align-items: center;
-}
-
-.metaRest::before,
-.dot {
-  flex-shrink: 0;
-  width: 3px;
-  height: 3px;
-  margin: 0 10px;
-  border-radius: 999px;
-  background: var(--faint);
-}
-
-.metaRest::before {
-  content: "";
-}
-
-.draftText {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.draft {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 20px;
-  margin-bottom: 24px;
-  padding: 12px 12px 12px 18px;
-  border: 1px solid color-mix(in oklch, var(--yellow) 40%, transparent);
-  border-radius: var(--radius);
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: 1.5;
+  gap: 10px;
+  margin-left: auto;
 }
 
 .publish {
@@ -154,33 +120,13 @@
 }
 
 @media (max-width: 640px) {
-  .draft,
-  .publish {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .draft {
-    padding: 14px;
-  }
-
-  .meta {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-  }
-
-  .metaRest::before {
-    display: none;
-  }
-
   .head,
   .body {
     padding-inline: 16px;
   }
 
   .head {
-    padding-top: 40px;
+    padding-top: 28px;
   }
 
   .body {

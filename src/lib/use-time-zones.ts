@@ -2,7 +2,8 @@ import { useSyncExternalStore } from "react";
 
 let zonesCache: string[] | null = null;
 function getZones(): string[] {
-  zonesCache ??= ["UTC", ...Intl.supportedValuesOf("timeZone")];
+  // Firefox already lists UTC; Chrome and Safari don't. A Set keeps it once.
+  zonesCache ??= [...new Set(["UTC", ...Intl.supportedValuesOf("timeZone")])];
   return zonesCache;
 }
 const NO_ZONES: string[] = [];

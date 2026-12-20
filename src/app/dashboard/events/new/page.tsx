@@ -83,7 +83,7 @@ async function NewEventContent({ searchParams }: Pick<Props, "searchParams">) {
 
 export default function NewEventPage({ searchParams }: Props) {
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page} ${styles.narrow}`}>
       <Suspense fallback={<TopBar />}>
         <NewEventContent searchParams={searchParams} />
       </Suspense>

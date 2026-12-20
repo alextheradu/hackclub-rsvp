@@ -6,7 +6,7 @@ import {
   type PublicEvent,
 } from "@/lib/events";
 import type { FeedbackSummary } from "@/lib/feedback";
-import { formatEventWhen, timeAgo } from "@/lib/format";
+import { timeAgo } from "@/lib/format";
 import type { RosterEntry } from "@/lib/roster";
 import type { TimelinePoint } from "@/lib/rsvp-timeline";
 import type { RsvpSummary } from "@/lib/rsvps";
@@ -16,6 +16,7 @@ import { Chip } from "@/components/Chip";
 import { Hint } from "@/components/Hint";
 import { ShareLink } from "../ShareLink";
 import { RsvpChart } from "./RsvpChart";
+import form from "../../_components/form.module.css";
 import styles from "../overview.module.css";
 
 function plural(n: number, one: string, many: string) {
@@ -46,12 +47,12 @@ export function OverviewView({
 }: Props) {
   const going = counts.confirmedCount;
   const total = going + counts.waitlistedCount;
-  const left =
-    event.capacity === null ? null : Math.max(event.capacity - going, 0);
   const base = `/dashboard/events/${eventKey(event)}`;
   const rosterHref = `${base}/roster`;
-  const lastWeek = timeline.slice(-7).reduce((sum, p) => sum + p.added, 0);
   const rate = rsvpRate(views.rsvpsSinceFirstView, views.visitors);
+  const addHref = canHaveSubRsvps(event)
+    ? `/dashboard/events/new?parent=${event.slug}`
+    : null;
 
   return (
     <div className={styles.overview}>
@@ -94,13 +95,9 @@ export function OverviewView({
               />
             </span>
           )}
-          <p className={styles.statNote}>
-            {left === null
-              ? "No limit"
-              : left === 0
-                ? "Full"
-                : `${plural(left, "spot", "spots")} left`}
-          </p>
+          {views.droppedOut > 0 && (
+            <p className={styles.statNote}>{views.droppedOut} dropped out</p>
+          )}
         </div>
         <div>
           <dt>Waitlist</dt>
@@ -109,235 +106,119 @@ export function OverviewView({
           </dd>
         </div>
         <div>
-          <dt>Last 7 days</dt>
-          <dd>+{lastWeek}</dd>
-          {views.droppedOut > 0 && (
-            <p className={styles.statNote}>
-              {views.droppedOut} dropped out overall
-            </p>
-          )}
-        </div>
-        <div>
           <dt>
             Visitors
             <Hint>
-              People who opened the public page, once a day each. Organizers
-              and link previews aren&apos;t counted.
+              People who opened the public page, once a day each. Organizers and
+              link previews aren&apos;t counted.
             </Hint>
           </dt>
           <dd>{views.visitors}</dd>
-          <p className={styles.statNote}>
-            {rate === null
-              ? `${views.visitorsThisWeek} this week`
-              : `${rate}% of them RSVPed`}
-          </p>
+          {rate !== null && <p className={styles.statNote}>{rate}% RSVPed</p>}
         </div>
       </dl>
 
-      <div className={styles.grid}>
-        <section className={styles.panel} aria-labelledby="rsvps-heading">
-          <h2 id="rsvps-heading" className="sr-only">
-            Activity
-          </h2>
+      {recent.length === 0 ? (
+        <p className={styles.empty}>
+          {event.cancelled ? "Nobody RSVPed." : "No RSVPs yet."}
+        </p>
+      ) : (
+        <section aria-labelledby="rsvps-heading">
           <RsvpChart points={timeline} capacity={event.capacity} />
-
           <div className={styles.recent}>
-            <h3 className={styles.recentHeading}>Latest</h3>
-            {recent.length === 0 ? (
-              <p className={styles.recentEmpty}>
-                {event.cancelled ? "Nobody RSVPed." : "No RSVPs yet."}
-              </p>
-            ) : (
-              <ul className={styles.recentList}>
-                {recent.map((entry) => (
-                  <li key={entry.rsvpId} className={styles.recentRow}>
-                    <span className={styles.recentName}>
-                      {entry.name ?? entry.email}
-                    </span>
-                    {entry.status === "waitlisted" && (
-                      <Chip tone="yellow">
-                        Waitlist
-                      </Chip>
-                    )}
-                    <time
-                      className={styles.recentTime}
-                      dateTime={entry.rsvpedAt.toISOString()}
-                    >
-                      {timeAgo(entry.rsvpedAt, now, event.timezone)}
-                    </time>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {total > 0 && (
+            <div className={styles.listHead}>
+              <h2 id="rsvps-heading" className={styles.listHeading}>
+                Latest
+              </h2>
               <Link className={styles.more} href={rosterHref}>
-                See all {plural(total, "RSVP", "RSVPs")}
+                All {total}
                 <span aria-hidden="true">→</span>
               </Link>
-            )}
-          </div>
-        </section>
-
-        <section aria-labelledby="details-heading">
-          <div className={styles.detailsHead}>
-            <h2 id="details-heading" className={styles.label}>
-              Details
-            </h2>
-            {!event.cancelled && (
-              <Link className={styles.more} href={`${base}/settings`}>
-                Edit
-              </Link>
-            )}
-          </div>
-          <dl className={styles.details}>
-            <div>
-              <dt>When</dt>
-              <dd>
-                {formatEventWhen(event.startsAt, event.endsAt, event.timezone)}
-              </dd>
             </div>
-            <div>
-              <dt>Where</dt>
-              <dd>
-                {event.locationDisplay ??
-                  (event.onlineUrl ? (
-                    <a
-                      href={event.onlineUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {event.onlineUrl.replace(/^https?:\/\//, "")}
-                    </a>
-                  ) : (
-                    <span className={styles.unset}>
-                      {event.kind === "irl" ? "Not set" : "Online"}
-                    </span>
-                  ))}
-              </dd>
-            </div>
-            <div>
-              <dt>Capacity</dt>
-              <dd>
-                {event.capacity === null ? (
-                  <span className={styles.unset}>No limit</span>
-                ) : (
-                  event.capacity
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>Website</dt>
-              <dd>
-                {event.website ? (
-                  <a
-                    href={event.website}
-                    target="_blank"
-                    rel="noopener noreferrer"
+            <ul className={styles.recentList}>
+              {recent.map((entry) => (
+                <li key={entry.rsvpId} className={styles.recentRow}>
+                  <span className={styles.recentName}>
+                    {entry.name ?? entry.email}
+                  </span>
+                  {entry.status === "waitlisted" && (
+                    <Chip tone="yellow">Waitlist</Chip>
+                  )}
+                  <time
+                    className={styles.recentTime}
+                    dateTime={entry.rsvpedAt.toISOString()}
                   >
-                    {event.website.replace(/^https?:\/\//, "")}
-                  </a>
-                ) : (
-                  <span className={styles.unset}>None</span>
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>Org</dt>
-              <dd>{event.orgName}</dd>
-            </div>
-          </dl>
+                    {timeAgo(entry.rsvpedAt, now, event.timezone)}
+                  </time>
+                </li>
+              ))}
+            </ul>
+          </div>
         </section>
-      </div>
+      )}
 
-      {subs && (
-        <section className={styles.panel} aria-labelledby="subs-heading">
-          <div className={styles.recent}>
-            <h2 id="subs-heading" className={styles.recentHeading}>
-              Events in this program
-            </h2>
-            {subs.length === 0 ? (
-              <p className={styles.recentEmpty}>None yet.</p>
-            ) : (
-              <ul className={styles.recentList}>
-                {subs.map((sub) => (
-                  <li key={sub.id} className={styles.recentRow}>
-                    <Link
-                      className={styles.recentName}
-                      href={`/dashboard/events/${eventKey({ slug: sub.slug, parentSlug: event.slug })}`}
-                    >
-                      {sub.title}
-                    </Link>
-                    {sub.cancelled ? (
-                      <Chip tone="red">
-                        Cancelled
-                      </Chip>
-                    ) : (
-                      !sub.published && (
-                        <Chip tone="yellow">
-                          Draft
-                        </Chip>
-                      )
-                    )}
-                    <span className={styles.recentTime}>
-                      {sub.confirmedCount} going
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {canHaveSubRsvps(event) && (
-              <Link
-                className={styles.more}
-                href={`/dashboard/events/new?parent=${event.slug}`}
-              >
+      {subs && (subs.length > 0 || addHref) && (
+        <section aria-labelledby="subs-heading">
+          <h2 id="subs-heading" className={styles.sectionHeading}>
+            Events
+          </h2>
+          <div className={styles.listGroup}>
+            {subs.map((sub) => (
+              <div key={sub.id} className={styles.recentRow}>
+                <Link
+                  className={styles.recentName}
+                  href={`/dashboard/events/${eventKey({ slug: sub.slug, parentSlug: event.slug })}`}
+                >
+                  {sub.title}
+                </Link>
+                {sub.cancelled ? (
+                  <Chip tone="red">Cancelled</Chip>
+                ) : (
+                  !sub.published && <Chip tone="yellow">Draft</Chip>
+                )}
+                <span className={styles.recentTime}>
+                  {sub.confirmedCount} going
+                </span>
+              </div>
+            ))}
+            {addHref && (
+              <Link className={form.addRow} href={addHref}>
                 Add an event
-                <span aria-hidden="true">→</span>
               </Link>
             )}
           </div>
         </section>
       )}
 
-      {(event.feedbackEnabled || feedback.count > 0) && (
-        <section className={styles.panel} aria-labelledby="feedback-heading">
-          <div className={styles.recent}>
-            <h2 id="feedback-heading" className={styles.recentHeading}>
+      {feedback.count > 0 && (
+        <section aria-labelledby="feedback-heading">
+          <div className={styles.listHead}>
+            <h2 id="feedback-heading" className={styles.listHeading}>
               Feedback
             </h2>
-            {feedback.count === 0 ? (
-              <p className={styles.recentEmpty}>No answers yet.</p>
-            ) : (
-              <>
-                <p className={styles.feedbackScore}>
-                  {feedback.average?.toFixed(1)}
-                  <span className={styles.statRest}>
-                    {" "}
-                    / 5 · {plural(feedback.count, "answer", "answers")}
-                  </span>
-                </p>
-                <ul className={styles.recentList}>
-                  {feedback.latest.map((entry) => (
-                    <li key={entry.rsvpId} className={styles.feedbackRow}>
-                      <span className={styles.recentName}>
-                        <Chip tone="green">
-                          {entry.rating}/5
-                        </Chip>{" "}
-                        {entry.name ?? entry.email}
-                        <time
-                          className={styles.recentTime}
-                          dateTime={entry.at.toISOString()}
-                        >
-                          {" · "}
-                          {timeAgo(entry.at, now, event.timezone)}
-                        </time>
-                      </span>
-                      <p className={styles.feedbackComment}>{entry.comment}</p>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
+            <span className={styles.recentTime}>
+              {feedback.average?.toFixed(1)} / 5 ·{" "}
+              {plural(feedback.count, "answer", "answers")}
+            </span>
           </div>
+          <ul className={styles.recentList}>
+            {feedback.latest.map((entry) => (
+              <li key={entry.rsvpId} className={styles.feedbackRow}>
+                <span className={styles.recentName}>
+                  <Chip tone="green">{entry.rating}/5</Chip>{" "}
+                  {entry.name ?? entry.email}
+                  <time
+                    className={styles.recentTime}
+                    dateTime={entry.at.toISOString()}
+                  >
+                    {" · "}
+                    {timeAgo(entry.at, now, event.timezone)}
+                  </time>
+                </span>
+                <p className={styles.feedbackComment}>{entry.comment}</p>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
     </div>
@@ -353,10 +234,7 @@ export function OverviewSkeleton() {
     >
       <span className={`${styles.skeleton} ${styles.skeletonShare}`} />
       <span className={`${styles.skeleton} ${styles.skeletonShare}`} />
-      <div className={styles.grid}>
-        <span className={`${styles.skeleton} ${styles.skeletonPanel}`} />
-        <span className={`${styles.skeleton} ${styles.skeletonPanel}`} />
-      </div>
+      <span className={`${styles.skeleton} ${styles.skeletonPanel}`} />
     </div>
   );
 }
