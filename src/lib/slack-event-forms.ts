@@ -219,7 +219,10 @@ export function createEventView(
       "startsLocal",
       "Starts",
       { type: "datetimepicker" },
-      { optional: true, hint: "Needed for IRL events." },
+      {
+        optional: true,
+        hint: "Needed for IRL events. Times are in your Slack timezone.",
+      },
     ),
     input(
       "timezone",
@@ -265,6 +268,10 @@ export function createEventView(
 // Slack's text inputs stop at 3000 characters, under the dashboard's 4000.
 const SLACK_TEXT_MAX = 3000;
 
+// Slack's date pickers show times in the organizer's own Slack timezone,
+// which can differ from the event's.
+const IN_YOUR_TIMEZONE = "Times are in your Slack timezone.";
+
 // Slack rejects an empty initial value, so a blank field starts with none.
 function prefilled(key: string, value: string | number | undefined) {
   return value === undefined || value === "" ? {} : { [key]: value };
@@ -289,8 +296,12 @@ export function editEventView(event: PublicEvent) {
     input("title", "Title", text("title", 120)),
     input("startsLocal", "Starts", time(event.startsAt), {
       optional: event.kind === "ysws",
+      hint: IN_YOUR_TIMEZONE,
     }),
-    input("endsLocal", "Ends", time(event.endsAt), { optional: true }),
+    input("endsLocal", "Ends", time(event.endsAt), {
+      optional: true,
+      hint: IN_YOUR_TIMEZONE,
+    }),
     input("timezone", "Timezone", text("timezone"), {
       hint: "Like America/New_York.",
     }),

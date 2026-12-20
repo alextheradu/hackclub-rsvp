@@ -431,3 +431,22 @@ describe("messageView", () => {
     expect(named).toContain('"type":"plain_text","text":"<!channel> party"');
   });
 });
+
+describe("date pickers", () => {
+  const hint = (view: { blocks: unknown[] }, id: string) =>
+    JSON.stringify(
+      (view.blocks as { block_id?: string; hint?: unknown }[]).find(
+        (b) => b.block_id === id,
+      )?.hint,
+    );
+
+  // Slack shows a picked time in the organizer's own Slack timezone, which
+  // can differ from the event's.
+  it("says the times are in your Slack timezone", () => {
+    const create = createEventView([], "UTC", "hackclub.rsvp");
+    expect(hint(create, "startsLocal")).toContain("your Slack timezone");
+    const edit = editEventView(COUNTERSPELL);
+    expect(hint(edit, "startsLocal")).toContain("your Slack timezone");
+    expect(hint(edit, "endsLocal")).toContain("your Slack timezone");
+  });
+});
