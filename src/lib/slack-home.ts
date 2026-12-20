@@ -17,6 +17,7 @@ export const HOME_PUBLISH_ACTION = "home_publish";
 export const HOME_CANCEL_ACTION = "home_cancel";
 export const HOME_NEW_ACTION = "home_new";
 export const HOME_EDIT_ACTION = "home_edit";
+export const HOME_MESSAGE_ACTION = "home_message";
 
 export type HomeView = { type: "home"; blocks: unknown[] };
 
@@ -181,6 +182,16 @@ function eventBlocks(event: EventSummary, root: string): unknown[] {
           action_id: HOME_EDIT_ACTION,
           value: String(event.id),
         },
+        ...(event.published
+          ? [
+              {
+                type: "button",
+                text: plain("Message"),
+                action_id: HOME_MESSAGE_ACTION,
+                value: String(event.id),
+              },
+            ]
+          : []),
         linkButton(
           "Open in dashboard",
           `https://${root}/dashboard/events/${event.slug}`,

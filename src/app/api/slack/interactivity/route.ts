@@ -12,15 +12,19 @@ import {
 import {
   CREATE_EVENT_CALLBACK_ID,
   EDIT_EVENT_CALLBACK_ID,
+  MESSAGE_CALLBACK_ID,
   openCreateEventModal,
   openEditEventModal,
+  openMessageModal,
   submitCreateEventView,
   submitEditEventView,
+  submitMessageView,
 } from "@/lib/slack-event-forms";
 import {
   handleHomeAction,
   HOME_CANCEL_ACTION,
   HOME_EDIT_ACTION,
+  HOME_MESSAGE_ACTION,
   HOME_NEW_ACTION,
   HOME_PUBLISH_ACTION,
   notice,
@@ -49,6 +53,18 @@ function redrawHome(slackUserId: string): void {
       console.error("slack home failed:", errorMessage(error));
     }
   });
+}
+
+// A trigger_id is good for 3 seconds from the click, which after() fits.
+function openForm(name: string, open: () => Promise<void>): Response {
+  after(async () => {
+    try {
+      await open();
+    } catch (error) {
+      console.error(`slack ${name} form failed:`, errorMessage(error));
+    }
+  });
+  return new Response(null, { status: 200 });
 }
 
 export async function POST(request: Request) {
@@ -121,14 +137,35 @@ export async function POST(request: Request) {
     payload.trigger_id
   ) {
     const triggerId = payload.trigger_id;
-    after(async () => {
-      try {
-        await openEditEventModal(slackUserId, edit.value, triggerId);
-      } catch (error) {
-        console.error("slack edit form failed:", errorMessage(error));
-      }
-    });
-    return new Response(null, { status: 200 });
+    return openForm("edit", () =>
+      openEditEventModal(slackUserId, edit.value, triggerId),
+    );
+  }
+
+  if (
+    payload.type === "view_submission" &&
+    payload.view?.callback_id === MESSAGE_CALLBACK_ID &&
+    slackUserId
+  ) {
+    const result = await submitMessageView(slackUserId, payload.view);
+    return result.ok
+      ? Response.json({ response_action: "update", view: notice(result.done) })
+      : Response.json({ response_action: "errors", errors: result.errors });
+  }
+
+  const message = payload.actions?.find(
+    (a) => a.action_id === HOME_MESSAGE_ACTION,
+  );
+  if (
+    payload.type === "block_actions" &&
+    message &&
+    slackUserId &&
+    payload.trigger_id
+  ) {
+    const triggerId = payload.trigger_id;
+    return openForm("message", () =>
+      openMessageModal(slackUserId, message.value, triggerId),
+    );
   }
 
   const newPage = payload.actions?.find((a) => a.action_id === HOME_NEW_ACTION);
@@ -139,14 +176,9 @@ export async function POST(request: Request) {
     payload.trigger_id
   ) {
     const triggerId = payload.trigger_id;
-    after(async () => {
-      try {
-        await openCreateEventModal(slackUserId, triggerId);
-      } catch (error) {
-        console.error("slack create form failed:", errorMessage(error));
-      }
-    });
-    return new Response(null, { status: 200 });
+    return openForm("create", () =>
+      openCreateEventModal(slackUserId, triggerId),
+    );
   }
 
   const feedback = payload.actions?.find(

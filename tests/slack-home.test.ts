@@ -4,6 +4,7 @@ import {
   HOME_CANCEL_ACTION,
   HOME_EDIT_ACTION,
   HOME_EVENT_LIMIT,
+  HOME_MESSAGE_ACTION,
   HOME_NEW_ACTION,
   HOME_PUBLISH_ACTION,
   homeView,
@@ -181,6 +182,28 @@ describe("homeView", () => {
       "home_open_dashboard",
       HOME_CANCEL_ACTION,
     ]);
+  });
+
+  it("gives a live event a Message button carrying its id", () => {
+    const live = event({ published: true });
+    expect(rowActions(live)).toContainEqual(
+      expect.objectContaining({
+        action_id: HOME_MESSAGE_ACTION,
+        value: String(live.id),
+      }),
+    );
+    expect(rowActions(live).map((el) => el.action_id)).toEqual([
+      HOME_EDIT_ACTION,
+      HOME_MESSAGE_ACTION,
+      "home_open_dashboard",
+      HOME_CANCEL_ACTION,
+    ]);
+  });
+
+  it("gives a draft no Message button", () => {
+    expect(rowActions(event()).map((el) => el.action_id)).not.toContain(
+      HOME_MESSAGE_ACTION,
+    );
   });
 
   function cancelButton(e: EventSummary) {

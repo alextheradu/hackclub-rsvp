@@ -6,6 +6,8 @@ import {
   EDIT_EVENT_CALLBACK_ID,
   editEventView,
   editFormValues,
+  MESSAGE_CALLBACK_ID,
+  messageView,
   readFormValues,
 } from "@/lib/slack-event-forms";
 import { DEFAULT_THEME } from "@/lib/theme";
@@ -388,5 +390,44 @@ describe("editFormValues", () => {
     });
     expect(values.capacity).toBe("");
     expect(values.locationDisplay).toBe("");
+  });
+});
+
+describe("messageView", () => {
+  const view = messageView(COUNTERSPELL, 3);
+  const json = JSON.stringify(view);
+
+  it("is the message form for that event", () => {
+    expect(view.type).toBe("modal");
+    expect(view.callback_id).toBe(MESSAGE_CALLBACK_ID);
+    expect(MESSAGE_CALLBACK_ID).toBe("home_message");
+    expect(view.private_metadata).toBe("7");
+    expect(view.submit.text).toBe("Send");
+  });
+
+  it("has one message box, capped like the dashboard", () => {
+    const inputs = (view.blocks as unknown as InputBlock[]).filter(
+      (b) => b.type === "input",
+    );
+    expect(inputs.map((b) => b.block_id)).toEqual(["message"]);
+    const element = inputs[0].element as Element & { multiline?: boolean };
+    expect(element.multiline).toBe(true);
+    expect(element.max_length).toBe(2000);
+  });
+
+  it("says how many people it goes to", () => {
+    expect(json).toContain(
+      "Goes to 3 people by email and Slack DM, minus anyone who muted the event.",
+    );
+    expect(JSON.stringify(messageView(COUNTERSPELL, 1))).toContain(
+      "Goes to 1 person by email",
+    );
+  });
+
+  it("names the event as plain text", () => {
+    const named = JSON.stringify(
+      messageView({ ...COUNTERSPELL, title: "<!channel> party" }, 3),
+    );
+    expect(named).toContain('"type":"plain_text","text":"<!channel> party"');
   });
 });

@@ -1,10 +1,12 @@
 import { toLocalDateTime } from "@/lib/datetime";
 import { q, sql } from "@/lib/db";
 import { rootDomain } from "@/lib/domain";
+import { broadcastToAttendees } from "@/lib/event-broadcast";
 import { createEventFromValues } from "@/lib/event-create";
 import { eventFormValues } from "@/lib/event-form";
 import { updateEventFromValues } from "@/lib/event-update";
 import {
+  BROADCAST_MAX_LENGTH,
   canManageEvent,
   getEventById,
   listOrgsForUser,
@@ -17,6 +19,7 @@ import { parseEventId } from "@/lib/slack-links";
 
 export const CREATE_EVENT_CALLBACK_ID = "home_create";
 export const EDIT_EVENT_CALLBACK_ID = "home_edit";
+export const MESSAGE_CALLBACK_ID = "home_message";
 
 export type SlackFormDeps = {
   slackApi: (method: string, body: Record<string, unknown>) => Promise<unknown>;
@@ -53,8 +56,21 @@ function signInFirst(root: string): string {
   return `Sign in at ${root} once to manage your RSVP pages from Slack.`;
 }
 
-// value is the Edit button's, so untrusted: the event is looked up and
-// membership checked before the form opens. Same messages as the dashboard.
+// value is a button's, so untrusted: the event is looked up and membership
+// checked before any form for it opens.
+async function managedEvent(
+  slackUserId: string,
+  value: unknown,
+): Promise<PublicEvent | "sign_in" | "not_yours"> {
+  const userId = await findSlackUser(slackUserId);
+  if (userId === null) return "sign_in";
+  const eventId = parseEventId(value);
+  const event = eventId === null ? null : await getEventById(eventId);
+  if (!event || !(await canManageEvent(userId, event.id))) return "not_yours";
+  return event;
+}
+
+// Same messages as the dashboard.
 export async function openEditEventModal(
   slackUserId: string,
   value: unknown,
@@ -62,25 +78,39 @@ export async function openEditEventModal(
   deps: SlackFormDeps = REAL,
   root: string = rootDomain(),
 ): Promise<void> {
-  const open = (view: unknown) =>
-    deps.slackApi("views.open", { trigger_id: triggerId, view });
-  const userId = await findSlackUser(slackUserId);
-  if (userId === null) {
-    await open(notice(signInFirst(root)));
-    return;
-  }
+  const event = await managedEvent(slackUserId, value);
+  let view: unknown;
+  if (event === "sign_in") view = notice(signInFirst(root));
+  else if (event === "not_yours")
+    view = notice("You can't edit an event you don't organize.");
+  else if (event.cancelled) view = notice("Cancelled events can't be edited.");
+  else view = editEventView(event);
+  await deps.slackApi("views.open", { trigger_id: triggerId, view });
+}
 
-  const eventId = parseEventId(value);
-  const event = eventId === null ? null : await getEventById(eventId);
-  if (!event || !(await canManageEvent(userId, event.id))) {
-    await open(notice("You can't edit an event you don't organize."));
-    return;
+// Everyone confirmed or waitlisted gets the message, as queueBroadcast sends.
+export async function openMessageModal(
+  slackUserId: string,
+  value: unknown,
+  triggerId: string,
+  deps: SlackFormDeps = REAL,
+  root: string = rootDomain(),
+): Promise<void> {
+  const event = await managedEvent(slackUserId, value);
+  let view: unknown;
+  if (event === "sign_in") view = notice(signInFirst(root));
+  else if (event === "not_yours")
+    view = notice(
+      "You can't message attendees of an event you don't organize.",
+    );
+  else if (event.cancelled) view = notice("This event is cancelled.");
+  else {
+    const { recipients } = await q().one<{ recipients: number }>(sql`
+      SELECT count(*)::int AS recipients FROM rsvps
+      WHERE event_id = ${event.id} AND status IN ('confirmed', 'waitlisted')`);
+    view = messageView(event, recipients);
   }
-  if (event.cancelled) {
-    await open(notice("Cancelled events can't be edited."));
-    return;
-  }
-  await open(editEventView(event));
+  await deps.slackApi("views.open", { trigger_id: triggerId, view });
 }
 
 // Slack can only show an error under a block the form has.
@@ -337,6 +367,36 @@ export function editEventView(event: PublicEvent) {
   };
 }
 
+// The dashboard's broadcast form. Slack has no confirm on a form's submit
+// button, so the hint says up front how many people get the message.
+export function messageView(event: PublicEvent, recipients: number) {
+  const people = `${recipients} ${recipients === 1 ? "person" : "people"}`;
+  return {
+    type: "modal",
+    callback_id: MESSAGE_CALLBACK_ID,
+    private_metadata: String(event.id),
+    title: plain("Message attendees"),
+    submit: plain("Send"),
+    close: plain("Cancel"),
+    blocks: [
+      { type: "context", elements: [plain(event.title)] },
+      input(
+        "message",
+        "Message",
+        {
+          type: "plain_text_input",
+          multiline: true,
+          max_length: BROADCAST_MAX_LENGTH,
+          placeholder: plain("Doors open at 6. Bring a laptop and a charger!"),
+        },
+        {
+          hint: `Goes to ${people} by email and Slack DM, minus anyone who muted the event.`,
+        },
+      ),
+    ],
+  };
+}
+
 type ElementState = {
   value?: unknown;
   selected_option?: { value?: unknown } | null;
@@ -415,4 +475,31 @@ export async function submitEditEventView(
     result.field && shown.includes(result.field) ? result.field : "title",
     result.error,
   );
+}
+
+export type MessageSubmitResult =
+  { ok: true; done: string } | { ok: false; errors: Record<string, string> };
+
+// The form has one box, so every error goes under it. queueBroadcast checks
+// membership again for the event id in private_metadata.
+export async function submitMessageView(
+  slackUserId: string,
+  view: { private_metadata?: unknown; state?: unknown },
+  root: string = rootDomain(),
+): Promise<MessageSubmitResult> {
+  const fail = (error: string): MessageSubmitResult => ({
+    ok: false,
+    errors: { message: error },
+  });
+  const userId = await findSlackUser(slackUserId);
+  if (userId === null) return fail(signInFirst(root));
+  const eventId = parseEventId(view.private_metadata);
+  if (eventId === null) return fail("Event not found.");
+
+  const result = await broadcastToAttendees(
+    userId,
+    eventId,
+    readFormValues(view.state).message ?? "",
+  );
+  return result.ok ? result : fail(result.error);
 }

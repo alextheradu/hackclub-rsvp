@@ -19,18 +19,15 @@ import {
   removeDomain,
 } from "@/lib/domains";
 import {
-  BROADCAST_MAX_LENGTH,
-  BROADCASTS_PER_DAY,
-  type BroadcastResult,
   canManageEvent,
   cancelEvent,
   getEventByKey,
   getTopLevelEventByKey,
   publishEvent,
-  queueBroadcast,
   updateEventQuestions,
   updateEventTheme,
 } from "@/lib/events";
+import { broadcastToAttendees } from "@/lib/event-broadcast";
 import { updateEventFromValues } from "@/lib/event-update";
 import {
   FONT_MAX_BYTES,
@@ -196,18 +193,6 @@ export async function reinviteChannelAction(
 
 export type BroadcastState = { error: string | null; done: string | null };
 
-const BROADCAST_MESSAGES: Record<
-  Extract<BroadcastResult, { ok: false }>["reason"],
-  string
-> = {
-  empty: "Write a message first.",
-  too_long: `Keep it under ${BROADCAST_MAX_LENGTH} characters.`,
-  profanity: PROFANITY_MESSAGE,
-  not_member: "Event not found.",
-  cancelled: "This event is cancelled.",
-  rate_limited: `You can send ${BROADCASTS_PER_DAY} messages per event per day. Try again tomorrow.`,
-};
-
 export async function broadcastAction(
   slug: string,
   _prev: BroadcastState,
@@ -215,29 +200,19 @@ export async function broadcastAction(
 ): Promise<BroadcastState> {
   const user = await getCurrentUser();
   if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
-  const fail = (error: string): BroadcastState => ({ error, done: null });
-  if (!(await hit(`broadcast:user:${user.id}`, 10, 60)).allowed) {
-    return fail(RATE_LIMIT_MESSAGE);
-  }
 
   const event = await getEventByKey(slug);
-  if (!event) return fail("Event not found.");
+  if (!event) return { error: "Event not found.", done: null };
 
   const message = formData.get("message");
-  const result = await queueBroadcast(
+  const result = await broadcastToAttendees(
     user.id,
     event.id,
     typeof message === "string" ? message : "",
   );
-  if (!result.ok) return fail(BROADCAST_MESSAGES[result.reason]);
-  const n = result.recipients;
-  return {
-    error: null,
-    done:
-      n === 0
-        ? "Nobody has RSVPed yet, so nothing was sent."
-        : `Sending to ${n} ${n === 1 ? "person" : "people"}.`,
-  };
+  return result.ok
+    ? { error: null, done: result.done }
+    : { error: result.error, done: null };
 }
 
 export type UpdateThemeState = {

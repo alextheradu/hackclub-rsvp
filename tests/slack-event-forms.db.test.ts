@@ -6,8 +6,10 @@ import { RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import {
   openCreateEventModal,
   openEditEventModal,
+  openMessageModal,
   submitCreateEventView,
   submitEditEventView,
+  submitMessageView,
 } from "@/lib/slack-event-forms";
 import { createRsvp } from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
@@ -381,5 +383,124 @@ describe("submitEditEventView", () => {
       "Sign in at hackclub.rsvp",
     );
     expect(await titleOf(eventId)).toBe("Hack Night");
+  });
+});
+
+describe("openMessageModal", () => {
+  it("opens the message form saying how many people it goes to", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    await getPool().query(
+      "UPDATE events SET published_at = now() WHERE id = $1",
+      [eventId],
+    );
+    await rsvps(eventId, 2);
+    const slack = fakeSlack();
+    await openMessageModal("U0ADA", String(eventId), "T0TRIGGER", slack.deps);
+    const view = popup(slack);
+    expect(view).toContain('"callback_id":"home_message"');
+    expect(view).toContain(`"private_metadata":"${eventId}"`);
+    expect(view).toContain("Goes to 2 people by email");
+  });
+
+  it("won't open for another org's event or a junk id", async () => {
+    await organizer("Night Owls");
+    const { rows } = await getPool().query(
+      "INSERT INTO orgs (name, slug) VALUES ('Theirs', 'theirs') RETURNING id",
+    );
+    const theirs = await eventIn(Number(rows[0].id));
+    for (const value of [String(theirs), "abc"]) {
+      const slack = fakeSlack();
+      await openMessageModal("U0ADA", value, "T0TRIGGER", slack.deps);
+      const view = popup(slack);
+      expect(view).not.toContain("home_message");
+      expect(view).toContain(
+        "You can't message attendees of an event you don't organize.",
+      );
+    }
+  });
+
+  it("won't open for a cancelled event", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"), true);
+    const slack = fakeSlack();
+    await openMessageModal("U0ADA", String(eventId), "T0TRIGGER", slack.deps);
+    expect(popup(slack)).toContain("This event is cancelled.");
+  });
+
+  it("tells a Slack user with no account to sign in", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    const slack = fakeSlack();
+    await openMessageModal("U0NOPE", String(eventId), "T0TRIGGER", slack.deps);
+    expect(popup(slack)).toContain("Sign in at hackclub.rsvp");
+  });
+});
+
+function messageSubmit(eventId: unknown, message: string | null) {
+  return {
+    private_metadata: String(eventId),
+    state: {
+      values: {
+        message: { value: { type: "plain_text_input", value: message } },
+      },
+    },
+  };
+}
+
+async function queuedMessages(): Promise<number> {
+  const { rows } = await getPool().query(
+    "SELECT count(*)::int AS n FROM outbox WHERE kind = 'event_broadcast'",
+  );
+  return rows[0].n;
+}
+
+describe("submitMessageView", () => {
+  it("queues the message and says how many people get it", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    await getPool().query(
+      "UPDATE events SET published_at = now() WHERE id = $1",
+      [eventId],
+    );
+    await rsvps(eventId, 2);
+    expect(
+      await submitMessageView("U0ADA", messageSubmit(eventId, "Doors at 6")),
+    ).toEqual({ ok: true, done: "Sending to 2 people." });
+    expect(await queuedMessages()).toBe(4);
+  });
+
+  it("puts an error under the message box", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    expect(
+      await submitMessageView("U0ADA", messageSubmit(eventId, null)),
+    ).toEqual({ ok: false, errors: { message: "Write a message first." } });
+  });
+
+  it("won't send for another org's event or a junk id", async () => {
+    await organizer("Night Owls");
+    const { rows } = await getPool().query(
+      "INSERT INTO orgs (name, slug) VALUES ('Theirs', 'theirs') RETURNING id",
+    );
+    const theirs = await eventIn(Number(rows[0].id));
+    await getPool().query(
+      "UPDATE events SET published_at = now() WHERE id = $1",
+      [theirs],
+    );
+    await rsvps(theirs, 1);
+    for (const id of [theirs, "abc"]) {
+      expect(await submitMessageView("U0ADA", messageSubmit(id, "Hi"))).toEqual(
+        { ok: false, errors: { message: "Event not found." } },
+      );
+    }
+    expect(await queuedMessages()).toBe(0);
+  });
+
+  it("tells a Slack user with no account to sign in", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    const result = await submitMessageView(
+      "U0NOPE",
+      messageSubmit(eventId, "Hi"),
+    );
+    expect(!result.ok && result.errors.message).toContain(
+      "Sign in at hackclub.rsvp",
+    );
+    expect(await queuedMessages()).toBe(0);
   });
 });

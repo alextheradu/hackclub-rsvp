@@ -3,19 +3,33 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as events } from "@/app/api/slack/events/route";
 import { POST as interactivity } from "@/app/api/slack/interactivity/route";
 
-const { homes, homeActions, createForms, createResult, editForms, editResult } =
-  vi.hoisted(() => ({
-    homes: [] as string[],
-    homeActions: [] as unknown[][],
-    createForms: [] as unknown[][],
-    createResult: { errors: null as Record<string, string> | null },
-    editForms: [] as unknown[][],
-    editResult: {
-      value: { ok: true, saved: "Saved." } as
-        | { ok: true; saved: string }
-        | { ok: false; errors: Record<string, string> },
-    },
-  }));
+const {
+  homes,
+  homeActions,
+  createForms,
+  createResult,
+  editForms,
+  editResult,
+  messageForms,
+  messageResult,
+} = vi.hoisted(() => ({
+  homes: [] as string[],
+  homeActions: [] as unknown[][],
+  createForms: [] as unknown[][],
+  createResult: { errors: null as Record<string, string> | null },
+  editForms: [] as unknown[][],
+  editResult: {
+    value: { ok: true, saved: "Saved." } as
+      | { ok: true; saved: string }
+      | { ok: false; errors: Record<string, string> },
+  },
+  messageForms: [] as unknown[][],
+  messageResult: {
+    value: { ok: true, done: "Sending to 2 people." } as
+      | { ok: true; done: string }
+      | { ok: false; errors: Record<string, string> },
+  },
+}));
 
 // after() needs a Next request scope that tests don't have; run it inline.
 vi.mock("next/server", async (original) => ({
@@ -45,6 +59,10 @@ vi.mock("@/lib/slack-event-forms", async (original) => ({
     editForms.push(args);
   },
   submitEditEventView: async () => editResult.value,
+  openMessageModal: async (...args: unknown[]) => {
+    messageForms.push(args);
+  },
+  submitMessageView: async () => messageResult.value,
 }));
 
 const SECRET = "test-signing-secret";
@@ -58,6 +76,8 @@ beforeEach(() => {
   createForms.length = 0;
   createResult.errors = null;
   editForms.length = 0;
+  messageForms.length = 0;
+  messageResult.value = { ok: true, done: "Sending to 2 people." };
   editResult.value = { ok: true, saved: "Saved." };
 });
 
@@ -309,6 +329,50 @@ describe("POST /api/slack/interactivity", () => {
     expect(json.view.type).toBe("modal");
     expect(JSON.stringify(json.view)).toContain(note);
     expect(homes).toEqual(["U0ADA"]);
+  });
+
+  it("opens the message form on a Message click", async () => {
+    const body = form({
+      type: "block_actions",
+      user: { id: "U0ADA" },
+      trigger_id: "T0TRIGGER",
+      actions: [{ action_id: "home_message", value: "5" }],
+    });
+    const res = await interactivity(request("/api/slack/interactivity", body));
+    expect(res.status).toBe(200);
+    expect(messageForms).toEqual([["U0ADA", "5", "T0TRIGGER"]]);
+  });
+
+  function messageSubmit() {
+    return form({
+      type: "view_submission",
+      user: { id: "U0ADA" },
+      view: { callback_id: "home_message", private_metadata: "5", state: {} },
+    });
+  }
+
+  it("sends message form errors back for Slack to show", async () => {
+    messageResult.value = {
+      ok: false,
+      errors: { message: "Write a message first." },
+    };
+    const res = await interactivity(
+      request("/api/slack/interactivity", messageSubmit()),
+    );
+    expect(await res.json()).toEqual({
+      response_action: "errors",
+      errors: { message: "Write a message first." },
+    });
+  });
+
+  it("replaces the message form with who it's going to", async () => {
+    const res = await interactivity(
+      request("/api/slack/interactivity", messageSubmit()),
+    );
+    const json = await res.json();
+    expect(json.response_action).toBe("update");
+    expect(JSON.stringify(json.view)).toContain("Sending to 2 people.");
+    expect(homes).toEqual([]);
   });
 
   it.each(["home_publish", "home_cancel"])(

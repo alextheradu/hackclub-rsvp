@@ -117,10 +117,16 @@ describe("updateEventFromValues", () => {
 
   it("stops after 30 saves a minute, like before", async () => {
     const { organizer, event } = await setup();
-    const values = eventFormValues(event);
-    for (let i = 0; i < 30; i++) {
-      await updateEventFromValues(organizer, event, values);
+    // 31 real saves can straddle a minute and land in a fresh window, so
+    // fill this minute's and the next one's counters instead.
+    const minute = Math.floor(Date.now() / 60000) * 60000;
+    for (const start of [minute, minute + 60000]) {
+      await getPool().query(
+        "INSERT INTO rate_limits (key, window_start, count) VALUES ($1, $2, 30)",
+        [`update-event:user:${organizer}`, new Date(start)],
+      );
     }
+    const values = eventFormValues(event);
     expect(await updateEventFromValues(organizer, event, values)).toEqual({
       ok: false,
       error: RATE_LIMIT_MESSAGE,
