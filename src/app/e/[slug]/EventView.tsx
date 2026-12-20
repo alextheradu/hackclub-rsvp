@@ -13,6 +13,7 @@ import {
   type EventSummary,
 } from "@/lib/events";
 import { eventCountdown, formatEventWhen } from "@/lib/format";
+import { eventPreviewUrl } from "@/lib/link-preview";
 import { rsvpButtonState } from "@/lib/rsvp-state";
 import { getMyStatuses, getRsvpSummary } from "@/lib/rsvps";
 import {
@@ -66,6 +67,8 @@ export async function eventMetadata(
   const when = formatEventWhen(event.startsAt, event.endsAt, event.timezone);
   const description =
     event.description?.slice(0, 200) || `${event.orgName} · ${when}`;
+  // A draft's title must not leak through its preview image.
+  const image = published ? eventPreviewUrl(event) : null;
   return {
     title: `${event.title} · ${rootDomain()}`,
     description,
@@ -76,7 +79,18 @@ export async function eventMetadata(
       description,
       url,
       type: "website",
+      ...(image && {
+        images: [{ url: image, width: 1200, height: 630, alt: event.title }],
+      }),
     },
+    ...(image && {
+      twitter: {
+        card: "summary_large_image",
+        title: event.title,
+        description,
+        images: [image],
+      },
+    }),
   };
 }
 

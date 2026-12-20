@@ -1,7 +1,21 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import styles from "./page.module.css";
 import HackClubBanner from "@/components/HackClubBanner";
 import SideRays from "@/components/SideRays/SideRays";
+import { rootDomain } from "@/lib/domain";
+import { homePreviewUrl } from "@/lib/link-preview";
+
+export const metadata: Metadata = {
+  openGraph: {
+    title: "hackclub.rsvp",
+    description: "One RSVP app for Hack Club events and YSWS programs.",
+    url: `https://${rootDomain()}`,
+    type: "website",
+    images: [homePreviewUrl()],
+  },
+  twitter: { card: "summary_large_image", images: [homePreviewUrl()] },
+};
 
 export default function Home() {
   return (
@@ -51,7 +65,11 @@ export default function Home() {
       </main>
       <footer className={styles.footer}>
         Made by{" "}
-        <a href="https://alexradu.co/" target="_blank" rel="noopener noreferrer">
+        <a
+          href="https://alexradu.co/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           Alex Radu
         </a>
         , sponsored by{" "}
