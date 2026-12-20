@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_THEME } from "@/lib/theme";
 import { buildUnfurl, parseEventLink, type UnfurlEvent } from "@/lib/unfurl";
 
 const ROOT = "hackclub.rsvp";
@@ -63,6 +64,10 @@ function event(overrides: Partial<UnfurlEvent> = {}): UnfurlEvent {
     confirmed: 0,
     cancelled: false,
     ended: false,
+    description: null,
+    theme: DEFAULT_THEME,
+    logoUrl: null,
+    imageUrl: "https://hackclub.rsvp/api/og/event/hack-night?v=0123456789",
     ...overrides,
   };
 }
@@ -81,9 +86,11 @@ function actions(payload: ReturnType<typeof buildUnfurl>) {
 }
 
 describe("buildUnfurl", () => {
-  it("links the title and shows when and where", () => {
+  it("bolds the title and shows when, where and who", () => {
     const out = texts(buildUnfurl(event(), URL_));
-    expect(out).toContain(`<${URL_}|Hack Night>`);
+    expect(out).toContain("*Hack Night*");
+    expect(out).not.toContain(`<${URL_}|`);
+    expect(out).toContain("Hack Club");
     expect(out).toContain("HQ, Shelburne VT");
     expect(out).toContain("Dec");
   });
@@ -134,5 +141,122 @@ describe("buildUnfurl", () => {
     );
     expect(out).toContain("&lt;!channel&gt; &amp; &lt;https://x.y|z&gt;");
     expect(out).not.toContain("<!channel>");
+  });
+});
+
+function section(payload: ReturnType<typeof buildUnfurl>) {
+  return payload.blocks[0] as {
+    text: { text: string };
+    accessory?: { type: string; image_url: string; alt_text: string };
+  };
+}
+
+describe("buildUnfurl, what the event is", () => {
+  it("shows the first two lines of the description under the title", () => {
+    const description =
+      "Ship a bot.\n\nGet stickers and a hoodie.\nThird line.";
+    expect(section(buildUnfurl(event({ description }), URL_)).text.text).toBe(
+      "*Hack Night*\nShip a bot.\nGet stickers and a hoodie.",
+    );
+  });
+
+  it("cuts a long description at 200 characters", () => {
+    const text = section(
+      buildUnfurl(event({ description: "a".repeat(500) }), URL_),
+    ).text.text;
+    expect(text).toBe(`*Hack Night*\n${"a".repeat(199)}…`);
+  });
+
+  it("escapes the description so it can't ping", () => {
+    const out = texts(
+      buildUnfurl(event({ description: "<!channel> come" }), URL_),
+    );
+    expect(out).toContain("&lt;!channel&gt; come");
+  });
+
+  it("shows the organizer's Slack blurb instead of the description", () => {
+    const theme = { ...DEFAULT_THEME, slackBlurb: "Build a bot, get a hoodie" };
+    const text = section(
+      buildUnfurl(event({ theme, description: "Long text" }), URL_),
+    ).text.text;
+    expect(text).toBe("*Hack Night*\nBuild a bot, get a hoodie");
+  });
+
+  it("shows a PNG or JPEG logo beside the text, never WebP", () => {
+    const logo = "https://hack-night.hackclub.rsvp/logo/ab12.png";
+    expect(
+      section(buildUnfurl(event({ logoUrl: logo }), URL_)).accessory,
+    ).toEqual({ type: "image", image_url: logo, alt_text: "Hack Night logo" });
+    expect(
+      section(
+        buildUnfurl(
+          event({ logoUrl: "https://hack-night.hackclub.rsvp/logo/ab12.webp" }),
+          URL_,
+        ),
+      ).accessory,
+    ).toBeUndefined();
+  });
+
+  it("adds the big preview image only when the organizer turns it on", () => {
+    const off = buildUnfurl(event(), URL_);
+    expect(off.blocks.some((b) => b.type === "image")).toBe(false);
+    const on = buildUnfurl(
+      event({ theme: { ...DEFAULT_THEME, slackImage: true } }),
+      URL_,
+    );
+    expect(on.blocks.find((b) => b.type === "image")).toEqual({
+      type: "image",
+      image_url: "https://hackclub.rsvp/api/og/event/hack-night?v=0123456789",
+      alt_text: "Hack Night",
+    });
+  });
+});
+
+describe("buildUnfurl, the RSVP button", () => {
+  it("uses the event's button label", () => {
+    const theme = { ...DEFAULT_THEME, buttonLabel: "Count me in" };
+    expect(actions(buildUnfurl(event({ theme }), URL_))[0]).toMatchObject({
+      text: { text: "Count me in" },
+    });
+  });
+
+  it("says Join waitlist when full, whatever the label", () => {
+    const theme = { ...DEFAULT_THEME, buttonLabel: "Count me in" };
+    expect(
+      actions(
+        buildUnfurl(event({ theme, capacity: 5, confirmed: 5 }), URL_),
+      )[0],
+    ).toMatchObject({ text: { text: "Join waitlist" } });
+  });
+
+  it.each([
+    ["green", "primary"],
+    ["red", "danger"],
+    ["gray", undefined],
+  ] as const)("is %s when chosen", (slackButton, style) => {
+    const theme = { ...DEFAULT_THEME, slackButton };
+    const [rsvp] = actions(buildUnfurl(event({ theme }), URL_)) as {
+      style?: string;
+    }[];
+    expect(rsvp.style).toBe(style);
+  });
+});
+
+describe("buildUnfurl, the org name", () => {
+  it("leaves the org out when the organizer hides the host", () => {
+    const theme = { ...DEFAULT_THEME, showHost: false };
+    expect(texts(buildUnfurl(event({ theme }), URL_))).not.toContain(
+      "Hack Club",
+    );
+  });
+});
+
+describe("buildUnfurl, mentions", () => {
+  it("never turns a bare @here or @channel into a mention", () => {
+    const text = (
+      buildUnfurl(event({ description: "@here come, @channel too" }), URL_)
+        .blocks[0] as { text: { verbatim?: boolean } }
+    ).text;
+    expect(text.verbatim).toBe(true);
   });
 });

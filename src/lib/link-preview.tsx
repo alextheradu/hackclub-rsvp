@@ -23,7 +23,7 @@ type CardFields = Pick<
 // Changes whenever the card would look different, so apps that cache an
 // image by its URL fetch the new one after an edit.
 export function previewVersion(event: CardFields): string {
-  const { accent, background, mode } = event.theme;
+  const { accent, background, mode, showHost } = event.theme;
   const drawn = [
     event.title,
     event.orgName,
@@ -34,6 +34,7 @@ export function previewVersion(event: CardFields): string {
     accent,
     background,
     mode,
+    showHost,
     event.logoKey,
     event.parentTitle,
     event.parentLogoKey,
@@ -171,11 +172,13 @@ export function eventCard(event: CardFields, logo: string | null) {
         >
           {event.title}
         </div>
-        <div style={{ display: "flex", fontSize: 34, color: colors.muted }}>
-          {event.parentTitle
-            ? `Part of ${event.parentTitle}`
-            : `by ${event.orgName}`}
-        </div>
+        {(event.parentTitle || event.theme.showHost) && (
+          <div style={{ display: "flex", fontSize: 34, color: colors.muted }}>
+            {event.parentTitle
+              ? `Part of ${event.parentTitle}`
+              : `by ${event.orgName}`}
+          </div>
+        )}
       </div>
       <div
         style={{

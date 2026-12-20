@@ -259,3 +259,64 @@ describe("eventCountdown", () => {
     expect(eventCountdown(null, start, now)).toBe("Ended");
   });
 });
+
+describe("Slack preview settings", () => {
+  it("default to a green button, no big image and no blurb", () => {
+    expect(parseTheme({})).toMatchObject({
+      slackButton: "green",
+      slackImage: false,
+      slackBlurb: null,
+    });
+    expect(
+      parseTheme({ slackButton: "pink", slackImage: "yes", slackBlurb: 3 }),
+    ).toMatchObject({
+      slackButton: "green",
+      slackImage: false,
+      slackBlurb: null,
+    });
+  });
+
+  it("keep valid values, with the blurb tidied and capped", () => {
+    expect(
+      parseTheme({
+        slackButton: "red",
+        slackImage: true,
+        slackBlurb: "  Ship   it\nget stickers ",
+      }),
+    ).toMatchObject({
+      slackButton: "red",
+      slackImage: true,
+      slackBlurb: "Ship it get stickers",
+    });
+    expect(parseTheme({ slackBlurb: "x".repeat(300) }).slackBlurb).toHaveLength(
+      200,
+    );
+  });
+
+  it("are read from the design form", () => {
+    expect(
+      parseThemeForm({
+        accent: "#338eda",
+        slackButton: "gray",
+        slackImage: "on",
+        slackBlurb: "  Build a bot ",
+      }),
+    ).toMatchObject({
+      ok: true,
+      theme: {
+        slackButton: "gray",
+        slackImage: true,
+        slackBlurb: "Build a bot",
+      },
+    });
+    expect(
+      parseThemeForm({ accent: "#338eda", slackBlurb: " " }),
+    ).toMatchObject({
+      ok: true,
+      theme: { slackButton: "green", slackImage: false, slackBlurb: null },
+    });
+    expect(
+      parseThemeForm({ accent: "#338eda", slackBlurb: "x".repeat(201) }),
+    ).toMatchObject({ ok: false, field: "slackBlurb" });
+  });
+});

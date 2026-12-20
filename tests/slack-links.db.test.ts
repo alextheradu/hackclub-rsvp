@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import { closePool, getPool } from "@/lib/db";
+import { SlackError } from "@/lib/slack";
 import {
   replyEphemeral,
   type ChatUnfurl,
@@ -153,6 +154,70 @@ describe("unfurlLinks", () => {
       expect(card).toContain("Kickoff call");
       expect(card).toContain(`"value":"${subId}"`);
     }
+  });
+
+  it("dresses a sub-RSVP in its program's Slack settings and logo", async () => {
+    const { eventId } = await setup();
+    await getPool().query(
+      `UPDATE events SET theme = '{"slackButton": "red"}'::jsonb,
+                         logo_key = 'logos/' || id || '/ab12.png',
+                         description = 'Ship a bot. Get a hoodie.'
+       WHERE id = $1`,
+      [eventId],
+    );
+    await addSub(eventId);
+    const chatUnfurl = vi.fn<ChatUnfurl>(async () => ({}));
+    const sub = "https://hackclub.rsvp/hack-night/kickoff";
+    const top = "https://hackclub.rsvp/hack-night";
+    await unfurlLinks(linkEvent([sub, top]), chatUnfurl, ROOT);
+    const unfurls = chatUnfurl.mock.calls[0][0].unfurls as Record<
+      string,
+      unknown
+    >;
+    const card = JSON.stringify(unfurls[sub]);
+    expect(card).toContain('"style":"danger"');
+    expect(card).toContain(
+      '"image_url":"https://hackclub.rsvp/hack-night/logo/ab12.png"',
+    );
+    expect(JSON.stringify(unfurls[top])).toContain("Ship a bot. Get a hoodie.");
+  });
+
+  it("shows a sub-RSVP's own description, not its program's blurb", async () => {
+    const { eventId } = await setup();
+    await getPool().query(
+      `UPDATE events SET theme = '{"slackBlurb": "Build a bot, get a hoodie"}'::jsonb
+       WHERE id = $1`,
+      [eventId],
+    );
+    const subId = await addSub(eventId);
+    await getPool().query(
+      "UPDATE events SET description = 'Intro call for the program' WHERE id = $1",
+      [subId],
+    );
+    const chatUnfurl = vi.fn<ChatUnfurl>(async () => ({}));
+    const url = "https://hackclub.rsvp/hack-night/kickoff";
+    await unfurlLinks(linkEvent([url]), chatUnfurl, ROOT);
+    const card = JSON.stringify(chatUnfurl.mock.calls[0][0].unfurls);
+    expect(card).toContain("Intro call for the program");
+    expect(card).not.toContain("Build a bot");
+  });
+
+  it("retries without images when Slack rejects the unfurl", async () => {
+    const { eventId } = await setup();
+    await getPool().query(
+      "UPDATE events SET logo_key = 'logos/' || id || '/ab12.png' WHERE id = $1",
+      [eventId],
+    );
+    const chatUnfurl = vi
+      .fn<ChatUnfurl>()
+      .mockRejectedValueOnce(new SlackError("invalid_blocks", false))
+      .mockResolvedValueOnce({});
+    const url = "https://hackclub.rsvp/hack-night";
+    expect(await unfurlLinks(linkEvent([url]), chatUnfurl, ROOT)).toBe(1);
+    expect(chatUnfurl).toHaveBeenCalledTimes(2);
+    const retry = JSON.stringify(chatUnfurl.mock.calls[1][0].unfurls);
+    expect(retry).not.toContain("image_url");
+    expect(retry).toContain('"action_id":"rsvp"');
   });
 
   it("keeps a sub-RSVP's link quiet until it and its program are published", async () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PublicEvent } from "@/lib/events";
 import {
   cardWhen,
+  eventCard,
   eventPreviewUrl,
   homePreviewUrl,
   logoDataUrl,
@@ -42,6 +43,9 @@ describe("previewVersion", () => {
     ).not.toBe(base);
     expect(previewVersion(event({ logoKey: "logos/1/a.png" }))).not.toBe(base);
     expect(previewVersion(event({ cancelled: true }))).not.toBe(base);
+    expect(
+      previewVersion(event({ theme: { ...DEFAULT_THEME, showHost: false } })),
+    ).not.toBe(base);
   });
 });
 
@@ -175,5 +179,19 @@ describe("cardWhen", () => {
       }),
     ).toBe("Sun, Jan 10, 2027 · 6:00 PM – 9:00 PM EST");
     expect(cardWhen({ startsAt: null, endsAt: null, timezone: tz })).toBeNull();
+  });
+});
+
+describe("eventCard", () => {
+  it("shows the org unless the organizer hides the host", () => {
+    expect(JSON.stringify(eventCard(event(), null))).toContain("by Club");
+    expect(
+      JSON.stringify(
+        eventCard(
+          event({ theme: { ...DEFAULT_THEME, showHost: false } }),
+          null,
+        ),
+      ),
+    ).not.toContain("by Club");
   });
 });

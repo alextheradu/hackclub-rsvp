@@ -251,6 +251,8 @@ export async function updateThemeAction(
   if (!parsed.ok) return fail(parsed.error, parsed.field);
   if (containsProfanity(parsed.theme.buttonLabel ?? ""))
     return fail(PROFANITY_MESSAGE, "buttonLabel");
+  if (containsProfanity(parsed.theme.slackBlurb ?? ""))
+    return fail(PROFANITY_MESSAGE, "slackBlurb");
 
   const result = await updateEventTheme(user.id, event.id, parsed.theme);
   if (result === "not_member")

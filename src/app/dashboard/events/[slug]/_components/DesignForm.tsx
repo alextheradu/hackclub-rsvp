@@ -9,6 +9,7 @@ import {
   ACCENT_PRESETS,
   BUTTON_LABEL_MAX,
   DEFAULT_THEME,
+  SLACK_BLURB_MAX,
   THEME_FONTS,
   customFontFace,
   normalizeHex,
@@ -54,12 +55,24 @@ type ChoiceKey =
   | "titleCase"
   | "button"
   | "panel"
-  | "logoSize";
+  | "logoSize"
+  | "slackButton";
 
 type Choice = {
   key: ChoiceKey;
   label: string;
   options: { value: string; label: string }[];
+};
+
+// Slack only has these three button colors.
+const SLACK_BUTTON: Choice = {
+  key: "slackButton",
+  label: "Button color",
+  options: [
+    { value: "green", label: "Green" },
+    { value: "red", label: "Red" },
+    { value: "gray", label: "Gray" },
+  ],
 };
 
 const MODE: Choice = {
@@ -545,6 +558,36 @@ export function DesignForm({ slug, initial, url, preview, uploads }: Props) {
                 <span>Hosted by {preview.orgName}</span>
               </label>
             </div>
+          </Section>
+
+          <Section title="Slack preview">
+            {choices(SLACK_BUTTON)}
+            <div className={form.field}>
+              <label className={form.label} htmlFor="slackBlurb">
+                Blurb
+              </label>
+              <input
+                id="slackBlurb"
+                name="slackBlurb"
+                className={form.input}
+                value={theme.slackBlurb ?? ""}
+                placeholder="First lines of the description"
+                maxLength={SLACK_BLURB_MAX}
+                autoComplete="off"
+                onChange={(event) =>
+                  set("slackBlurb", event.target.value || null)
+                }
+              />
+            </div>
+            <label className={form.check}>
+              <input
+                type="checkbox"
+                name="slackImage"
+                checked={theme.slackImage}
+                onChange={(event) => set("slackImage", event.target.checked)}
+              />
+              <span>Big preview image</span>
+            </label>
           </Section>
 
           {state.error && (

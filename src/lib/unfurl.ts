@@ -2,6 +2,7 @@ import { rootDomain } from "@/lib/domain";
 import { formatEventWhen } from "@/lib/format";
 import { escapeSlack } from "@/lib/slack";
 import { parseEventKey } from "@/lib/slug";
+import type { EventTheme } from "@/lib/theme";
 
 // Only links on our own domain unfurl: slug.root, events.root/slug and
 // root/slug, each optionally followed by /<sub> for a sub-RSVP. Custom
@@ -46,19 +47,32 @@ export type UnfurlEvent = {
   confirmed: number;
   cancelled: boolean;
   ended: boolean;
+  description: string | null;
+  // The program's, for a sub-RSVP: it wears its program's design.
+  theme: EventTheme;
+  logoUrl: string | null;
+  // The link-preview card (src/lib/link-preview.tsx).
+  imageUrl: string;
 };
 
-type TextObject = { type: "plain_text" | "mrkdwn"; text: string };
+// verbatim: Slack otherwise turns a bare "@here" into a real mention.
+type TextObject = {
+  type: "plain_text" | "mrkdwn";
+  text: string;
+  verbatim?: boolean;
+};
 type Button = {
   type: "button";
   text: TextObject;
   action_id: string;
   value?: string;
   url?: string;
-  style?: "primary";
+  style?: "primary" | "danger";
 };
+type Image = { type: "image"; image_url: string; alt_text: string };
 export type SlackBlock =
-  | { type: "section"; text: TextObject }
+  | { type: "section"; text: TextObject; accessory?: Image }
+  | Image
   | { type: "context"; elements: TextObject[] }
   | { type: "actions"; elements: Button[] };
 
@@ -73,21 +87,67 @@ function availability(event: UnfurlEvent): string | null {
   return `${left} ${left === 1 ? "spot" : "spots"} left`;
 }
 
+const BLURB_MAX = 200;
+const BUTTON_STYLE = {
+  green: "primary",
+  red: "danger",
+  gray: undefined,
+} as const;
+
+// The organizer's blurb, else the description's first two lines, so the
+// unfurl says what the event is.
+function about(event: UnfurlEvent): string | null {
+  if (event.theme.slackBlurb) return event.theme.slackBlurb;
+  const lines = (event.description ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("\n");
+  if (!lines) return null;
+  return lines.length > BLURB_MAX ? `${lines.slice(0, BLURB_MAX - 1)}…` : lines;
+}
+
 export function buildUnfurl(event: UnfurlEvent, url: string): UnfurlPayload {
   const details = [
     formatEventWhen(event.startsAt, event.endsAt, event.timezone),
     event.locationDisplay,
+    // The page's "Hosted by" switch hides it here too.
+    event.theme.showHost && event.orgName,
     availability(event),
   ].filter((part): part is string => Boolean(part));
 
+  const blurb = about(event);
+  // Slack can't show WebP.
+  const logo =
+    event.logoUrl && /\.(png|jpe?g)$/i.test(event.logoUrl)
+      ? event.logoUrl
+      : null;
   const blocks: SlackBlock[] = [
     {
       type: "section",
       text: {
         type: "mrkdwn",
-        text: `*<${url}|${escapeSlack(event.title)}>*\n${escapeSlack(event.orgName)}`,
+        verbatim: true,
+        text: `*${escapeSlack(event.title)}*${blurb ? `\n${escapeSlack(blurb)}` : ""}`,
       },
+      ...(logo && {
+        accessory: {
+          type: "image",
+          image_url: logo,
+          alt_text: `${event.title} logo`,
+        },
+      }),
     },
+    ...(event.theme.slackImage
+      ? [
+          {
+            type: "image" as const,
+            image_url: event.imageUrl,
+            alt_text: event.title,
+          },
+        ]
+      : []),
     {
       type: "context",
       elements: details.map((text) => ({ type: "plain_text", text })),
@@ -99,10 +159,15 @@ export function buildUnfurl(event: UnfurlEvent, url: string): UnfurlPayload {
     const full = event.capacity !== null && event.confirmed >= event.capacity;
     buttons.push({
       type: "button",
-      text: { type: "plain_text", text: full ? "Join waitlist" : "RSVP" },
+      text: {
+        type: "plain_text",
+        text: full ? "Join waitlist" : (event.theme.buttonLabel ?? "RSVP"),
+      },
       action_id: "rsvp",
       value: String(event.id),
-      style: "primary",
+      ...(BUTTON_STYLE[event.theme.slackButton] && {
+        style: BUTTON_STYLE[event.theme.slackButton],
+      }),
     });
   }
   buttons.push({

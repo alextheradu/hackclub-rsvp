@@ -37,6 +37,8 @@ export const THEME_TITLE_CASES = ["normal", "upper"] as const;
 export const THEME_BUTTONS = ["classic", "flat", "outline"] as const;
 export const THEME_PANELS = ["card", "outline", "plain"] as const;
 export const THEME_LOGO_SIZES = ["sm", "md", "lg"] as const;
+// Slack buttons come in only these: primary (green), danger (red) or plain.
+export const THEME_SLACK_BUTTONS = ["green", "red", "gray"] as const;
 
 export type ThemeMode = (typeof THEME_MODES)[number];
 export type ThemeFont = (typeof THEME_FONTS)[number];
@@ -73,9 +75,15 @@ export type EventTheme = {
   showCountdown: boolean;
   // The "Hosted by" line with the organizer's name.
   showHost: boolean;
+  // How a link to the event unfurls in Slack (src/lib/unfurl.ts).
+  slackButton: (typeof THEME_SLACK_BUTTONS)[number];
+  slackImage: boolean;
+  // Replaces the description in the unfurl.
+  slackBlurb: string | null;
 };
 
 export const BUTTON_LABEL_MAX = 24;
+export const SLACK_BLURB_MAX = 200;
 
 export const DEFAULT_THEME: EventTheme = {
   accent: ACCENT_PRESETS[0].value,
@@ -96,6 +104,9 @@ export const DEFAULT_THEME: EventTheme = {
   showCount: true,
   showCountdown: true,
   showHost: true,
+  slackButton: "green",
+  slackImage: false,
+  slackBlurb: null,
 };
 
 const HEX = /^#[0-9a-f]{6}$/;
@@ -114,10 +125,10 @@ function oneOf<T extends string>(
   return options.includes(value as T) ? (value as T) : fallback;
 }
 
-function cleanLabel(value: unknown): string | null {
+function cleanLabel(value: unknown, max = BUTTON_LABEL_MAX): string | null {
   if (typeof value !== "string") return null;
   const label = value.replace(/\s+/g, " ").trim();
-  return label ? label.slice(0, BUTTON_LABEL_MAX) : null;
+  return label ? label.slice(0, max) : null;
 }
 
 // Tolerant: anything missing or invalid falls back to the default, so a bad
@@ -151,6 +162,9 @@ export function parseTheme(raw: unknown): EventTheme {
     showCount: flag(t.showCount, d.showCount),
     showCountdown: flag(t.showCountdown, d.showCountdown),
     showHost: flag(t.showHost, d.showHost),
+    slackButton: oneOf(THEME_SLACK_BUTTONS, t.slackButton, d.slackButton),
+    slackImage: flag(t.slackImage, d.slackImage),
+    slackBlurb: cleanLabel(t.slackBlurb, SLACK_BLURB_MAX),
   };
 }
 
@@ -159,7 +173,7 @@ export type ParsedThemeForm =
   | {
       ok: false;
       error: string;
-      field: "accent" | "background" | "buttonLabel";
+      field: "accent" | "background" | "buttonLabel" | "slackBlurb";
     };
 
 // Strict: form input that isn't valid is an error, not a silent default.
@@ -192,11 +206,21 @@ export function parseThemeForm(
       error: `Keep the button label under ${BUTTON_LABEL_MAX + 1} characters.`,
     };
   }
+  const blurb = (values.slackBlurb ?? "").replace(/\s+/g, " ").trim();
+  if (blurb.length > SLACK_BLURB_MAX) {
+    return {
+      ok: false,
+      field: "slackBlurb",
+      error: `Keep the Slack blurb under ${SLACK_BLURB_MAX + 1} characters.`,
+    };
+  }
   return {
     ok: true,
     theme: {
       ...parseTheme({ ...values, accent, background }),
       buttonLabel: label || null,
+      slackBlurb: blurb || null,
+      slackImage: values.slackImage === "on",
       showCount: values.showCount === "on",
       showCountdown: values.showCountdown === "on",
       showHost: values.showHost === "on",

@@ -2,8 +2,10 @@ import { q, sql } from "@/lib/db";
 import { rootDomain } from "@/lib/domain";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { createRsvp, RSVP_ERROR_MESSAGES } from "@/lib/rsvps";
-import { escapeSlack, slackApi } from "@/lib/slack";
-import { parseEventKey } from "@/lib/slug";
+import { escapeSlack, slackApi, SlackError } from "@/lib/slack";
+import { eventPreviewUrl } from "@/lib/link-preview";
+import { logoUrl, parseEventKey, type EventKind } from "@/lib/slug";
+import { parseTheme } from "@/lib/theme";
 import {
   buildUnfurl,
   parseEventLink,
@@ -29,7 +31,10 @@ const realChatUnfurl: ChatUnfurl = (args) => slackApi("chat.unfurl", args);
 
 // key is what parseEventLink returns. A sub-RSVP unfurls only once it and
 // its program are both published, the same rule as its page.
-async function loadUnfurlEvent(key: string): Promise<UnfurlEvent | null> {
+async function loadUnfurlEvent(
+  key: string,
+  root: string,
+): Promise<UnfurlEvent | null> {
   const parsed = parseEventKey(key);
   if (!parsed) return null;
   const { slug, sub } = parsed;
@@ -45,9 +50,22 @@ async function loadUnfurlEvent(key: string): Promise<UnfurlEvent | null> {
     confirmed: number;
     cancelled: boolean;
     ended: boolean;
+    slug: string;
+    kind: EventKind;
+    description: string | null;
+    theme: unknown;
+    logo_key: string | null;
+    parent_slug: string | null;
+    parent_kind: EventKind | null;
+    parent_title: string | null;
+    parent_theme: unknown;
+    parent_logo_key: string | null;
   }>(sql`
     SELECT e.id, e.title, o.name AS org_name, e.starts_at, e.ends_at, e.timezone,
-           e.location_display, e.capacity,
+           e.location_display, e.capacity, e.slug, e.kind, e.description,
+           e.theme, e.logo_key, p.slug AS parent_slug, p.kind AS parent_kind,
+           p.title AS parent_title, p.theme AS parent_theme,
+           p.logo_key AS parent_logo_key,
            (SELECT count(*)::int FROM rsvps r
             WHERE r.event_id = e.id AND r.status = 'confirmed') AS confirmed,
            e.cancelled_at IS NOT NULL AS cancelled,
@@ -60,7 +78,41 @@ async function loadUnfurlEvent(key: string): Promise<UnfurlEvent | null> {
             AND p.published_at IS NOT NULL))
       AND e.published_at IS NOT NULL`);
   if (!row) return null;
+  // A sub-RSVP wears its program's design and logo, as on its page.
+  const programTheme = parseTheme(row.parent_theme);
+  // ...but its own description, not the program's pitch.
+  const theme = row.parent_slug
+    ? { ...programTheme, slackBlurb: null }
+    : parseTheme(row.theme);
+  const brand = row.parent_slug
+    ? {
+        kind: row.parent_kind!,
+        slug: row.parent_slug,
+        key: row.parent_logo_key,
+      }
+    : { kind: row.kind, slug: row.slug, key: row.logo_key };
   return {
+    description: row.description,
+    theme,
+    logoUrl: logoUrl({ ...brand, logoKey: brand.key }, root),
+    // Same fields as eventMetadata, so Slack and the page share one image.
+    imageUrl: eventPreviewUrl(
+      {
+        slug: row.slug,
+        parentSlug: row.parent_slug,
+        title: row.title,
+        orgName: row.org_name,
+        startsAt: row.starts_at,
+        endsAt: row.ends_at,
+        timezone: row.timezone,
+        cancelled: row.cancelled,
+        theme,
+        logoKey: row.logo_key,
+        parentTitle: row.parent_title,
+        parentLogoKey: row.parent_logo_key,
+      },
+      root,
+    ),
     id: Number(row.id),
     title: row.title,
     orgName: row.org_name,
@@ -87,6 +139,25 @@ function unfurlTarget(event: LinkSharedEvent): Record<string, string> | null {
   return null;
 }
 
+function withoutImages(
+  unfurls: Record<string, UnfurlPayload>,
+): Record<string, UnfurlPayload> {
+  return Object.fromEntries(
+    Object.entries(unfurls).map(([url, { blocks }]) => [
+      url,
+      {
+        blocks: blocks
+          .filter((block) => block.type !== "image")
+          .map((block) =>
+            block.type === "section"
+              ? { ...block, accessory: undefined }
+              : block,
+          ),
+      },
+    ]),
+  );
+}
+
 export async function unfurlLinks(
   event: LinkSharedEvent,
   chatUnfurl: ChatUnfurl = realChatUnfurl,
@@ -108,13 +179,21 @@ export async function unfurlLinks(
   for (const url of urls) {
     const key = parseEventLink(url, root);
     if (!key) continue;
-    if (!cache.has(key)) cache.set(key, await loadUnfurlEvent(key));
+    if (!cache.has(key)) cache.set(key, await loadUnfurlEvent(key, root));
     const found = cache.get(key);
     if (found) unfurls[url] = buildUnfurl(found, url);
   }
 
   const count = Object.keys(unfurls).length;
-  if (count > 0) await chatUnfurl({ ...target, unfurls });
+  if (count === 0) return 0;
+  try {
+    await chatUnfurl({ ...target, unfurls });
+  } catch (error) {
+    // Slack can refuse the whole call when it can't fetch an image (logo
+    // storage down, a slow first render), so try once more without them.
+    if (!(error instanceof SlackError)) throw error;
+    await chatUnfurl({ ...target, unfurls: withoutImages(unfurls) });
+  }
   return count;
 }
 
