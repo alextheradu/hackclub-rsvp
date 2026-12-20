@@ -2,12 +2,12 @@
 # a multi-arch build. The standalone output is plain JavaScript (sharp is
 # removed below), so one native build serves both amd64 and arm64 and nothing
 # runs under emulation except the tiny runner setup.
-FROM --platform=$BUILDPLATFORM node:26.12.1-alpine AS deps
+FROM --platform=$BUILDPLATFORM node:26.15.1-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --no-audit --no-fund
 
-FROM --platform=$BUILDPLATFORM node:26.12.1-alpine AS builder
+FROM --platform=$BUILDPLATFORM node:26.15.1-alpine AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
@@ -34,14 +34,19 @@ RUN --mount=type=cache,target=/app/.next/cache \
     && rm -rf .next/standalone/node_modules/sharp .next/standalone/node_modules/@img \
     && ! find .next/standalone -name "*.node" | grep -q .
 
-FROM node:26.12.1-alpine AS runner
+FROM node:26.15.1-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0
 
-RUN addgroup -S -g 1001 nodejs && adduser -S -u 1001 -G nodejs nextjs
+# Patch OS packages past the base image's snapshot, and drop npm: the server
+# runs on plain node, and npm's bundled deps (tar, glob, undici...) are most of
+# what the image scanner flags.
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
+    && addgroup -S -g 1001 nodejs && adduser -S -u 1001 -G nodejs nextjs
 
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./

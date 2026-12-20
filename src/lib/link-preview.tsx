@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { rootDomain } from "@/lib/domain";
 import type { PublicEvent } from "@/lib/events";
 import { eventKey } from "@/lib/slug";
-import { formatEventWhen } from "@/lib/format";
+import { dateTile, formatEventWhen } from "@/lib/format";
+import type { ObjectStorage } from "@/lib/r2";
 import { themeMode } from "@/lib/theme";
 
 type CardFields = Pick<
@@ -56,6 +57,76 @@ export function homePreviewUrl(root: string = rootDomain()): string {
   return `https://${root}/api/og/home`;
 }
 
+// Width and height from a PNG or JPEG header, or null if unreadable.
+function imageSize(
+  bytes: Uint8Array,
+): { width: number; height: number } | null {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length >= 24 && view.getUint32(12) === 0x49484452) {
+    return { width: view.getUint32(16), height: view.getUint32(20) };
+  }
+  // JPEG: walk the segments to the start-of-frame marker.
+  let i = 2;
+  while (i + 9 <= bytes.length && bytes[i] === 0xff) {
+    const marker = bytes[i + 1];
+    const isFrame =
+      marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
+    if (isFrame) {
+      return { width: view.getUint16(i + 7), height: view.getUint16(i + 5) };
+    }
+    i += 2 + view.getUint16(i + 2);
+  }
+  return null;
+}
+
+// Rasterizing is sized by pixels, not bytes: a 197 KB flat 8000x8000 PNG
+// took the server to 755 MB. Bigger logos are left off the card.
+const LOGO_MAX_SIDE = 1024;
+
+// Satori draws PNG and JPEG only; anything else, or storage being down,
+// leaves the logo off rather than failing the card.
+export async function logoDataUrl(
+  key: string | null,
+  storage: ObjectStorage | null,
+): Promise<string | null> {
+  if (!key || !storage) return null;
+  try {
+    const object = await storage.get(key);
+    if (!object || !["image/png", "image/jpeg"].includes(object.contentType))
+      return null;
+    const size = imageSize(object.bytes);
+    if (!size || size.width > LOGO_MAX_SIDE || size.height > LOGO_MAX_SIDE)
+      return null;
+    const base64 = Buffer.from(object.bytes).toString("base64");
+    return `data:${object.contentType};base64,${base64}`;
+  } catch {
+    return null;
+  }
+}
+
+// A multi-day event's full line ("Tue, Jan 5, 2027 · 12:00 AM EST to Sun,
+// Feb 28, ...") runs into the corner text, so the card shows just its days.
+export function cardWhen(
+  event: Pick<CardFields, "startsAt" | "endsAt" | "timezone">,
+): string | null {
+  const { startsAt, endsAt, timezone } = event;
+  if (!startsAt && !endsAt) return null;
+  const full = formatEventWhen(startsAt, endsAt, timezone);
+  if (!startsAt || !endsAt) return full;
+  const from = dateTile(startsAt, timezone);
+  const to = dateTile(endsAt, timezone);
+  if (
+    `${from.month} ${from.day} ${from.year}` ===
+    `${to.month} ${to.day} ${to.year}`
+  )
+    return full;
+  const start =
+    from.year === to.year
+      ? `${from.month} ${from.day}`
+      : `${from.month} ${from.day}, ${from.year}`;
+  return `${start} – ${to.month} ${to.day}, ${to.year}`;
+}
+
 // Satori can't read oklch, so the page's neutrals are written out as hex.
 const NEUTRALS = {
   dark: { background: "#121216", text: "#f5f5f7", muted: "#a1a1aa" },
@@ -67,11 +138,7 @@ export const CARD_SIZE = { width: 1200, height: 630 };
 export function eventCard(event: CardFields, logo: string | null) {
   const colors = NEUTRALS[themeMode(event.theme)];
   const background = event.theme.background ?? colors.background;
-  const when =
-    event.startsAt || event.endsAt
-      ? formatEventWhen(event.startsAt, event.endsAt, event.timezone)
-      : null;
-  const line = event.cancelled ? "Cancelled" : when;
+  const line = event.cancelled ? "Cancelled" : cardWhen(event);
   return (
     <div
       style={{
@@ -115,11 +182,20 @@ export function eventCard(event: CardFields, logo: string | null) {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
+          gap: 32,
           fontSize: 30,
           color: colors.muted,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+        <div
+          style={{
+            display: "flex",
+            flex: 1,
+            minWidth: 0,
+            alignItems: "center",
+            gap: 16,
+          }}
+        >
           {line && (
             <div
               style={{
@@ -132,7 +208,9 @@ export function eventCard(event: CardFields, logo: string | null) {
           )}
           {line}
         </div>
-        <div style={{ display: "flex", fontSize: 26 }}>hackclub.rsvp</div>
+        <div style={{ display: "flex", flexShrink: 0, fontSize: 26 }}>
+          hackclub.rsvp
+        </div>
       </div>
     </div>
   );
@@ -154,8 +232,22 @@ export function homeCard(mark: string) {
         color: colors.text,
       }}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={mark} alt="" width={112} height={112} />
+      {/* The plain mark on a red tile: the prod rasterizer (resvg) draws
+          nothing for icon-rounded.svg's mask and gradient. */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: 112,
+          height: 112,
+          borderRadius: 26,
+          background: "#ec3750",
+        }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={mark} alt="" width={40} height={65} />
+      </div>
       <div style={{ display: "flex", fontSize: 104, letterSpacing: "-0.04em" }}>
         hackclub.rsvp
       </div>

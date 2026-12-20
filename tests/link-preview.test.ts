@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { PublicEvent } from "@/lib/events";
 import {
+  cardWhen,
   eventPreviewUrl,
   homePreviewUrl,
+  logoDataUrl,
   previewVersion,
 } from "@/lib/link-preview";
+import type { ObjectStorage } from "@/lib/r2";
 import { DEFAULT_THEME } from "@/lib/theme";
 
 function event(overrides: Partial<PublicEvent> = {}): PublicEvent {
@@ -60,5 +63,117 @@ describe("homePreviewUrl", () => {
     expect(homePreviewUrl("hackclub.rsvp")).toBe(
       "https://hackclub.rsvp/api/og/home",
     );
+  });
+});
+
+// Just the header bytes the size check reads.
+function png(width: number, height: number): Uint8Array {
+  const bytes = new Uint8Array(33);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+  bytes.set([0x49, 0x48, 0x44, 0x52], 12);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  return bytes;
+}
+
+function jpeg(width: number, height: number): Uint8Array {
+  return new Uint8Array([
+    0xff,
+    0xd8,
+    0xff,
+    0xe0,
+    0x00,
+    0x04,
+    0x00,
+    0x00,
+    0xff,
+    0xc0,
+    0x00,
+    0x11,
+    0x08,
+    height >> 8,
+    height & 255,
+    width >> 8,
+    width & 255,
+    0x03,
+  ]);
+}
+
+function storage(bytes: Uint8Array, contentType: string): ObjectStorage {
+  return {
+    get: async () => ({ bytes, contentType }),
+    put: async () => {},
+    delete: async () => {},
+  };
+}
+
+describe("logoDataUrl", () => {
+  it("embeds a normal-size PNG or JPEG logo", async () => {
+    expect(await logoDataUrl("k", storage(png(512, 256), "image/png"))).toMatch(
+      /^data:image\/png;base64,/,
+    );
+    expect(
+      await logoDataUrl("k", storage(jpeg(800, 600), "image/jpeg")),
+    ).toMatch(/^data:image\/jpeg;base64,/);
+  });
+
+  it("leaves out a logo over 1024px on a side, which would blow up memory", async () => {
+    expect(
+      await logoDataUrl("k", storage(png(8000, 8000), "image/png")),
+    ).toBeNull();
+    expect(
+      await logoDataUrl("k", storage(jpeg(4000, 300), "image/jpeg")),
+    ).toBeNull();
+  });
+
+  it("leaves out WebP, unreadable images, missing keys and storage errors", async () => {
+    expect(
+      await logoDataUrl("k", storage(png(10, 10), "image/webp")),
+    ).toBeNull();
+    expect(
+      await logoDataUrl("k", storage(new Uint8Array(4), "image/png")),
+    ).toBeNull();
+    expect(
+      await logoDataUrl(null, storage(png(10, 10), "image/png")),
+    ).toBeNull();
+    const down: ObjectStorage = {
+      ...storage(png(10, 10), "image/png"),
+      get: async () => {
+        throw new Error("down");
+      },
+    };
+    expect(await logoDataUrl("k", down)).toBeNull();
+  });
+});
+
+describe("cardWhen", () => {
+  const tz = "America/New_York";
+  it("shortens a multi-day event to its days", () => {
+    expect(
+      cardWhen({
+        startsAt: new Date("2027-01-05T05:00:00Z"),
+        endsAt: new Date("2027-03-01T04:59:00Z"),
+        timezone: tz,
+      }),
+    ).toBe("Jan 5 – Feb 28, 2027");
+    expect(
+      cardWhen({
+        startsAt: new Date("2026-12-28T17:00:00Z"),
+        endsAt: new Date("2027-01-03T17:00:00Z"),
+        timezone: tz,
+      }),
+    ).toBe("Dec 28, 2026 – Jan 3, 2027");
+  });
+
+  it("keeps the full line for a one-day event, and nothing with no dates", () => {
+    expect(
+      cardWhen({
+        startsAt: new Date("2027-01-10T23:00:00Z"),
+        endsAt: new Date("2027-01-11T02:00:00Z"),
+        timezone: tz,
+      }),
+    ).toBe("Sun, Jan 10, 2027 · 6:00 PM – 9:00 PM EST");
+    expect(cardWhen({ startsAt: null, endsAt: null, timezone: tz })).toBeNull();
   });
 });

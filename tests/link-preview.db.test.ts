@@ -101,3 +101,24 @@ describe("link preview metadata", () => {
     });
   });
 });
+
+describe("a sub-RSVP's preview", () => {
+  it("changes with its program's design, which the sub-RSVP wears", async () => {
+    await seed(true);
+    const pool = getPool();
+    await pool.query(
+      `INSERT INTO events (org_id, parent_id, slug, title, kind, published_at)
+       SELECT org_id, id, 'kickoff', 'Kickoff', 'ysws', now()
+       FROM events WHERE slug = 'hack-night'`,
+    );
+    const imageOf = async () => {
+      const meta = await eventMetadata("hack-night", "kickoff");
+      return (meta.openGraph?.images as { url: string }[])[0].url;
+    };
+    const before = await imageOf();
+    await pool.query(
+      `UPDATE events SET theme = '{"accent": "#00aa55"}'::jsonb WHERE slug = 'hack-night'`,
+    );
+    expect(await imageOf()).not.toBe(before);
+  });
+});

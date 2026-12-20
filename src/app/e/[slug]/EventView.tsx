@@ -63,12 +63,15 @@ export async function eventMetadata(
 ): Promise<Metadata> {
   const loaded = await loadEvent(slug, sub);
   if (!loaded) return { title: "Event not found" };
-  const { event, published, url } = loaded;
+  const { event, parent, published, url } = loaded;
   const when = formatEventWhen(event.startsAt, event.endsAt, event.timezone);
   const description =
     event.description?.slice(0, 200) || `${event.orgName} · ${when}`;
   // A draft's title must not leak through its preview image.
-  const image = published ? eventPreviewUrl(event) : null;
+  // A sub-RSVP wears its program's design, so its card does too.
+  const image = published
+    ? eventPreviewUrl({ ...event, theme: (parent ?? event).theme })
+    : null;
   return {
     title: `${event.title} · ${rootDomain()}`,
     description,
