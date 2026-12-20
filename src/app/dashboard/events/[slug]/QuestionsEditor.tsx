@@ -78,7 +78,13 @@ export function QuestionsEditor({
   }
 
   return (
-    <form action={formAction} className={form.form} aria-busy={pending}>
+    <form
+      action={formAction}
+      // React's post-action reset would show Short answer for every type.
+      onReset={(event) => event.preventDefault()}
+      className={form.form}
+      aria-busy={pending}
+    >
       <input
         type="hidden"
         name="questions"
