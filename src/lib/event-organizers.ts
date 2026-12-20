@@ -1,8 +1,7 @@
 import { q, sql } from "@/lib/db";
 import { canManageEvent } from "@/lib/events";
+import { hit } from "@/lib/ratelimit";
 
-// How someone runs the event: through its org, through its program, or
-// added to this event. Only "event" can be removed from this event's page.
 export type OrganizerSource = "org" | "program" | "event";
 
 export type Organizer = {
@@ -70,4 +69,58 @@ export async function listOrganizers(
       createdAt: i.created_at,
     })),
   };
+}
+
+export type AddOrganizerResult =
+  "added" | "invited" | "already" | "invalid" | "not_member" | "rate_limited";
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export async function addOrganizer(
+  userId: number,
+  eventId: number,
+  rawEmail: string,
+): Promise<AddOrganizerResult> {
+  if (!(await canManageEvent(userId, eventId))) return "not_member";
+  if (!(await hit(`add-organizer:user:${userId}`, 20, 3600)).allowed) {
+    return "rate_limited";
+  }
+  const email = rawEmail.trim();
+  if (email.length > 254 || !EMAIL.test(email)) return "invalid";
+
+  // Only a verified, unbanned account may be added on its email alone.
+  const found = await q().maybe<{ id: string }>(sql`
+    SELECT id FROM users
+    WHERE lower(trim(email)) = lower(${email})
+      AND email_verified = true AND banned_at IS NULL
+    ORDER BY created_at DESC, id DESC
+    LIMIT 1`);
+  if (found) {
+    // Through the org or the program already; a site admin (role 'admin')
+    // who only joined to look after it still gets added for real.
+    const manages = await q().exec(sql`
+      SELECT 1 FROM event_managers
+      WHERE event_id = ${eventId} AND user_id = ${found.id} AND role <> 'admin'`);
+    if (manages) return "already";
+    const inserted = await q().exec(sql`
+      INSERT INTO event_organizers (event_id, user_id, added_by)
+      VALUES (${eventId}, ${found.id}, ${userId})
+      ON CONFLICT (event_id, user_id) DO NOTHING`);
+    if (!inserted) return "already";
+    await q().exec(sql`
+      DELETE FROM event_invites
+      WHERE event_id = ${eventId} AND lower(email) = lower(${email})`);
+    return "added";
+  }
+
+  try {
+    await q().exec(sql`
+      INSERT INTO event_invites (event_id, email, invited_by)
+      VALUES (${eventId}, ${email}, ${userId})`);
+    return "invited";
+  } catch (error) {
+    // One pending invite per event and email, any case.
+    if ((error as { code?: string }).code === "23505") return "already";
+    throw error;
+  }
 }
