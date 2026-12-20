@@ -5,11 +5,11 @@ import { isAdminEmail } from "@/lib/admin";
 import { getRoster, getRosterCounts } from "@/lib/roster";
 import { parseRosterFilter } from "@/lib/roster-filter";
 import { RosterSkeleton, RosterView } from "../_components/RosterView";
-import { getManagedEvent } from "../data";
+import { getEventCounts, getManagedEvent } from "../data";
 
 type Props = PageProps<"/dashboard/events/[slug]/roster">;
 
-export const metadata: Metadata = { title: "Roster" };
+export const metadata: Metadata = { title: "Guests" };
 
 async function Roster({
   params,
@@ -19,9 +19,10 @@ async function Roster({
   const filter = parseRosterFilter(await searchParams);
   const { user, event } = await getManagedEvent(slug);
 
-  const [roster, counts] = await Promise.all([
+  const [roster, counts, totals] = await Promise.all([
     getRoster(user.id, event.id, filter),
     getRosterCounts(user.id, event.id, filter.q),
+    getEventCounts(event.id),
   ]);
   if (!roster || !counts) notFound();
 
@@ -31,6 +32,11 @@ async function Roster({
       filter={filter}
       roster={roster}
       counts={counts}
+      recipients={
+        event.cancelled
+          ? null
+          : totals.confirmedCount + totals.waitlistedCount
+      }
       canDelete={isAdminEmail(user.email)}
     />
   );

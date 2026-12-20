@@ -114,6 +114,8 @@ export type EventSummary = {
   capacity: number | null;
   confirmedCount: number;
   waitlistedCount: number;
+  parentSlug: string | null;
+  parentTitle: string | null;
 };
 
 export async function createOrg(
@@ -158,12 +160,13 @@ export async function createEvent(
   try {
     return await withTx(async (client) => {
       const db = q(client);
-      const isMember = await db.exec(sql`
-        SELECT 1 FROM org_members WHERE org_id = ${event.orgId} AND user_id = ${userId}`);
-      if (!isMember) {
-        return { ok: false as const, reason: "not_member" as const };
-      }
-      if (parentId !== null) {
+      if (parentId === null) {
+        const isMember = await db.exec(sql`
+          SELECT 1 FROM org_members WHERE org_id = ${event.orgId} AND user_id = ${userId}`);
+        if (!isMember) {
+          return { ok: false as const, reason: "not_member" as const };
+        }
+      } else {
         // FOR SHARE: the parent can't be cancelled while this is added, or
         // the new sub-RSVP would be left out of that cancellation.
         const parent = await db.exec(sql`
@@ -172,6 +175,12 @@ export async function createEvent(
             AND parent_id IS NULL AND kind = 'ysws' AND cancelled_at IS NULL
           FOR SHARE`);
         if (!parent) return { ok: false as const, reason: "parent" as const };
+        // Whoever runs the program, including someone added to just it.
+        const runsParent = await db.exec(sql`
+          SELECT 1 FROM event_managers WHERE event_id = ${parentId} AND user_id = ${userId}`);
+        if (!runsParent) {
+          return { ok: false as const, reason: "not_member" as const };
+        }
       }
       const row = await db.one<{ id: string }>(sql`
         INSERT INTO events
@@ -207,6 +216,8 @@ type SummaryRow = {
   capacity: number | null;
   confirmed: number;
   waitlisted: number;
+  parent_slug: string | null;
+  parent_title: string | null;
 };
 
 const toSummary = (row: SummaryRow): EventSummary => ({
@@ -224,6 +235,8 @@ const toSummary = (row: SummaryRow): EventSummary => ({
   capacity: row.capacity,
   confirmedCount: row.confirmed,
   waitlistedCount: row.waitlisted,
+  parentSlug: row.parent_slug,
+  parentTitle: row.parent_title,
 });
 
 export async function listEventsForUser(
@@ -232,10 +245,11 @@ export async function listEventsForUser(
   const rows = await q().many<SummaryRow>(sql`
     SELECT e.id, e.parent_id, e.slug, e.title, e.kind, e.starts_at, e.ends_at, e.timezone, o.name AS org_name,
            e.cancelled_at IS NOT NULL AS cancelled,
-           e.published_at IS NOT NULL AS published, e.capacity, c.confirmed, c.waitlisted
+           e.published_at IS NOT NULL AS published, e.capacity, c.confirmed, c.waitlisted,
+           p.slug AS parent_slug, p.title AS parent_title
     FROM events e
     JOIN orgs o ON o.id = e.org_id
-    JOIN org_members m ON m.org_id = e.org_id
+    LEFT JOIN events p ON p.id = e.parent_id
     CROSS JOIN LATERAL (
       SELECT count(*) FILTER (WHERE r.status = 'confirmed')::int AS confirmed,
              count(*) FILTER (WHERE r.status = 'waitlisted')::int AS waitlisted
@@ -244,7 +258,9 @@ export async function listEventsForUser(
     ) c
     -- role 'admin' is a site admin who joined via the admin panel; those
     -- events aren't theirs, so they stay out of "Your events".
-    WHERE m.user_id = ${userId} AND m.role <> 'admin'
+    WHERE EXISTS (
+      SELECT 1 FROM event_managers m
+      WHERE m.event_id = e.id AND m.user_id = ${userId} AND m.role <> 'admin')
     ORDER BY e.starts_at ASC, e.id ASC`);
   return rows.map(toSummary);
 }
@@ -256,9 +272,11 @@ export async function listSubRsvps(parentId: number): Promise<EventSummary[]> {
   const rows = await q().many<SummaryRow>(sql`
     SELECT e.id, e.parent_id, e.slug, e.title, e.kind, e.starts_at, e.ends_at, e.timezone, o.name AS org_name,
            e.cancelled_at IS NOT NULL AS cancelled,
-           e.published_at IS NOT NULL AS published, e.capacity, c.confirmed, c.waitlisted
+           e.published_at IS NOT NULL AS published, e.capacity, c.confirmed, c.waitlisted,
+           p.slug AS parent_slug, p.title AS parent_title
     FROM events e
     JOIN orgs o ON o.id = e.org_id
+    LEFT JOIN events p ON p.id = e.parent_id
     CROSS JOIN LATERAL (
       SELECT count(*) FILTER (WHERE r.status = 'confirmed')::int AS confirmed,
              count(*) FILTER (WHERE r.status = 'waitlisted')::int AS waitlisted
@@ -455,9 +473,8 @@ export async function canManageEvent(
   eventId: number,
 ): Promise<boolean> {
   const rows = await q().exec(sql`
-    SELECT 1 FROM events e
-    JOIN org_members m ON m.org_id = e.org_id
-    WHERE e.id = ${eventId} AND m.user_id = ${userId}`);
+    SELECT 1 FROM event_managers
+    WHERE event_id = ${eventId} AND user_id = ${userId}`);
   return rows > 0;
 }
 
@@ -494,8 +511,9 @@ export async function queueBroadcast(
     const db = q(client);
     const event = await db.maybe<{ cancelled_at: Date | null }>(sql`
       SELECT e.cancelled_at FROM events e
-      JOIN org_members m ON m.org_id = e.org_id
-      WHERE e.id = ${eventId} AND m.user_id = ${userId}
+      WHERE e.id = ${eventId} AND EXISTS (
+        SELECT 1 FROM event_managers m
+        WHERE m.event_id = e.id AND m.user_id = ${userId})
       FOR UPDATE OF e`);
     if (!event) return { ok: false as const, reason: "not_member" as const };
     if (event.cancelled_at !== null)
@@ -534,8 +552,8 @@ export async function cancelEvent(
       SELECT e.cancelled_at FROM events e
       WHERE e.id = ${eventId}
         AND (${userId}::bigint IS NULL OR EXISTS (
-          SELECT 1 FROM org_members m
-          WHERE m.org_id = e.org_id AND m.user_id = ${userId}::bigint))
+          SELECT 1 FROM event_managers m
+          WHERE m.event_id = e.id AND m.user_id = ${userId}::bigint))
       FOR UPDATE`);
     if (!event) return "not_member";
     if (event.cancelled_at !== null) return "already_cancelled";
@@ -647,8 +665,9 @@ export async function updateEvent(
       SELECT e.cancelled_at, e.starts_at, e.ends_at, e.timezone,
              e.location_display, e.online_url
       FROM events e
-      JOIN org_members m ON m.org_id = e.org_id
-      WHERE e.id = ${eventId} AND m.user_id = ${userId}
+      WHERE e.id = ${eventId} AND EXISTS (
+        SELECT 1 FROM event_managers m
+        WHERE m.event_id = e.id AND m.user_id = ${userId})
       FOR UPDATE OF e`);
     if (!event) return { ok: false as const, reason: "not_member" as const };
     if (event.cancelled_at !== null)
@@ -717,8 +736,9 @@ export async function updateEventTheme(
 ): Promise<"ok" | "not_member"> {
   const rows = await q().exec(sql`
     UPDATE events e SET theme = ${JSON.stringify(theme)}::jsonb
-    FROM org_members m
-    WHERE m.org_id = e.org_id AND m.user_id = ${userId} AND e.id = ${eventId}`);
+    WHERE e.id = ${eventId} AND EXISTS (
+      SELECT 1 FROM event_managers m
+      WHERE m.event_id = e.id AND m.user_id = ${userId})`);
   return rows > 0 ? "ok" : "not_member";
 }
 
@@ -729,7 +749,8 @@ export async function updateEventQuestions(
 ): Promise<"ok" | "not_member"> {
   const rows = await q().exec(sql`
     UPDATE events e SET questions = ${JSON.stringify(questions)}::jsonb
-    FROM org_members m
-    WHERE m.org_id = e.org_id AND m.user_id = ${userId} AND e.id = ${eventId}`);
+    WHERE e.id = ${eventId} AND EXISTS (
+      SELECT 1 FROM event_managers m
+      WHERE m.event_id = e.id AND m.user_id = ${userId})`);
   return rows > 0 ? "ok" : "not_member";
 }

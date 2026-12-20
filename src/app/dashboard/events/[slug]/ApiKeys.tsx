@@ -78,7 +78,7 @@ export function ApiKeys({ slug, keys }: { slug: string; keys: Key[] }) {
         </label>
         <button
           type="submit"
-          className={`${buttons.btn} ${buttons.ghost}`}
+          className={buttons.btn}
           disabled={pending}
           aria-busy={pending}
         >

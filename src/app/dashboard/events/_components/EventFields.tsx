@@ -42,7 +42,8 @@ type Props = {
   error: FieldError;
   afterTitle?: ReactNode;
   onTitleChange?: (title: string) => void;
-  capacityHint?: string;
+  // The settings tab edits capacity on the Registration tab instead.
+  showCapacity?: boolean;
 };
 
 export function EventFields({
@@ -51,7 +52,7 @@ export function EventFields({
   error,
   afterTitle,
   onTitleChange,
-  capacityHint = "Extra RSVPs join the waitlist.",
+  showCapacity = true,
 }: Props) {
   const zones = useTimeZones();
 
@@ -140,27 +141,29 @@ export function EventFields({
           </datalist>
           <ErrorText name="timezone" error={error} />
         </div>
-        <div className={styles.field}>
-          <div className={styles.labelRow}>
-            <label className={styles.label} htmlFor="capacity">
-              Capacity <span className={styles.optional}>optional</span>
-            </label>
-            <Hint>{capacityHint}</Hint>
+        {showCapacity && (
+          <div className={styles.field}>
+            <div className={styles.labelRow}>
+              <label className={styles.label} htmlFor="capacity">
+                Capacity <span className={styles.optional}>optional</span>
+              </label>
+              <Hint>Extra RSVPs join a waitlist.</Hint>
+            </div>
+            <input
+              id="capacity"
+              name="capacity"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={100000}
+              className={styles.input}
+              defaultValue={values.capacity}
+              placeholder="No limit"
+              {...invalidProps("capacity", error)}
+            />
+            <ErrorText name="capacity" error={error} />
           </div>
-          <input
-            id="capacity"
-            name="capacity"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={100000}
-            className={styles.input}
-            defaultValue={values.capacity}
-            placeholder="No limit"
-            {...invalidProps("capacity", error)}
-          />
-          <ErrorText name="capacity" error={error} />
-        </div>
+        )}
       </div>
 
       {kind === "ysws" ? (

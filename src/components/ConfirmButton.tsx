@@ -13,8 +13,9 @@ type Props = {
   danger?: boolean;
 };
 
-// A submit button for destructive server actions: the first click arms it,
-// the second submits the form it sits in. Moving focus away disarms it.
+// A submit button for actions that are hard to take back: the first click
+// arms it, the second submits the form it sits in. Moving focus away disarms
+// it. danger={false} makes it the form's main (primary) button instead.
 export function ConfirmButton({
   label,
   confirmLabel,
@@ -27,7 +28,7 @@ export function ConfirmButton({
   return (
     <button
       type={armed ? "submit" : "button"}
-      className={`${buttons.btn} ${buttons.ghost} ${danger ? buttons.danger : ""}`}
+      className={`${buttons.btn} ${danger ? `${buttons.ghost} ${buttons.danger}` : buttons.primary}`}
       onClick={armed ? undefined : () => setArmed(true)}
       onBlur={pending ? undefined : () => setArmed(false)}
       disabled={pending}

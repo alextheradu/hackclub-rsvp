@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { PublicEvent } from "@/lib/events";
-import { eventFormValues, parseEventChanges } from "@/lib/event-form";
+import {
+  eventFormValues,
+  mergeEventForm,
+  parseEventChanges,
+} from "@/lib/event-form";
 import { DEFAULT_THEME } from "@/lib/theme";
 
 const event: PublicEvent = {
@@ -122,6 +126,36 @@ describe("eventFormValues", () => {
     expect(parse(on)).toBe(true);
     // An unticked box is simply absent from the submitted form.
     expect(parse(eventFormValues(program))).toBe(false);
+  });
+});
+
+describe("mergeEventForm", () => {
+  const saved = eventFormValues(event);
+
+  it("keeps fields the form didn't send", () => {
+    const merged = mergeEventForm(saved, {
+      fields: "capacity",
+      capacity: "80",
+    });
+    expect(merged.capacity).toBe("80");
+    expect(merged.title).toBe("Counterspell");
+    expect(merged.feedbackEnabled).toBe("on");
+  });
+
+  it("clears a listed checkbox the browser left out", () => {
+    const merged = mergeEventForm(saved, {
+      fields: "slackChannel,feedbackEnabled",
+      slackChannel: "C0EVENTS1",
+    });
+    expect(merged.feedbackEnabled).toBe("");
+    expect(merged.slackChannel).toBe("C0EVENTS1");
+  });
+
+  it("changes nothing it wasn't told about", () => {
+    expect(mergeEventForm(saved, { title: "New" })).toEqual({
+      ...saved,
+      title: "New",
+    });
   });
 });
 

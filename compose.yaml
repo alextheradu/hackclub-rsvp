@@ -1,0 +1,26 @@
+# Local dev database. Start with `docker compose up -d --wait`, then set
+# DATABASE_URL=postgres://rsvp:rsvp@localhost:5435/rsvp and run `npm run migrate`.
+# Same major version as prod (Postgres 18 on Orchard).
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: rsvp
+      POSTGRES_PASSWORD: rsvp
+      POSTGRES_DB: rsvp
+    # Loopback only, so the throwaway password never faces the network.
+    # 5435 because 5432-5434 are often taken by other local Postgres containers.
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql/18/docker.
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rsvp -d rsvp"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    # No restart policy on purpose: it only runs when you start it.
+
+volumes:
+  db:

@@ -51,9 +51,8 @@ async function isEventMember(
   eventId: number,
 ): Promise<boolean> {
   const rows = await db.exec(sql`
-    SELECT 1 FROM events e
-    JOIN org_members m ON m.org_id = e.org_id
-    WHERE e.id = ${eventId} AND m.user_id = ${userId}`);
+    SELECT 1 FROM event_managers
+    WHERE event_id = ${eventId} AND user_id = ${userId}`);
   return rows > 0;
 }
 
@@ -108,9 +107,10 @@ export async function getRecentRsvps(
     SELECT r.id, COALESCE(u.slack_name, u.name) AS name, u.email, u.slack_id, u.avatar_url, r.status, r.created_at, r.answers
     FROM rsvps r
     JOIN users u ON u.id = r.user_id
-    JOIN events e ON e.id = r.event_id
-    JOIN org_members m ON m.org_id = e.org_id AND m.user_id = ${userId}
     WHERE r.event_id = ${eventId} AND r.status <> 'cancelled'
+      AND EXISTS (
+        SELECT 1 FROM event_managers m
+        WHERE m.event_id = r.event_id AND m.user_id = ${userId})
     ORDER BY r.created_at DESC, r.id DESC
     LIMIT ${limit}`);
   return rows.map(toEntry);
@@ -127,8 +127,10 @@ export async function getRsvpDays(
     SELECT r.created_at, e.timezone
     FROM rsvps r
     JOIN events e ON e.id = r.event_id
-    JOIN org_members m ON m.org_id = e.org_id AND m.user_id = ${userId}
     WHERE r.event_id = ${eventId} AND r.status <> 'cancelled'
+      AND EXISTS (
+        SELECT 1 FROM event_managers m
+        WHERE m.event_id = e.id AND m.user_id = ${userId})
     ORDER BY r.created_at`);
   const counts = new Map<string, number>();
   for (const row of rows) {

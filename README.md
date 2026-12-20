@@ -31,7 +31,7 @@ already made a site for your ysws? you can [embed an rsvp card](https://hackclub
 you'll need:
 
 - node 26 (see `.nvmrc`)
-- a postgres database
+- a postgres database (`docker compose up -d --wait` starts one from `compose.yaml`, see below)
 - a Hack Club Auth app (make one at [auth.hackclub.com](https://auth.hackclub.com)) with `http://localhost:3000/oauth/callback` as a redirect uri
 
 run:
@@ -40,14 +40,23 @@ run:
 cp .env.example .env
 ```
 
+if you're using the docker database, set this in `.env`:
+
+```bash
+DATABASE_URL=postgres://rsvp:rsvp@localhost:5435/rsvp
+```
+
 then, after filling out all of your env vars (see below)
 run:
 
 ```bash
+docker compose up -d --wait  
 npm i
 npm run migrate
 npm run dev
 ```
+
+stop the database with `docker compose stop`. and delete the data in it with  `docker compose down -v` (to save storage or wtv)
 
 and open [localhost:3000](http://localhost:3000)!
 

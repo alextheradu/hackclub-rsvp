@@ -34,7 +34,7 @@ function WebhookRow({ slug, hook }: { slug: string; hook: Webhook }) {
         <form action={testAction}>
           <button
             type="submit"
-            className={`${buttons.btn} ${buttons.ghost}`}
+            className={buttons.btn}
             disabled={testing}
             aria-busy={testing}
             aria-label={`Send a test to ${hook.url}`}
@@ -98,7 +98,7 @@ export function Webhooks({ slug, hooks }: { slug: string; hooks: Webhook[] }) {
         </label>
         <button
           type="submit"
-          className={`${buttons.btn} ${buttons.ghost}`}
+          className={buttons.btn}
           disabled={pending}
           aria-busy={pending}
         >

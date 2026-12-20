@@ -222,7 +222,7 @@ export function QuestionsEditor({
       <div className={styles.saveRow}>
         <button
           type="button"
-          className={`${buttons.btn} ${buttons.ghost} ${styles.questionAdd}`}
+          className={`${buttons.btn} ${styles.questionAdd}`}
           disabled={drafts.length >= MAX_QUESTIONS}
           onClick={() =>
             update([

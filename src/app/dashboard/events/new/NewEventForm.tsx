@@ -154,7 +154,7 @@ export function NewEventForm({
           <span className={styles.fieldError}>{error.message}</span>
         ) : slugStatus && SLUG_PROBLEM[slugStatus] ? (
           <span className={styles.fieldError}>{SLUG_PROBLEM[slugStatus]}</span>
-        ) : !effectiveSlug ? null : slugStatus === "format" ? (
+        ) : slugStatus === "format" || !effectiveSlug ? (
           "Lowercase letters, numbers and hyphens, 3 to 40 characters."
         ) : (
           <>
@@ -185,7 +185,7 @@ export function NewEventForm({
     >
       {parent && <input type="hidden" name="parent" value={parent.slug} />}
       <section className={styles.section} aria-labelledby="kind-heading">
-        <div className={styles.sectionHead}>
+        <div className={styles.labelRow}>
           <h2 id="kind-heading" className={styles.sectionTitle}>
             Kind
           </h2>

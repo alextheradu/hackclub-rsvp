@@ -97,41 +97,47 @@ export function DomainSettings({
       )}
 
       {!domain && canAdd && (
-        <form action={addAction} className={styles.keyForm} aria-busy={adding}>
-          <div className={form.field}>
-            <div className={form.labelRow}>
-              <label className={form.label} htmlFor="domain-host">
-                Domain
-              </label>
-              <Hint>
-                A subdomain you own. Then point its CNAME record to{" "}
-                <code>{cnameTarget}</code>. Checked every 5 minutes for 24
-                hours.
-              </Hint>
-            </div>
-            <input
-              id="domain-host"
-              name="host"
-              className={form.input}
-              placeholder="rsvp.yourysws.org"
-              maxLength={253}
-              required
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              inputMode="url"
-              aria-invalid={addState.error ? true : undefined}
-            />
-          </div>
-          <button
-            type="submit"
-            className={`${buttons.btn} ${buttons.ghost}`}
-            disabled={adding}
+        <>
+          <form
+            action={addAction}
+            className={styles.keyForm}
             aria-busy={adding}
           >
-            {adding ? "Adding…" : "Add domain"}
-          </button>
-        </form>
+            <div className={form.field}>
+              <div className={form.labelRow}>
+                <label className={form.label} htmlFor="domain-host">
+                  Domain
+                </label>
+                <Hint>
+                  Then add a CNAME record pointing it to{" "}
+                  <code>{cnameTarget}</code>. We check every 5 minutes for 24
+                  hours.
+                </Hint>
+              </div>
+              <input
+                id="domain-host"
+                name="host"
+                className={form.input}
+                placeholder="rsvp.yourysws.org"
+                maxLength={253}
+                required
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                inputMode="url"
+                aria-invalid={addState.error ? true : undefined}
+              />
+            </div>
+            <button
+              type="submit"
+              className={buttons.btn}
+              disabled={adding}
+              aria-busy={adding}
+            >
+              {adding ? "Adding…" : "Add domain"}
+            </button>
+          </form>
+        </>
       )}
 
       {error && !adding && !removing && (

@@ -12,6 +12,8 @@ import {
 import buttons from "@/components/buttons.module.css";
 import { Chip, type ChipTone } from "@/components/Chip";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { Hint } from "@/components/Hint";
+import { BroadcastForm } from "../BroadcastForm";
 import { deleteRsvpAction } from "../actions";
 import dash from "../../../page.module.css";
 import styles from "../roster.module.css";
@@ -130,7 +132,7 @@ function RosterRow({
         {entry.slackId}
       </span>
       <span className={styles.status}>
-        <Chip tone={STATUS_TONE[entry.status]} tilt={false}>
+        <Chip tone={STATUS_TONE[entry.status]}>
           {STATUS_LABEL[entry.status]}
         </Chip>
       </span>
@@ -193,6 +195,8 @@ type Props = {
   filter: RosterFilter;
   roster: RosterEntry[];
   counts: RosterCounts;
+  // Everyone going or waitlisted, or null when the event can't be messaged.
+  recipients: number | null;
   canDelete?: boolean;
 };
 
@@ -201,6 +205,7 @@ export function RosterView({
   filter,
   roster,
   counts,
+  recipients,
   canDelete = false,
 }: Props) {
   const key = eventKey(event);
@@ -224,6 +229,23 @@ export function RosterView({
           })),
         ]}
       >
+        {recipients !== null && (
+          <details className={styles.compose}>
+            <summary className={buttons.btn}>Message guests</summary>
+            <div className={styles.composePanel}>
+              <div className={styles.composeHead}>
+                <p className={styles.composeTitle}>
+                  Message everyone going or waitlisted
+                </p>
+                <Hint>
+                  Sent by email and Slack DM, skipping anyone who muted this
+                  event. Up to 3 a day.
+                </Hint>
+              </div>
+              <BroadcastForm slug={key} recipients={recipients} />
+            </div>
+          </details>
+        )}
         <a
           className={buttons.btn}
           href={`/dashboard/events/${key}/roster.csv`}

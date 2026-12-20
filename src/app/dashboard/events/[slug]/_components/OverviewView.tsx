@@ -6,13 +6,12 @@ import {
   type PublicEvent,
 } from "@/lib/events";
 import type { FeedbackSummary } from "@/lib/feedback";
-import { eventCountdown, formatEventWhen, timeAgo } from "@/lib/format";
+import { formatEventWhen, timeAgo } from "@/lib/format";
 import type { RosterEntry } from "@/lib/roster";
 import type { TimelinePoint } from "@/lib/rsvp-timeline";
 import type { RsvpSummary } from "@/lib/rsvps";
 import { rsvpRate, type ViewStats } from "@/lib/views";
 import { eventKey, eventUrl } from "@/lib/slug";
-import buttons from "@/components/buttons.module.css";
 import { Chip } from "@/components/Chip";
 import { Hint } from "@/components/Hint";
 import { ShareLink } from "../ShareLink";
@@ -52,8 +51,6 @@ export function OverviewView({
   const base = `/dashboard/events/${eventKey(event)}`;
   const rosterHref = `${base}/roster`;
   const lastWeek = timeline.slice(-7).reduce((sum, p) => sum + p.added, 0);
-  const fill =
-    event.capacity === null ? null : Math.round((going / event.capacity) * 100);
   const rate = rsvpRate(views.rsvpsSinceFirstView, views.visitors);
 
   return (
@@ -68,29 +65,6 @@ export function OverviewView({
             Public page
           </h2>
           <ShareLink url={eventUrl(event)} />
-          <div className={styles.shortcuts}>
-            {/* A sub-RSVP wears its program's design. */}
-            {!event.parentSlug && (
-              <Link
-                className={`${buttons.btn} ${buttons.ghost}`}
-                href={`${base}/design`}
-              >
-                Design page
-              </Link>
-            )}
-            <Link
-              className={`${buttons.btn} ${buttons.ghost}`}
-              href={`${base}/settings`}
-            >
-              Edit details
-            </Link>
-            <a
-              className={`${buttons.btn} ${buttons.ghost}`}
-              href={`${base}/roster.csv`}
-            >
-              Export CSV
-            </a>
-          </div>
         </section>
       )}
 
@@ -120,19 +94,13 @@ export function OverviewView({
               />
             </span>
           )}
-        </div>
-        <div>
-          <dt>Spots left</dt>
-          <dd>
-            {left === null ? (
-              <span className={styles.unset}>No limit</span>
-            ) : (
-              left
-            )}
-            {fill !== null && (
-              <span className={styles.statRest}> · {fill}% full</span>
-            )}
-          </dd>
+          <p className={styles.statNote}>
+            {left === null
+              ? "No limit"
+              : left === 0
+                ? "Full"
+                : `${plural(left, "spot", "spots")} left`}
+          </p>
         </div>
         <div>
           <dt>Waitlist</dt>
@@ -143,6 +111,11 @@ export function OverviewView({
         <div>
           <dt>Last 7 days</dt>
           <dd>+{lastWeek}</dd>
+          {views.droppedOut > 0 && (
+            <p className={styles.statNote}>
+              {views.droppedOut} dropped out overall
+            </p>
+          )}
         </div>
         <div>
           <dt>
@@ -152,43 +125,12 @@ export function OverviewView({
               and link previews aren&apos;t counted.
             </Hint>
           </dt>
-          <dd>
-            {views.visitors}
-            <span className={styles.statRest}>
-              {" "}
-              · {views.visitorsThisWeek} this week
-            </span>
-          </dd>
-        </div>
-        <div>
-          <dt>
-            RSVP rate
-            <Hint>Visitors who went on to RSVP.</Hint>
-          </dt>
-          <dd>
-            {rate === null ? (
-              <span className={styles.unset}>Not enough data</span>
-            ) : (
-              `${rate}%`
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>
-            Dropped out
-            <Hint>People who RSVPed and then left.</Hint>
-          </dt>
-          <dd>{views.droppedOut}</dd>
-        </div>
-        <div>
-          <dt>Status</dt>
-          <dd className={styles.statText}>
-            {event.cancelled
-              ? "Cancelled"
-              : !event.published
-                ? "Draft"
-                : (eventCountdown(event.startsAt, event.endsAt, now) ?? "Open")}
-          </dd>
+          <dd>{views.visitors}</dd>
+          <p className={styles.statNote}>
+            {rate === null
+              ? `${views.visitorsThisWeek} this week`
+              : `${rate}% of them RSVPed`}
+          </p>
         </div>
       </dl>
 
@@ -213,7 +155,7 @@ export function OverviewView({
                       {entry.name ?? entry.email}
                     </span>
                     {entry.status === "waitlisted" && (
-                      <Chip tone="yellow" tilt={false}>
+                      <Chip tone="yellow">
                         Waitlist
                       </Chip>
                     )}
@@ -326,12 +268,12 @@ export function OverviewView({
                       {sub.title}
                     </Link>
                     {sub.cancelled ? (
-                      <Chip tone="red" tilt={false}>
+                      <Chip tone="red">
                         Cancelled
                       </Chip>
                     ) : (
                       !sub.published && (
-                        <Chip tone="yellow" tilt={false}>
+                        <Chip tone="yellow">
                           Draft
                         </Chip>
                       )
@@ -377,7 +319,7 @@ export function OverviewView({
                   {feedback.latest.map((entry) => (
                     <li key={entry.rsvpId} className={styles.feedbackRow}>
                       <span className={styles.recentName}>
-                        <Chip tone="green" tilt={false}>
+                        <Chip tone="green">
                           {entry.rating}/5
                         </Chip>{" "}
                         {entry.name ?? entry.email}

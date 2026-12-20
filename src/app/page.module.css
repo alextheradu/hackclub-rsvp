@@ -112,7 +112,7 @@
 }
 
 .cta:hover .ctaIcon {
-  transform: rotate(-12deg) scale(1.1);
+  transform: scale(1.1);
 }
 
 @media (prefers-reduced-motion: reduce) {

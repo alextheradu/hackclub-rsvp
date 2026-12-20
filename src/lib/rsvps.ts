@@ -115,7 +115,6 @@ export async function createRsvp(
       JOIN events p ON p.id = e.parent_id
       WHERE e.id = ${eventId} FOR SHARE OF p`);
     const event = await db.maybe<{
-      org_id: string;
       capacity: number | null;
       cancelled_at: Date | null;
       published: boolean;
@@ -123,7 +122,7 @@ export async function createRsvp(
       questions: unknown;
       ended: boolean;
     }>(sql`
-      SELECT org_id, capacity, cancelled_at, published_at IS NOT NULL AS published,
+      SELECT capacity, cancelled_at, published_at IS NOT NULL AS published,
              requires_verification, questions,
              coalesce(ends_at, starts_at) < now() AS ended
       FROM events WHERE id = ${eventId} FOR UPDATE`);
@@ -141,7 +140,7 @@ export async function createRsvp(
     if (existing) return { id: Number(existing.id), status: existing.status };
 
     const isOrganizer = await db.exec(sql`
-      SELECT 1 FROM org_members WHERE org_id = ${event.org_id} AND user_id = ${userId}`);
+      SELECT 1 FROM event_managers WHERE event_id = ${eventId} AND user_id = ${userId}`);
     if (isOrganizer) return { error: "own_event" };
 
     const user = await db.maybe<{

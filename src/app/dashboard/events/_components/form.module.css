@@ -49,15 +49,10 @@
   font-weight: 600;
 }
 
-.sectionHead,
 .labelRow {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.sectionHead {
-  align-self: start;
 }
 
 .field {

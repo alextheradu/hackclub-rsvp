@@ -86,7 +86,7 @@ export function FileUpload({
           />
           <button
             type="submit"
-            className={`${buttons.btn} ${buttons.ghost}`}
+            className={buttons.btn}
             disabled={!enabled || uploading}
             aria-busy={uploading}
           >

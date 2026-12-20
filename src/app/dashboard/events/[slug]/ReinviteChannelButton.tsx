@@ -23,7 +23,7 @@ export function ReinviteChannelButton({ slug }: { slug: string }) {
       </p>
       <button
         type="submit"
-        className={`${buttons.btn} ${buttons.ghost}`}
+        className={buttons.btn}
         disabled={pending}
         aria-busy={pending}
       >

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import {
-  capacityTone,
   groupEvents,
   isLive,
   nestEvents,
@@ -10,7 +9,6 @@ import type { EventSummary } from "@/lib/events";
 import { dateTile, formatEventWhen } from "@/lib/format";
 import { eventKey } from "@/lib/slug";
 import buttons from "@/components/buttons.module.css";
-import { Chip } from "@/components/Chip";
 import { Segmented } from "@/components/Segmented";
 import styles from "../page.module.css";
 
@@ -26,112 +24,82 @@ const EMPTY_TAB: Record<EventTab, string> = {
   cancelled: "Nothing cancelled.",
 };
 
-function Capacity({ event, tab }: { event: EventSummary; tab: EventTab }) {
+function Going({ event, tab }: { event: EventSummary; tab: EventTab }) {
   const { confirmedCount: going, capacity, waitlistedCount } = event;
-  const tone = capacityTone(going, capacity);
-  const fill = capacity ? Math.min(going / capacity, 1) : 0;
-  const label = tab === "upcoming" ? "going" : "RSVPs";
-
   return (
-    <div className={styles.capacity}>
-      <span className={styles.count}>
-        <span className={styles.countNum}>{going}</span>
-        {capacity !== null && (
-          <span className={styles.countMax}>/{capacity}</span>
-        )}
-        <span className={styles.countLabel}> {label}</span>
-      </span>
-      {capacity !== null && (
-        <span
-          className={styles.bar}
-          data-tone={tone}
-          role="meter"
-          aria-label="Seats taken"
-          aria-valuemin={0}
-          aria-valuemax={capacity}
-          aria-valuenow={going}
-        >
-          <span style={{ transform: `scaleX(${fill})` }} />
-        </span>
-      )}
-      {waitlistedCount > 0 && (
-        <span className={styles.waitlist}>+{waitlistedCount} waitlisted</span>
-      )}
-    </div>
+    <span className={styles.going}>
+      <span className={styles.goingNum}>
+        {going}
+        {capacity !== null && `/${capacity}`}
+      </span>{" "}
+      {tab === "upcoming" ? "going" : "RSVPs"}
+      {waitlistedCount > 0 && ` · ${waitlistedCount} waitlisted`}
+    </span>
   );
 }
 
-// parent is set for a sub-RSVP's row, shown under its program's.
+function when(event: EventSummary, now: Date): string {
+  if (!event.startsAt) {
+    return event.endsAt
+      ? formatEventWhen(null, event.endsAt, event.timezone)
+      : "No date yet";
+  }
+  const d = dateTile(event.startsAt, event.timezone);
+  const year = d.year === String(now.getUTCFullYear()) ? "" : `, ${d.year}`;
+  return `${d.weekday}, ${d.month} ${d.day}${year} · ${d.time} ${d.zone}`;
+}
+
+// nested is set for a sub-RSVP listed under its program.
 function EventRow({
   event,
-  parent,
+  nested = false,
   subs = [],
+  showOrg,
   tab,
   now,
 }: {
   event: EventSummary;
-  parent?: EventSummary;
+  nested?: boolean;
   subs?: EventSummary[];
+  showOrg: boolean;
   tab: EventTab;
   now: Date;
 }) {
-  const when = event.startsAt && dateTile(event.startsAt, event.timezone);
-  const showYear = when && when.year !== String(now.getUTCFullYear());
-  const live = isLive(event, now);
+  const meta = [
+    when(event, now),
+    event.kind === "irl" && "In person",
+    !nested && event.parentTitle && `Part of ${event.parentTitle}`,
+    !nested && !event.parentTitle && showOrg && event.orgName,
+  ].filter(Boolean);
 
   return (
     <li>
       <Link
-        className={styles.row}
-        href={`/dashboard/events/${eventKey({ slug: event.slug, parentSlug: parent?.slug })}`}
+        className={styles.event}
+        href={`/dashboard/events/${eventKey(event)}`}
         data-cancelled={event.cancelled || undefined}
-        data-sub={parent ? true : undefined}
+        data-sub={nested || undefined}
       >
-        <span className={styles.tile} aria-hidden="true">
-          <span className={styles.tileMonth}>{when ? when.month : "TBA"}</span>
-          <span className={styles.tileDay}>{when ? when.day : "–"}</span>
-        </span>
-        <span className={styles.rowMain}>
-          <span className={styles.rowTitleLine}>
-            <span className={styles.rowTitle}>{event.title}</span>
-            {!event.published && <Chip tone="yellow">Draft</Chip>}
-            {live && <Chip tone="green">Live now</Chip>}
-          </span>
-          <span className={styles.rowMeta}>
-            {when ? (
-              <>
-                <span className="sr-only">
-                  {when.month} {when.day},{" "}
-                </span>
-                <span>
-                  {when.weekday} {showYear && `${when.year} `}· {when.time}{" "}
-                  {when.zone}
-                </span>
-              </>
-            ) : (
-              <span>{formatEventWhen(null, event.endsAt, event.timezone)}</span>
+        <span className={styles.eventMain}>
+          <span className={styles.eventTitle}>
+            <span className={styles.eventName}>{event.title}</span>
+            {!event.published && <span className={styles.draft}>Draft</span>}
+            {isLive(event, now) && (
+              <span className={styles.live}>Live now</span>
             )}
-            <span className={styles.metaWhat}>
-              {event.kind === "irl" ? "In person" : parent ? "Online" : "YSWS"}
-              <span className={styles.dot} aria-hidden="true" />
-              <span className={styles.org}>
-                {parent ? `Part of ${parent.title}` : event.orgName}
-              </span>
-            </span>
           </span>
+          <span className={styles.eventMeta}>{meta.join(" · ")}</span>
         </span>
-        <Capacity event={event} tab={tab} />
-        <span className={styles.arrow} aria-hidden="true">
-          ›
-        </span>
+        <Going event={event} tab={tab} />
       </Link>
       {subs.length > 0 && (
-        <ul className={styles.subList}>
+        <ul className={styles.subs}>
           {subs.map((sub) => (
             <EventRow
               key={sub.id}
               event={sub}
-              parent={event}
+              nested
+              showOrg={showOrg}
               tab={tab}
               now={now}
             />
@@ -154,6 +122,8 @@ export function EventListView({
   // A sub-RSVP follows its program into whichever tab the program is in.
   const groups = groupEvents(nestEvents(events), now);
   const shown = groups[tab];
+  // The org only tells events apart when there is more than one.
+  const showOrg = new Set(events.map((event) => event.orgName)).size > 1;
 
   if (events.length === 0) {
     return (
@@ -200,12 +170,13 @@ export function EventListView({
           )}
         </p>
       ) : (
-        <ul className={styles.list}>
+        <ul className={styles.events}>
           {shown.map((event) => (
             <EventRow
               key={event.id}
               event={event}
               subs={event.subs}
+              showOrg={showOrg}
               tab={tab}
               now={now}
             />
@@ -222,11 +193,10 @@ export function EventListSkeleton() {
       <div className={styles.toolbar}>
         <span className={`${styles.skeleton} ${styles.skeletonTabs}`} />
       </div>
-      <ul className={styles.list}>
+      <ul className={styles.events}>
         {[0, 1, 2].map((i) => (
           <li key={i} className={styles.skeletonRow}>
-            <span className={`${styles.skeleton} ${styles.skeletonTile}`} />
-            <span className={styles.rowMain}>
+            <span className={styles.eventMain}>
               <span className={`${styles.skeleton} ${styles.skeletonLine}`} />
               <span
                 className={`${styles.skeleton} ${styles.skeletonLineShort}`}

@@ -32,6 +32,8 @@ function event(overrides: Partial<EventSummary> = {}): EventSummary {
     capacity: null,
     confirmedCount: 0,
     waitlistedCount: 0,
+    parentSlug: null,
+    parentTitle: null,
     ...overrides,
   };
 }
@@ -105,9 +107,28 @@ describe("homeView", () => {
     expect(text).not.toContain("<!channel>");
   });
 
-  it("leaves out sub-RSVPs", () => {
-    const sub = event({ parentId: 1, title: "Kickoff" });
-    expect(JSON.stringify(blocks([sub]))).not.toContain("Kickoff");
+  it("leaves out sub-RSVPs whose program is listed", () => {
+    const program = event({ kind: "ysws", slug: "program" });
+    const sub = event({
+      parentId: program.id,
+      title: "Kickoff",
+      parentSlug: "program",
+    });
+    expect(JSON.stringify(blocks([program, sub]))).not.toContain("Kickoff");
+  });
+
+  it("shows a sub-RSVP you only co-organize, linked by program and sub", () => {
+    const sub = event({
+      parentId: 999,
+      slug: "kickoff",
+      title: "Kickoff",
+      parentSlug: "program",
+      parentTitle: "Program",
+    });
+    expect(sectionTexts([sub]).join("\n")).toContain("Kickoff");
+    expect(dashboardUrls([sub])).toEqual([
+      "https://hackclub.rsvp/dashboard/events/program.kickoff",
+    ]);
   });
 
   it("folds past and cancelled events into one line", () => {

@@ -141,6 +141,11 @@ describe("nestEvents", () => {
     expect(nested[1].subs.map((e) => e.id)).toEqual([4]);
   });
 
+  it("shows a sub-RSVP on its own when its program isn't in the list", () => {
+    const nested = nestEvents([row(2, 1, hours(24)), row(3, null, hours(72))]);
+    expect(nested.map((e) => e.id)).toEqual([2, 3]);
+  });
+
   it("orders a program's sub-RSVPs soonest first, undated last", () => {
     const [program] = nestEvents([
       row(1, null, null),

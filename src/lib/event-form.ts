@@ -49,6 +49,22 @@ export function eventFormValues(event: PublicEvent): EventFormValues {
   };
 }
 
+// The dashboard splits an event's settings over several small forms. Each
+// sends only its own fields and lists them in "fields"; everything else keeps
+// its saved value. A listed field the browser left out is an unchecked
+// checkbox, so it becomes "".
+export function mergeEventForm(
+  saved: EventFormValues,
+  sent: EventFormValues,
+): EventFormValues {
+  const owned = (sent.fields ?? "").split(",").filter(Boolean);
+  return {
+    ...saved,
+    ...Object.fromEntries(owned.map((name) => [name, ""])),
+    ...sent,
+  };
+}
+
 export function parseEventChanges(
   values: EventFormValues,
   kind: EventKind,

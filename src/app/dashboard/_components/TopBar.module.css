@@ -154,7 +154,6 @@
 @media (hover: hover) {
   .avatar:hover {
     border-color: var(--faint);
-    transform: rotate(-6deg);
   }
 }
 

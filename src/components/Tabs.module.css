@@ -1,11 +1,16 @@
 .nav {
+  overflow-x: auto;
   border-bottom: 1px solid var(--border);
+  scrollbar-width: none;
 }
 
 .list {
   position: relative;
   display: flex;
   gap: 4px;
+  /* As wide as its tabs, so the underline can reach one scrolled into view. */
+  width: max-content;
+  min-width: 100%;
 }
 
 .tab {

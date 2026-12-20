@@ -13,10 +13,6 @@
   white-space: nowrap;
 }
 
-.chip[data-tilt] {
-  transform: rotate(-2deg);
-}
-
 .chip[data-tone="green"] {
   --tone: var(--green);
 }

@@ -27,7 +27,7 @@
 @media (hover: hover) {
   .btn:hover:not(:disabled) {
     border-color: var(--faint);
-    transform: translateY(-2px) rotate(-1.5deg);
+    transform: translateY(-2px);
     box-shadow: 0 5px 0 var(--btn-shadow, rgb(0 0 0 / 0.55));
   }
 }
@@ -101,7 +101,7 @@
 }
 
 /* Button styles an organizer can pick for their public page (theme.ts).
-   The lift and tilt on hover stay: that part is the house button. */
+   The lift on hover stays: that part is the house button. */
 [data-button="flat"] .primary,
 [data-button="outline"] .primary {
   background: var(--accent);

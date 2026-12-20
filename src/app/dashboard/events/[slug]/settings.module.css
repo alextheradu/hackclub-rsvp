@@ -6,7 +6,7 @@
 
 .section {
   display: grid;
-  grid-template-columns: minmax(0, 160px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
   gap: 12px 32px;
 }
 
@@ -84,6 +84,43 @@
   align-items: center;
   align-self: start;
   gap: 6px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.narrowInput {
+  max-width: 200px;
+}
+
+/* A one-off action under a form, like re-sending Slack invites. */
+.inlineAction {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+/* A heading over several sections, like Integrations. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-top: 28px;
+  border-top: 1px solid var(--border);
+}
+
+.groupTitle {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .sectionText {

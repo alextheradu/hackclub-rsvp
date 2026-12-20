@@ -112,7 +112,11 @@ export function EventHeaderView({ user, event, subs, rsvpCount, now }: Props) {
           label="Event sections"
           items={[
             { href: base, label: "Overview", exact: true },
-            { href: `${base}/roster`, label: "Roster", count: rsvpCount },
+            { href: `${base}/roster`, label: "Guests", count: rsvpCount },
+            // A cancelled event takes no more RSVPs.
+            ...(event.cancelled
+              ? []
+              : [{ href: `${base}/registration`, label: "Registration" }]),
             // A sub-RSVP wears its program's design.
             ...(event.parentSlug
               ? []

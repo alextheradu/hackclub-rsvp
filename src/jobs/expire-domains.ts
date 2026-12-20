@@ -67,10 +67,9 @@ async function warn(now: Date, result: ExpireResult): Promise<void> {
         if (claimed !== 1) return false;
 
         const organizers = await db.many<{ user_id: string }>(sql`
-          SELECT m.user_id FROM org_members m
-          JOIN events e ON e.org_id = m.org_id
-          WHERE e.id = ${row.event_id}
-          ORDER BY m.user_id`);
+          SELECT DISTINCT user_id FROM event_managers
+          WHERE event_id = ${row.event_id}
+          ORDER BY user_id`);
         for (const { user_id } of organizers) {
           await enqueue(client, {
             channel: "email",

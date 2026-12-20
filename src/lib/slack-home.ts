@@ -6,10 +6,12 @@ import {
   publishEvent,
   type EventSummary,
 } from "@/lib/events";
+import { topLevelEvents } from "@/lib/event-list";
 import { formatEventWhen } from "@/lib/format";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { escapeSlack, slackApi } from "@/lib/slack";
 import { parseEventId } from "@/lib/slack-links";
+import { eventKey } from "@/lib/slug";
 
 export const HOME_EVENT_LIMIT = 15;
 
@@ -86,7 +88,7 @@ export async function publishHome(
   const userId = await findSlackUser(slackUserId);
   const events = userId === null ? null : await listEventsForUser(userId);
   const recent = await recentRsvps(
-    (events ?? []).filter((e) => e.parentId === null).map((e) => e.id),
+    topLevelEvents(events ?? []).map((e) => e.id),
   );
   await deps.slackApi("views.publish", {
     user_id: slackUserId,
@@ -251,7 +253,7 @@ function eventBlocks(
           : []),
         linkButton(
           "Open in dashboard",
-          `https://${root}/dashboard/events/${event.slug}`,
+          `https://${root}/dashboard/events/${eventKey(event)}`,
           "home_open_dashboard",
         ),
         cancelButton(event),
@@ -308,7 +310,7 @@ export function homeView(
     };
   }
 
-  const topLevel = events.filter((event) => event.parentId === null);
+  const topLevel = topLevelEvents(events);
   const current = topLevel.filter((event) => !isPast(event, now));
   const shown = current.slice(0, HOME_EVENT_LIMIT);
   const past = topLevel.length - current.length;

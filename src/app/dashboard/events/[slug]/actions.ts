@@ -28,6 +28,7 @@ import {
   updateEventTheme,
 } from "@/lib/events";
 import { broadcastToAttendees } from "@/lib/event-broadcast";
+import { eventFormValues, mergeEventForm } from "@/lib/event-form";
 import { updateEventFromValues } from "@/lib/event-update";
 import {
   FONT_MAX_BYTES,
@@ -136,7 +137,7 @@ export async function updateEventAction(
   const user = await getCurrentUser();
   if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
 
-  const values = Object.fromEntries(
+  const sent = Object.fromEntries(
     [...formData.entries()].filter(
       (entry): entry is [string, string] => typeof entry[1] === "string",
     ),
@@ -150,6 +151,7 @@ export async function updateEventAction(
   const event = await getEventByKey(slug);
   if (!event) return fail("Event not found.");
 
+  const values = mergeEventForm(eventFormValues(event), sent);
   const result = await updateEventFromValues(user.id, event, values);
   if (!result.ok) return fail(result.error, result.field);
 

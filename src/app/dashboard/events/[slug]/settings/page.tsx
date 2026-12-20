@@ -6,18 +6,15 @@ import { listApiKeys } from "@/lib/api-keys";
 import { rootDomain } from "@/lib/domain";
 import { getEventDomain } from "@/lib/domains";
 import { eventFormValues } from "@/lib/event-form";
-import { canHaveSubRsvps } from "@/lib/events";
 import { eventKey } from "@/lib/slug";
 import { listWebhooks } from "@/lib/webhooks";
 import { ApiKeys } from "../ApiKeys";
-import { BroadcastForm } from "../BroadcastForm";
 import { CancelEventButton } from "../CancelEventButton";
 import { DomainSettings } from "../DomainSettings";
-import { QuestionsEditor } from "../QuestionsEditor";
-import { ReinviteChannelButton } from "../ReinviteChannelButton";
 import { ShareLink } from "../ShareLink";
 import { Webhooks } from "../Webhooks";
 import { EditEventForm } from "../_components/EditEventForm";
+import { SettingsSection } from "../_components/SettingsSection";
 import { getEventCounts, getManagedEvent } from "../data";
 import dash from "../../../page.module.css";
 import styles from "../settings.module.css";
@@ -30,13 +27,10 @@ function SettingsSkeleton() {
   return (
     <div className={styles.settings} aria-hidden="true">
       <div className={styles.section}>
-        <div>
-          <span
-            className={`${dash.skeleton} ${dash.skeletonLine}`}
-            style={{ width: 80 }}
-          />
-          <span className={`${dash.skeleton} ${dash.skeletonLineShort}`} />
-        </div>
+        <span
+          className={`${dash.skeleton} ${dash.skeletonLine}`}
+          style={{ width: 80 }}
+        />
         <div className={styles.skeletonFields}>
           {Array.from({ length: 5 }, (_, i) => (
             <span
@@ -53,187 +47,152 @@ function SettingsSkeleton() {
 async function Settings({ params }: Pick<Props, "params">) {
   const { slug } = await params;
   const { user, event } = await getManagedEvent(slug);
+  const key = eventKey(event);
   // A sub-RSVP has no custom domain, embed, API keys or webhooks of its own.
   const top = event.parentSlug === null;
   const [counts, apiKeys, webhooks, domain] = await Promise.all([
     getEventCounts(event.id),
-    listApiKeys(user.id, event.id),
-    listWebhooks(user.id, event.id),
-    getEventDomain(event.id),
+    top ? listApiKeys(user.id, event.id) : null,
+    top ? listWebhooks(user.id, event.id) : null,
+    top ? getEventDomain(event.id) : null,
   ]);
 
   return (
     <div className={styles.settings}>
-      <section className={styles.section} aria-labelledby="details-heading">
-        <h2 id="details-heading" className={styles.sectionTitle}>
-          Details
-        </h2>
+      <SettingsSection
+        id="details-heading"
+        title="Event details"
+      >
         {event.cancelled ? (
           <p className={styles.notice}>
             Cancelled events can&apos;t be edited.
           </p>
         ) : (
           <EditEventForm
-            slug={eventKey(event)}
+            slug={key}
             kind={event.kind}
             initial={eventFormValues(event)}
-            canHaveSubRsvps={canHaveSubRsvps(event)}
           />
         )}
-      </section>
-
-      {!event.cancelled && (
-        <section className={styles.section} aria-labelledby="questions-heading">
-          <div className={styles.sectionHead}>
-            <h2 id="questions-heading" className={styles.sectionTitle}>
-              RSVP questions
-            </h2>
-            <Hint>Editing a question keeps the answers people already gave.</Hint>
-          </div>
-          <QuestionsEditor slug={eventKey(event)} initial={event.questions} />
-        </section>
-      )}
-
-      {!event.cancelled && (
-        <section className={styles.section} aria-labelledby="broadcast-heading">
-          <div className={styles.sectionHead}>
-            <h2 id="broadcast-heading" className={styles.sectionTitle}>
-              Message attendees
-            </h2>
-            <Hint>
-              Email and Slack DM to everyone going or waitlisted, minus anyone
-              who muted the event. Up to 3 a day.
-            </Hint>
-          </div>
-          <BroadcastForm
-            slug={eventKey(event)}
-            recipients={counts.confirmedCount + counts.waitlistedCount}
-          />
-        </section>
-      )}
-
-      {event.slackChannelId && !event.cancelled && (
-        <section className={styles.section} aria-labelledby="slack-heading">
-          <div className={styles.sectionHead}>
-            <h2 id="slack-heading" className={styles.sectionTitle}>
-              Slack channel
-            </h2>
-            <Hint>Also retries invites that failed.</Hint>
-          </div>
-          <ReinviteChannelButton slug={eventKey(event)} />
-        </section>
-      )}
+      </SettingsSection>
 
       {top && (
-        <section className={styles.section} aria-labelledby="domain-heading">
-          <div className={styles.sectionHead}>
-            <h2 id="domain-heading" className={styles.sectionTitle}>
-              Custom domain
-            </h2>
-            <Hint>
-              Serve this event from a subdomain you own. Lasts 90 days; the{" "}
-              {rootDomain()} link keeps working either way.
-            </Hint>
-          </div>
-          <DomainSettings
-            slug={eventKey(event)}
-            cnameTarget={`domains.${rootDomain()}`}
-            canAdd={!event.cancelled}
-            domain={
-              domain && {
-                host: domain.host,
-                status: domain.status,
-                failureReason: domain.failureReason,
-                expires: domain.expiresAt.toISOString().slice(0, 10),
-              }
+        <section className={styles.group} aria-labelledby="integrations-heading">
+          <h2 id="integrations-heading" className={styles.groupTitle}>
+            Integrations
+          </h2>
+
+          <SettingsSection
+            id="domain-heading"
+            level={3}
+            title="Custom domain"
+            description={
+              <>
+                Serve this event from a subdomain you own, like
+                rsvp.yourclub.org. Lasts 90 days; the {rootDomain()} link
+                keeps working.
+              </>
             }
-          />
-        </section>
-      )}
+          >
+            <DomainSettings
+              slug={key}
+              cnameTarget={`domains.${rootDomain()}`}
+              canAdd={!event.cancelled}
+              domain={
+                domain && {
+                  host: domain.host,
+                  status: domain.status,
+                  failureReason: domain.failureReason,
+                  expires: domain.expiresAt.toISOString().slice(0, 10),
+                }
+              }
+            />
+          </SettingsSection>
 
-      {top && !event.cancelled && (
-        <section className={styles.section} aria-labelledby="embed-heading">
-          <div className={styles.sectionHead}>
-            <h2 id="embed-heading" className={styles.sectionTitle}>
-              Embed on your site
-            </h2>
-            <Hint>
-              Paste it where the card should appear. Shows spots left and an
-              RSVP button.
-            </Hint>
-          </div>
-          <ShareLink
-            url={`<script src="https://${rootDomain()}/widget.js" data-event="${event.slug}" async></script>`}
-            label="Embed code"
-            copyLabel="Copy code"
-            openable={false}
-          />
-        </section>
-      )}
+          {!event.cancelled && (
+            <SettingsSection
+              id="embed-heading"
+              level={3}
+              title="Embed"
+              description="Paste this on your own site to show an RSVP card with spots left."
+            >
+              <ShareLink
+                url={`<script src="https://${rootDomain()}/widget.js" data-event="${event.slug}" async></script>`}
+                label="Embed code"
+                copyLabel="Copy code"
+                openable={false}
+              />
+            </SettingsSection>
+          )}
 
-      {top && (
-        <>
-          <section className={styles.section} aria-labelledby="api-heading">
-            <div className={styles.sectionHead}>
-              <h2 id="api-heading" className={styles.sectionTitle}>
-                API keys
-              </h2>
-              <Hint>
-                For your server only, never browser code.{" "}
-                <Link href="/docs">API docs</Link>
-              </Hint>
-            </div>
+          <SettingsSection
+            id="api-heading"
+            level={3}
+            title="API keys"
+            description={
+              <>
+                Let your own server read and add RSVPs. Never put a key in
+                browser code. <Link href="/docs">API docs</Link>
+              </>
+            }
+          >
             <ApiKeys
-              slug={eventKey(event)}
-              keys={(apiKeys ?? []).map((key) => ({
-                id: key.id,
-                name: key.name,
-                prefix: key.prefix,
-                lastUsed: key.lastUsedAt
-                  ? key.lastUsedAt.toISOString().slice(0, 10)
+              slug={key}
+              keys={(apiKeys ?? []).map((apiKey) => ({
+                id: apiKey.id,
+                name: apiKey.name,
+                prefix: apiKey.prefix,
+                lastUsed: apiKey.lastUsedAt
+                  ? apiKey.lastUsedAt.toISOString().slice(0, 10)
                   : null,
               }))}
             />
-          </section>
+          </SettingsSection>
 
-          <section
-            className={styles.section}
-            aria-labelledby="webhooks-heading"
-          >
-            <div className={styles.sectionHead}>
-              <h2 id="webhooks-heading" className={styles.sectionTitle}>
-                Webhooks
-              </h2>
-              <Hint>
+          <SettingsSection
+            id="webhooks-heading"
+            level={3}
+            title="Webhooks"
+            description={
+              <>
                 We POST to your server when someone RSVPs, cancels or gets off
-                the waitlist, signed with a secret.{" "}
-                <Link href="/docs#webhooks">How to verify it</Link>
-              </Hint>
-            </div>
+                the waitlist.{" "}
+                <Link href="/docs#webhooks">How to verify them</Link>
+              </>
+            }
+          >
             <Webhooks
-              slug={eventKey(event)}
+              slug={key}
               hooks={(webhooks ?? []).map((hook) => ({
                 id: hook.id,
                 url: hook.url,
                 added: hook.createdAt.toISOString().slice(0, 10),
               }))}
             />
-          </section>
-        </>
+          </SettingsSection>
+        </section>
       )}
 
       <section className={styles.dangerZone} aria-labelledby="cancel-heading">
         <div>
-          <h2 id="cancel-heading" className={styles.sectionTitle}>
-            Cancel event
-          </h2>
+          <div className={styles.sectionHead}>
+            <h2 id="cancel-heading" className={styles.sectionTitle}>
+              Cancel event
+            </h2>
+            {!event.cancelled && (
+              <Hint>
+                Closes RSVPs and emails everyone going or waitlisted. Can&apos;t
+                be undone.
+              </Hint>
+            )}
+          </div>
           {event.cancelled && (
             <p className={styles.sectionText}>Cancelled. RSVPs are closed.</p>
           )}
         </div>
         {!event.cancelled && (
           <CancelEventButton
-            slug={eventKey(event)}
+            slug={key}
             notifyCount={counts.confirmedCount + counts.waitlistedCount}
           />
         )}

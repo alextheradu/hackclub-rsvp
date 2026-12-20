@@ -60,13 +60,6 @@
   min-width: 96px;
 }
 
-.shortcuts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  margin: 8px 0 0 -12px;
-}
-
 .stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -96,6 +89,12 @@
   color: var(--muted);
   font-size: var(--text-xs);
   font-weight: 600;
+}
+
+.statNote {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: var(--text-xs);
 }
 
 .stats dd {

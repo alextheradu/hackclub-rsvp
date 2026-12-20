@@ -6,9 +6,7 @@ import { Hint } from "@/components/Hint";
 import type { EventFormValues } from "@/lib/event-form";
 import type { EventKind } from "@/lib/slug";
 import {
-  ErrorText,
   EventFields,
-  invalidProps,
   useFocusError,
   type FieldError,
 } from "../../_components/EventFields";
@@ -20,11 +18,9 @@ type Props = {
   slug: string;
   kind: EventKind;
   initial: EventFormValues;
-  // True for a program, which can have events (sub-RSVPs) under it.
-  canHaveSubRsvps: boolean;
 };
 
-export function EditEventForm({ slug, kind, initial, canHaveSubRsvps }: Props) {
+export function EditEventForm({ slug, kind, initial }: Props) {
   const [state, formAction, pending] = useActionState<
     UpdateEventState,
     FormData
@@ -52,76 +48,14 @@ export function EditEventForm({ slug, kind, initial, canHaveSubRsvps }: Props) {
         startTransition(() => formAction(data));
       }}
     >
+      {/* Capacity, Slack and the RSVP rules live on the Registration tab; the
+          action keeps their saved values. */}
       <EventFields
         kind={kind}
         values={initial}
         error={error}
-        capacityHint="Raising it promotes the waitlist."
+        showCapacity={false}
       />
-
-      <div className={form.field}>
-        <div className={form.labelRow}>
-          <label className={form.label} htmlFor="slackChannel">
-            Slack channel <span className={form.optional}>optional</span>
-          </label>
-          <Hint>If the channel is private, add the RSVP bot to it first.</Hint>
-        </div>
-        <input
-          id="slackChannel"
-          name="slackChannel"
-          className={form.input}
-          defaultValue={initial.slackChannel}
-          placeholder="https://hackclub.slack.com/archives/C0123ABCD"
-          autoComplete="off"
-          spellCheck={false}
-          {...invalidProps("slackChannel", error)}
-        />
-        <ErrorText name="slackChannel" error={error} />
-      </div>
-
-      <div className={form.labelRow}>
-        <label className={form.check}>
-          <input
-            type="checkbox"
-            name="requiresVerification"
-            defaultChecked={initial.requiresVerification === "on"}
-          />
-          <span>Verified only</span>
-        </label>
-        <Hint>Only Hack Club verified people can RSVP.</Hint>
-      </div>
-
-      <div className={form.labelRow}>
-        <label className={form.check}>
-          <input
-            type="checkbox"
-            name="feedbackEnabled"
-            defaultChecked={initial.feedbackEnabled === "on"}
-          />
-          <span>Ask for feedback</span>
-        </label>
-        <Hint>
-          After it ends, confirmed attendees get a 1–5 rating and comment form
-          by email and Slack.
-        </Hint>
-      </div>
-
-      {canHaveSubRsvps && (
-        <div className={form.labelRow}>
-          <label className={form.check}>
-            <input
-              type="checkbox"
-              name="subsRequireParent"
-              defaultChecked={initial.subsRequireParent === "on"}
-            />
-            <span>RSVP here first</span>
-          </label>
-          <Hint>
-            Its events only take people going to this program. Leaving the
-            program cancels their RSVPs to those events.
-          </Hint>
-        </div>
-      )}
 
       {state.error && !state.field && (
         <p className={form.error} role="alert">
@@ -134,8 +68,8 @@ export function EditEventForm({ slug, kind, initial, canHaveSubRsvps }: Props) {
           {!pending && !dirty && state.saved}
         </p>
         <Hint>
-          Changing the time, location or online link emails and DMs everyone
-          who RSVPed, including the waitlist, about 10 minutes after you save.
+          Changing the time or place tells everyone who RSVPed, about 10
+          minutes after you save.
         </Hint>
         <button
           type="submit"

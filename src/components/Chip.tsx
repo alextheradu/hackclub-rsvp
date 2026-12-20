@@ -11,17 +11,12 @@ export type ChipTone =
 
 type Props = {
   tone?: ChipTone;
-  tilt?: boolean;
   children: ReactNode;
 };
 
-export function Chip({ tone = "neutral", tilt = true, children }: Props) {
+export function Chip({ tone = "neutral", children }: Props) {
   return (
-    <span
-      className={styles.chip}
-      data-tone={tone}
-      data-tilt={tilt || undefined}
-    >
+    <span className={styles.chip} data-tone={tone}>
       {children}
     </span>
   );

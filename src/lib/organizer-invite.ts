@@ -1,6 +1,7 @@
 import { getPool, q, sql, type Queryable } from "@/lib/db";
 
-// Organizers (anyone in an org) are invited once to the organizer channel.
+// Organizers (anyone in an org or added to an event) are invited once to the
+// organizer channel.
 // Attendees who only RSVP are not. The channel is captured in the job so a
 // later env change doesn't redirect queued invites.
 //
@@ -25,7 +26,8 @@ export async function inviteOrganizers(
            'organizer_channel:' || u.id
     FROM users u
     WHERE u.slack_id IS NOT NULL
-      AND EXISTS (SELECT 1 FROM org_members m WHERE m.user_id = u.id)
+      AND (EXISTS (SELECT 1 FROM org_members m WHERE m.user_id = u.id)
+        OR EXISTS (SELECT 1 FROM event_organizers o WHERE o.user_id = u.id))
       AND (${userId}::bigint IS NULL OR u.id = ${userId}::bigint)
     ORDER BY u.id
     ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`);
