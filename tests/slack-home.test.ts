@@ -8,6 +8,7 @@ import {
   HOME_NEW_ACTION,
   HOME_PUBLISH_ACTION,
   homeView,
+  type RecentRsvp,
 } from "@/lib/slack-home";
 
 const ROOT = "hackclub.rsvp";
@@ -267,5 +268,63 @@ describe("homeView", () => {
 
   it("signed-out view has no New RSVP page button", () => {
     expect(JSON.stringify(blocks(null))).not.toContain(HOME_NEW_ACTION);
+  });
+});
+
+describe("homeView recent RSVPs", () => {
+  function recentLine(e: EventSummary, people: RecentRsvp[]) {
+    const view = homeView([e], ROOT, NOW, new Map([[e.id, people]]));
+    const contexts = (view.blocks as Block[]).filter(
+      (b) => b.type === "context",
+    ) as (Block & { elements: { text: string }[] })[];
+    return contexts
+      .map((b) => b.elements[0].text)
+      .find((t) => t.startsWith("Recent:"));
+  }
+
+  it("shows recent people as Slack mentions", () => {
+    expect(
+      recentLine(event(), [
+        { name: "maya", slackId: "U0MAYA" },
+        { name: "sam", slackId: "W0SAM" },
+      ]),
+    ).toBe("Recent: <@U0MAYA>, <@W0SAM>");
+  });
+
+  it("escapes names without a Slack id and calls nameless people someone", () => {
+    expect(
+      recentLine(event(), [
+        { name: "<b>&", slackId: null },
+        { name: "Jo", slackId: "not an id" },
+        { name: null, slackId: null },
+      ]),
+    ).toBe("Recent: &lt;b&gt;&amp;, Jo, someone");
+  });
+
+  it("puts the line between the event and its buttons", () => {
+    const e = event();
+    const view = homeView(
+      [e],
+      ROOT,
+      NOW,
+      new Map([[e.id, [{ name: "Jo", slackId: null }]]]),
+    );
+    const types = (view.blocks as Block[]).slice(2).map((b) => b.type);
+    expect(types).toEqual(["section", "context", "actions", "divider"]);
+  });
+
+  it("adds no line for an event nobody has RSVPed to", () => {
+    expect(recentLine(event(), [])).toBeUndefined();
+    expect(JSON.stringify(blocks([event()]))).not.toContain("Recent:");
+  });
+
+  it("still fits in 100 blocks with 40 events that all have RSVPs", () => {
+    const many = Array.from({ length: 40 }, () => event());
+    const recent = new Map(
+      many.map((e) => [e.id, [{ name: "Jo", slackId: "U0JO" }]]),
+    );
+    expect(homeView(many, ROOT, NOW, recent).blocks.length).toBeLessThanOrEqual(
+      100,
+    );
   });
 });

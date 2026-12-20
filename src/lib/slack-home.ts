@@ -41,6 +41,42 @@ export async function findSlackUser(
   return row && !row.banned ? Number(row.id) : null;
 }
 
+export type RecentRsvp = { name: string | null; slackId: string | null };
+
+// The newest five people going or waitlisted for each event, newest first,
+// in one query for the whole Home tab.
+export async function recentRsvps(
+  eventIds: number[],
+): Promise<Map<number, RecentRsvp[]>> {
+  const recent = new Map<number, RecentRsvp[]>();
+  if (eventIds.length === 0) return recent;
+  const rows = await q().many<{
+    event_id: string;
+    name: string | null;
+    slack_id: string | null;
+  }>(sql`
+    SELECT r.event_id, COALESCE(u.slack_name, u.name) AS name, u.slack_id
+    FROM (
+      SELECT event_id, user_id, created_at, id,
+             row_number() OVER (
+               PARTITION BY event_id ORDER BY created_at DESC, id DESC
+             ) AS n
+      FROM rsvps
+      WHERE event_id = ANY(${eventIds}::bigint[])
+        AND status IN ('confirmed', 'waitlisted')
+    ) r
+    JOIN users u ON u.id = r.user_id
+    WHERE r.n <= 5
+    ORDER BY r.event_id, r.n`);
+  for (const row of rows) {
+    const id = Number(row.event_id);
+    const list = recent.get(id) ?? [];
+    list.push({ name: row.name, slackId: row.slack_id });
+    recent.set(id, list);
+  }
+  return recent;
+}
+
 export async function publishHome(
   slackUserId: string,
   deps: SlackHomeDeps = REAL,
@@ -49,14 +85,15 @@ export async function publishHome(
 ): Promise<void> {
   const userId = await findSlackUser(slackUserId);
   const events = userId === null ? null : await listEventsForUser(userId);
+  const recent = await recentRsvps(
+    (events ?? []).filter((e) => e.parentId === null).map((e) => e.id),
+  );
   await deps.slackApi("views.publish", {
     user_id: slackUserId,
-    view: homeView(events, root, now),
+    view: homeView(events, root, now, recent),
   });
 }
 
-// publishEvent only checks membership; the dashboard turns away cancelled
-// events before calling it, so this does too. Same messages as the dashboard.
 async function publishFromHome(
   userId: number,
   eventId: number,
@@ -147,7 +184,19 @@ function counts(event: EventSummary): string {
     : going;
 }
 
-function eventBlocks(event: EventSummary, root: string): unknown[] {
+// Someone with a real Slack id is a mention; anyone else is their escaped
+// name, so a name can't ping a channel.
+function person(rsvp: RecentRsvp): string {
+  if (rsvp.slackId && /^[UW][A-Z0-9]+$/.test(rsvp.slackId))
+    return `<@${rsvp.slackId}>`;
+  return rsvp.name ? escapeSlack(rsvp.name) : "someone";
+}
+
+function eventBlocks(
+  event: EventSummary,
+  root: string,
+  recent: RecentRsvp[],
+): unknown[] {
   const status = event.published ? "Live" : "Draft";
   const when = formatEventWhen(event.startsAt, event.endsAt, event.timezone);
   return [
@@ -161,6 +210,14 @@ function eventBlocks(event: EventSummary, root: string): unknown[] {
         ].join("\n"),
       ),
     },
+    ...(recent.length > 0
+      ? [
+          {
+            type: "context",
+            elements: [mrkdwn(`Recent: ${recent.map(person).join(", ")}`)],
+          },
+        ]
+      : []),
     {
       type: "actions",
       block_id: `event:${event.id}`,
@@ -230,6 +287,7 @@ export function homeView(
   events: EventSummary[] | null,
   root: string,
   now: Date,
+  recent: Map<number, RecentRsvp[]> = new Map(),
 ): HomeView {
   if (events === null) {
     return {
@@ -280,7 +338,8 @@ export function homeView(
       ),
     });
   }
-  for (const event of shown) blocks.push(...eventBlocks(event, root));
+  for (const event of shown)
+    blocks.push(...eventBlocks(event, root, recent.get(event.id) ?? []));
 
   const left = [
     past > 0 ? `${past} past event${past === 1 ? "" : "s"}` : null,

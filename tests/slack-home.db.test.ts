@@ -8,6 +8,7 @@ import {
   HOME_CANCEL_ACTION,
   HOME_PUBLISH_ACTION,
   publishHome,
+  recentRsvps,
 } from "@/lib/slack-home";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
@@ -297,6 +298,17 @@ describe("publishHome", () => {
     expect(view).not.toContain("Someone Else");
   });
 
+  it("shows who RSVPed most recently", async () => {
+    const me = await user("a", "U0ADA", "2026-12-01T00:00:00Z");
+    const blot = await event(await org("mine", me), "blot", "Blot YSWS");
+    await guestsFor(blot, ["confirmed", "waitlisted"], "g");
+    const slack = fakeSlack();
+    await publishHome("U0ADA", slack.deps, "hackclub.rsvp");
+    expect(JSON.stringify(slack.calls[0].body.view)).toContain(
+      "Recent: <@U0G1>, Name g0",
+    );
+  });
+
   it("shows the signed-out view to unknown users", async () => {
     const slack = fakeSlack();
     await publishHome("U0NOPE", slack.deps, "hackclub.rsvp");
@@ -304,5 +316,67 @@ describe("publishHome", () => {
     expect(JSON.stringify(slack.calls[0].body.view)).toContain(
       "/login?returnTo=/dashboard",
     );
+  });
+});
+
+// Guests RSVP a minute apart, oldest first, so "newest" is unambiguous.
+async function guestsFor(
+  eventId: number,
+  statuses: ("confirmed" | "waitlisted" | "cancelled")[],
+  prefix: string,
+) {
+  for (const [i, status] of statuses.entries()) {
+    const { rows } = await getPool().query(
+      `INSERT INTO users (hca_id, email, name, slack_name, slack_id)
+       VALUES ($1, $1 || '@example.com', $2, $3, $4) RETURNING id`,
+      [
+        `${prefix}${i}`,
+        `Name ${prefix}${i}`,
+        i === 0 ? null : `${prefix}${i}`,
+        i === 0 ? null : `U0${prefix.toUpperCase()}${i}`,
+      ],
+    );
+    await getPool().query(
+      `INSERT INTO rsvps (event_id, user_id, status, created_at)
+       VALUES ($1, $2, $3, now() - interval '1 hour' + $4 * interval '1 minute')`,
+      [eventId, rows[0].id, status, i],
+    );
+  }
+}
+
+describe("recentRsvps", () => {
+  it("loads the newest five per event, skipping cancelled RSVPs", async () => {
+    const orgId = await org("club");
+    const busy = await event(orgId, "busy", "Busy");
+    const quiet = await event(orgId, "quiet", "Quiet");
+    await guestsFor(
+      busy,
+      [
+        "confirmed",
+        "confirmed",
+        "waitlisted",
+        "confirmed",
+        "cancelled",
+        "confirmed",
+        "confirmed",
+      ],
+      "b",
+    );
+    await guestsFor(quiet, ["confirmed"], "q");
+
+    const recent = await recentRsvps([busy, quiet]);
+    expect(recent.get(busy)?.map((r) => r.name)).toEqual([
+      "b6",
+      "b5",
+      "b3",
+      "b2",
+      "b1",
+    ]);
+    expect(recent.get(busy)?.[0].slackId).toBe("U0B6");
+    expect(recent.get(quiet)).toEqual([{ name: "Name q0", slackId: null }]);
+  });
+
+  it("returns an empty map when there are no events", async () => {
+    expect((await recentRsvps([])).size).toBe(0);
   });
 });
