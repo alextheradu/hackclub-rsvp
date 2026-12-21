@@ -4,6 +4,7 @@ import {
   isEmailKind,
   renderDomainExpiring,
   renderEmail,
+  renderOrganizerNotice,
   SUBS_CANCELLED_NOTE,
   type EmailKind,
 } from "@/lib/email-templates";
@@ -12,7 +13,7 @@ import { formatEventWhen } from "@/lib/format";
 import type { MailTransport } from "@/lib/mail";
 import type { OutboxJob } from "@/lib/outbox";
 import type { Sender } from "@/lib/outbox-worker";
-import { eventUrl, type EventKind } from "@/lib/slug";
+import { eventKey, eventUrl, type EventKind } from "@/lib/slug";
 
 export const WANTED_STATUS: Record<EmailKind, readonly string[]> = {
   rsvp_confirmed: ["confirmed"],
@@ -70,10 +71,78 @@ async function sendDomainExpiring(
   await transport.sendMail({ from, to: row.email, ...mail });
 }
 
+type OrganizerRow = {
+  email: string;
+  name: string | null;
+  slug: string;
+  title: string;
+  parent_slug: string | null;
+  adder_name: string | null;
+};
+
+function manageUrl(row: OrganizerRow): string {
+  return `https://${rootDomain()}/dashboard/events/${eventKey({ slug: row.slug, parentSlug: row.parent_slug })}`;
+}
+
+// Skipped if they were removed before it went out.
+async function sendOrganizerAdded(
+  job: OutboxJob,
+  transport: MailTransport,
+  from: string,
+): Promise<void> {
+  const row = await q().maybe<OrganizerRow>(sql`
+    SELECT u.email, COALESCE(u.slack_name, u.name) AS name, e.slug, e.title,
+           p.slug AS parent_slug, COALESCE(a.slack_name, a.name) AS adder_name
+    FROM event_organizers o
+    JOIN users u ON u.id = o.user_id
+    JOIN events e ON e.id = o.event_id
+    LEFT JOIN events p ON p.id = e.parent_id
+    LEFT JOIN users a ON a.id = o.added_by
+    WHERE o.event_id = ${job.payload.eventId} AND o.user_id = ${job.payload.userId}`);
+  if (!row) return;
+  const mail = renderOrganizerNotice({
+    name: row.name,
+    eventTitle: row.title,
+    adderName: row.adder_name,
+    url: manageUrl(row),
+  });
+  await transport.sendMail({ from, to: row.email, ...mail });
+}
+
+// Skipped if the invite was cancelled or already accepted.
+async function sendOrganizerInvited(
+  job: OutboxJob,
+  transport: MailTransport,
+  from: string,
+): Promise<void> {
+  const row = await q().maybe<OrganizerRow>(sql`
+    SELECT i.email, NULL AS name, e.slug, e.title, p.slug AS parent_slug,
+           COALESCE(a.slack_name, a.name) AS adder_name
+    FROM event_invites i
+    JOIN events e ON e.id = i.event_id
+    LEFT JOIN events p ON p.id = e.parent_id
+    LEFT JOIN users a ON a.id = i.invited_by
+    WHERE i.id = ${job.payload.inviteId}`);
+  if (!row) return;
+  const returnTo = `/dashboard/events/${eventKey({ slug: row.slug, parentSlug: row.parent_slug })}`;
+  const mail = renderOrganizerNotice({
+    name: null,
+    eventTitle: row.title,
+    adderName: row.adder_name,
+    url: `https://${rootDomain()}/login?returnTo=${encodeURIComponent(returnTo)}`,
+    invited: true,
+  });
+  await transport.sendMail({ from, to: row.email, ...mail });
+}
+
 export function emailSender(transport: MailTransport, from: string): Sender {
   return async (job) => {
     if (job.kind === "domain_expiring")
       return sendDomainExpiring(job, transport, from);
+    if (job.kind === "organizer_added")
+      return sendOrganizerAdded(job, transport, from);
+    if (job.kind === "organizer_invited")
+      return sendOrganizerInvited(job, transport, from);
     if (!isEmailKind(job.kind))
       throw new Error(`unknown email kind: ${job.kind}`);
 

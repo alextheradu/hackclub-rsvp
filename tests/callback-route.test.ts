@@ -40,6 +40,10 @@ vi.mock("@/lib/users", () => ({
   upsertUser: async () => ({ id: 7, banned: false }),
 }));
 vi.mock("@/lib/organizer-invite", () => ({ inviteOrganizers: async () => {} }));
+const acceptInvites = vi.fn(async (_userId: number): Promise<number[]> => []);
+vi.mock("@/lib/event-organizers", () => ({
+  acceptInvites: (userId: number) => acceptInvites(userId),
+}));
 vi.mock("@/lib/host-cache", () => ({ activeCustomReturnTo: async () => null }));
 
 const callback = (query: string, host = "hackclub.rsvp") =>
@@ -54,6 +58,7 @@ beforeEach(() => {
   options.clear();
   signedIn = false;
   hcaDown = false;
+  acceptInvites.mockReset().mockResolvedValue([]);
   vi.stubEnv("SESSION_SECRET", "test-secret");
 });
 
@@ -104,6 +109,20 @@ describe("GET /oauth/callback that signs someone in", () => {
     jar.set("session", "someone-else");
     await signIn();
     expect(jar.has("session")).toBe(false);
+  });
+
+  it("turns the person's co-organizer invites into access", async () => {
+    await signIn();
+    expect(acceptInvites).toHaveBeenCalledWith(7);
+  });
+
+  it("still signs in when accepting invites fails", async () => {
+    acceptInvites.mockRejectedValue(new Error("db hiccup"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await signIn();
+    expect(verifySession(jar.get("rsvp_session") ?? "", "test-secret")).toEqual(
+      { uid: 7 },
+    );
   });
 
   it("keeps the cookie on the host in local development", async () => {

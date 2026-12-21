@@ -7,9 +7,11 @@ import {
   openCreateEventModal,
   openEditEventModal,
   openMessageModal,
+  openOrganizersModal,
   submitCreateEventView,
   submitEditEventView,
   submitMessageView,
+  submitOrganizersView,
 } from "@/lib/slack-event-forms";
 import { createRsvp } from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
@@ -431,6 +433,199 @@ describe("openMessageModal", () => {
     const slack = fakeSlack();
     await openMessageModal("U0NOPE", String(eventId), "T0TRIGGER", slack.deps);
     expect(popup(slack)).toContain("Sign in at hackclub.rsvp");
+  });
+});
+
+describe("openOrganizersModal", () => {
+  async function coOrganizer(eventId: number, name: string | null) {
+    const { rows } = await getPool().query(
+      "INSERT INTO users (hca_id, email, name) VALUES ('ident!co', 'co@example.com', $1) RETURNING id",
+      [name],
+    );
+    await getPool().query(
+      "INSERT INTO event_organizers (event_id, user_id) VALUES ($1, $2)",
+      [eventId, rows[0].id],
+    );
+  }
+
+  async function open(value: string, slackId = "U0ADA") {
+    const slack = fakeSlack();
+    await openOrganizersModal(slackId, value, "T0TRIGGER", slack.deps);
+    return popup(slack);
+  }
+
+  it("lists organizers, where their access comes from, and invites", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    await coOrganizer(eventId, "Cy");
+    await getPool().query(
+      "INSERT INTO event_invites (event_id, email) VALUES ($1, 'new@example.org')",
+      [eventId],
+    );
+    const view = await open(String(eventId));
+    expect(view).toContain("<@U0ADA> · From Night Owls");
+    expect(view).toContain("\\nCy\\n");
+    expect(view).toContain("new@example.org · Invited");
+    expect(view).toContain(
+      "https://hackclub.rsvp/dashboard/events/hack-night/settings",
+    );
+  });
+
+  it("shows the email for someone with no name", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    await coOrganizer(eventId, null);
+    expect(await open(String(eventId))).toContain("co@example.com");
+  });
+
+  it("escapes names so one can't ping a channel", async () => {
+    const eventId = await eventIn(await organizer("<!here>"));
+    await coOrganizer(eventId, "<!channel>");
+    const view = await open(String(eventId));
+    expect(view).not.toContain("<!");
+    expect(view).toContain("&lt;!channel&gt;");
+  });
+
+  it("stays under Slack's 3000 characters a section with a long list", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    await getPool().query(
+      `INSERT INTO event_invites (event_id, email)
+       SELECT $1, repeat('a', 60) || n || '@example.org' FROM generate_series(1, 80) n`,
+      [eventId],
+    );
+    const { blocks } = JSON.parse(await open(String(eventId)));
+    expect(blocks[0].text.text.length).toBeLessThanOrEqual(3000);
+    expect(blocks[0].text.text).toMatch(/\nand \d+ more$/);
+  });
+
+  it("won't open for another org's event or a junk id", async () => {
+    await organizer("Night Owls");
+    const { rows } = await getPool().query(
+      "INSERT INTO orgs (name, slug) VALUES ('Theirs', 'theirs') RETURNING id",
+    );
+    const theirs = await eventIn(Number(rows[0].id));
+    for (const value of [String(theirs), "abc"]) {
+      const view = await open(value);
+      expect(view).toContain("You can't see organizers of an event you");
+      expect(view).not.toContain("From Theirs");
+    }
+  });
+
+  it("tells a Slack user with no account to sign in", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    expect(await open(String(eventId), "U0NOPE")).toContain(
+      "Sign in at hackclub.rsvp",
+    );
+  });
+});
+
+describe("submitOrganizersView", () => {
+  const submit = (eventId: unknown, picked: string | null, by = "U0ADA") =>
+    submitOrganizersView(by, {
+      private_metadata: String(eventId),
+      state: {
+        values: {
+          person: { value: { type: "users_select", selected_user: picked } },
+        },
+      },
+    });
+
+  async function slackUser(slackId: string, name: string | null) {
+    const { rows } = await getPool().query(
+      `INSERT INTO users (hca_id, email, name, slack_id, last_login_at)
+       VALUES ('ident!' || $1, lower($1) || '@example.com', $2, $1, now())
+       RETURNING id`,
+      [slackId, name],
+    );
+    return Number(rows[0].id);
+  }
+
+  async function added(): Promise<number[]> {
+    const { rows } = await getPool().query(
+      "SELECT user_id FROM event_organizers ORDER BY user_id",
+    );
+    return rows.map((r) => Number(r.user_id));
+  }
+
+  it("has a people picker in the organizers modal", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    const slack = fakeSlack();
+    await openOrganizersModal(
+      "U0ADA",
+      String(eventId),
+      "T0TRIGGER",
+      slack.deps,
+    );
+    const view = popup(slack);
+    expect(view).toContain('"callback_id":"home_organizers"');
+    expect(view).toContain(`"private_metadata":"${eventId}"`);
+    expect(view).toContain('"type":"users_select"');
+  });
+
+  it("adds the picked person", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    const cy = await slackUser("U0CY", "Cy");
+    expect(await submit(eventId, "U0CY")).toEqual({
+      ok: true,
+      done: "Added Cy.",
+    });
+    expect(await added()).toEqual([cy]);
+  });
+
+  it("doesn't show the email of someone with no name", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    await slackUser("U0CY", null);
+    expect(await submit(eventId, "U0CY")).toEqual({
+      ok: true,
+      done: "Added them.",
+    });
+  });
+
+  it("asks someone with no account to sign in once", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    expect(await submit(eventId, "U0NEW")).toEqual({
+      ok: false,
+      errors: { person: "Ask them to sign in at hackclub.rsvp once." },
+    });
+    expect(await added()).toEqual([]);
+  });
+
+  it("says so when they already organize it", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    expect(await submit(eventId, "U0ADA")).toEqual({
+      ok: false,
+      errors: { person: "They're already an organizer or invited." },
+    });
+  });
+
+  it("asks for a person when nobody is picked", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    expect(await submit(eventId, null)).toEqual({
+      ok: false,
+      errors: { person: "Pick someone first." },
+    });
+  });
+
+  it("won't add to another org's event or a junk id, or say who has an account", async () => {
+    await organizer("Night Owls");
+    await slackUser("U0CY", "Cy");
+    const { rows } = await getPool().query(
+      "INSERT INTO orgs (name, slug) VALUES ('Theirs', 'theirs') RETURNING id",
+    );
+    const theirs = await eventIn(Number(rows[0].id));
+    for (const id of [theirs, "abc"]) {
+      for (const picked of ["U0CY", "U0NEW"]) {
+        expect(await submit(id, picked)).toEqual({
+          ok: false,
+          errors: { person: "You can't edit an event you don't organize." },
+        });
+      }
+    }
+    expect(await added()).toEqual([]);
+  });
+
+  it("tells a Slack user with no account to sign in", async () => {
+    const eventId = await eventIn(await organizer("Night Owls"));
+    const result = await submit(eventId, "U0ADA", "U0NOPE");
+    expect(JSON.stringify(result)).toContain("Sign in at hackclub.rsvp");
   });
 });
 

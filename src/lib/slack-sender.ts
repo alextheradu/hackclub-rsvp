@@ -5,13 +5,14 @@ import { rootDomain } from "@/lib/domain";
 import { broadcastMessage, WANTED_STATUS } from "@/lib/email-sender";
 import {
   renderEmail,
+  renderOrganizerNotice,
   SUBS_CANCELLED_NOTE,
   type EmailKind,
   isEmailKind,
 } from "@/lib/email-templates";
 import { feedbackUrl } from "@/lib/feedback-token";
 import { formatEventWhen } from "@/lib/format";
-import { eventUrl, type EventKind } from "@/lib/slug";
+import { eventKey, eventUrl, type EventKind } from "@/lib/slug";
 import type { Sender } from "@/lib/outbox-worker";
 
 export type SlackDeps = {
@@ -150,8 +151,46 @@ async function sendOrganizerInvite(
   await deps.inviteToChannel(channelId, user.slack_id);
 }
 
+// Skipped without a linked Slack account, or if they were removed before
+// it went out.
+async function sendOrganizerAdded(
+  payload: Record<string, unknown>,
+  deps: SlackDeps,
+): Promise<void> {
+  const row = await q().maybe<{
+    slack_id: string | null;
+    slug: string;
+    title: string;
+    parent_slug: string | null;
+    adder_name: string | null;
+  }>(sql`
+    SELECT u.slack_id, e.slug, e.title, p.slug AS parent_slug,
+           COALESCE(a.slack_name, a.name) AS adder_name
+    FROM event_organizers o
+    JOIN users u ON u.id = o.user_id
+    JOIN events e ON e.id = o.event_id
+    LEFT JOIN events p ON p.id = e.parent_id
+    LEFT JOIN users a ON a.id = o.added_by
+    WHERE o.event_id = ${payload.eventId} AND o.user_id = ${payload.userId}`);
+  if (!row?.slack_id) return;
+  const url = `https://${rootDomain()}/dashboard/events/${eventKey({ slug: row.slug, parentSlug: row.parent_slug })}`;
+  const notice = renderOrganizerNotice({
+    name: null,
+    eventTitle: escapeSlack(row.title),
+    adderName: row.adder_name && escapeSlack(row.adder_name),
+    url,
+  });
+  await deps.postDm(
+    row.slack_id,
+    `*${notice.subject}*\n${notice.body}\n${url}`,
+  );
+}
+
 export function slackSender(deps: SlackDeps = REAL): Sender {
   return async (job) => {
+    if (job.kind === "organizer_added") {
+      return sendOrganizerAdded(job.payload, deps);
+    }
     if (job.kind === "organizer_invite") {
       return sendOrganizerInvite(job.payload, deps);
     }

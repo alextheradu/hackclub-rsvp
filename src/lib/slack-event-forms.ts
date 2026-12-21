@@ -4,6 +4,11 @@ import { rootDomain } from "@/lib/domain";
 import { broadcastToAttendees } from "@/lib/event-broadcast";
 import { createEventFromValues } from "@/lib/event-create";
 import { eventFormValues } from "@/lib/event-form";
+import {
+  addOrganizerById,
+  addOrganizerMessage,
+  listOrganizers,
+} from "@/lib/event-organizers";
 import { updateEventFromValues } from "@/lib/event-update";
 import {
   BROADCAST_MAX_LENGTH,
@@ -13,13 +18,20 @@ import {
   type OrgSummary,
   type PublicEvent,
 } from "@/lib/events";
-import { fetchSlackProfile, slackApi, type SlackProfile } from "@/lib/slack";
-import { findSlackUser, notice } from "@/lib/slack-home";
+import {
+  escapeSlack,
+  fetchSlackProfile,
+  slackApi,
+  type SlackProfile,
+} from "@/lib/slack";
+import { findSlackUser, notice, person } from "@/lib/slack-home";
 import { parseEventId } from "@/lib/slack-links";
+import { eventKey } from "@/lib/slug";
 
 export const CREATE_EVENT_CALLBACK_ID = "home_create";
 export const EDIT_EVENT_CALLBACK_ID = "home_edit";
 export const MESSAGE_CALLBACK_ID = "home_message";
+export const ORGANIZERS_CALLBACK_ID = "home_organizers";
 
 export type SlackFormDeps = {
   slackApi: (method: string, body: Record<string, unknown>) => Promise<unknown>;
@@ -109,6 +121,81 @@ export async function openMessageModal(
       SELECT count(*)::int AS recipients FROM rsvps
       WHERE event_id = ${event.id} AND status IN ('confirmed', 'waitlisted')`);
     view = messageView(event, recipients);
+  }
+  await deps.slackApi("views.open", { trigger_id: triggerId, view });
+}
+
+// Slack refuses a section over 3000 characters.
+const SECTION_MAX = 3000;
+
+function joinLines(lines: string[]): string {
+  let text = "";
+  for (const [i, line] of lines.entries()) {
+    const next = text ? `${text}\n${line}` : line;
+    // 20 leaves room for the "and N more" line.
+    if (next.length > SECTION_MAX - 20)
+      return `${text}\nand ${lines.length - i} more`;
+    text = next;
+  }
+  return text;
+}
+
+export async function openOrganizersModal(
+  slackUserId: string,
+  value: unknown,
+  triggerId: string,
+  deps: SlackFormDeps = REAL,
+  root: string = rootDomain(),
+): Promise<void> {
+  const userId = await findSlackUser(slackUserId);
+  const eventId = parseEventId(value);
+  const event = eventId === null ? null : await getEventById(eventId);
+  // Null unless this person can manage the event.
+  const list =
+    userId === null || !event ? null : await listOrganizers(userId, event.id);
+  let view: unknown;
+  if (userId === null) view = notice(signInFirst(root));
+  else if (!event || !list)
+    view = notice("You can't see organizers of an event you don't organize.");
+  else {
+    const from = {
+      org: ` · From ${escapeSlack(event.orgName)}`,
+      program: ` · From ${escapeSlack(event.parentTitle ?? "")}`,
+      event: "",
+    };
+    const text = joinLines([
+      ...list.organizers.map(
+        (o) =>
+          person({ name: o.name ?? o.email, slackId: o.slackId }) +
+          from[o.source],
+      ),
+      ...list.invites.map((i) => `${escapeSlack(i.email)} · Invited`),
+    ]);
+    const settings = `https://${root}/dashboard/events/${eventKey(event)}/settings`;
+    view = {
+      type: "modal",
+      callback_id: ORGANIZERS_CALLBACK_ID,
+      private_metadata: String(event.id),
+      title: plain("Organizers"),
+      submit: plain("Add"),
+      close: plain("Close"),
+      blocks: [
+        {
+          type: "section",
+          text: { type: "mrkdwn", text: text || "Nobody yet.", verbatim: true },
+        },
+        input("person", "Add someone", { type: "users_select" }),
+        {
+          type: "context",
+          elements: [
+            {
+              type: "mrkdwn",
+              text: `<${settings}|Invite by email or remove people in the dashboard>`,
+            },
+          ],
+        },
+      ],
+    };
   }
   await deps.slackApi("views.open", { trigger_id: triggerId, view });
 }
@@ -413,6 +500,7 @@ type ElementState = {
   selected_option?: { value?: unknown } | null;
   selected_date_time?: unknown;
   selected_conversation?: unknown;
+  selected_user?: unknown;
 };
 
 // Turns a submitted form back into the dashboard's form values. Every block
@@ -431,7 +519,8 @@ export function readFormValues(state: unknown): Record<string, string> {
     const text =
       element.value ??
       element.selected_option?.value ??
-      element.selected_conversation;
+      element.selected_conversation ??
+      element.selected_user;
     values[field] = typeof text === "string" ? text : "";
     if (typeof element.selected_date_time === "number")
       times.push([field, element.selected_date_time]);
@@ -513,4 +602,34 @@ export async function submitMessageView(
     readFormValues(view.state).message ?? "",
   );
   return result.ok ? result : fail(result.error);
+}
+
+// The form has one picker, so every error goes under it. Whether the picked
+// person has an account is only said to someone who can manage the event.
+export async function submitOrganizersView(
+  slackUserId: string,
+  view: { private_metadata?: unknown; state?: unknown },
+  root: string = rootDomain(),
+): Promise<MessageSubmitResult> {
+  const fail = (error: string): MessageSubmitResult => ({
+    ok: false,
+    errors: { person: error },
+  });
+  const userId = await findSlackUser(slackUserId);
+  if (userId === null) return fail(signInFirst(root));
+  const eventId = parseEventId(view.private_metadata);
+  if (eventId === null || !(await canManageEvent(userId, eventId)))
+    return fail("You can't edit an event you don't organize.");
+
+  const picked = readFormValues(view.state).person;
+  if (!picked) return fail("Pick someone first.");
+  const targetId = await findSlackUser(picked);
+  if (targetId === null) return fail(`Ask them to sign in at ${root} once.`);
+
+  const result = await addOrganizerById(userId, eventId, targetId);
+  const target = await q().maybe<{ name: string | null }>(sql`
+    SELECT COALESCE(slack_name, name) AS name FROM users
+    WHERE id = ${targetId}`);
+  const { error, done } = addOrganizerMessage(result, target?.name ?? "them");
+  return done ? { ok: true, done } : fail(error ?? "Something went wrong.");
 }

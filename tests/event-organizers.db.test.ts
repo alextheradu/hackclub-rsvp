@@ -1,7 +1,14 @@
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
-import { addOrganizer, listOrganizers } from "@/lib/event-organizers";
+import {
+  acceptInvites,
+  addOrganizer,
+  addOrganizerById,
+  cancelInvite,
+  listOrganizers,
+  removeOrganizer,
+} from "@/lib/event-organizers";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -321,5 +328,267 @@ describe("addOrganizer, someone who can already manage it", () => {
     await verify(admin);
     expect(await addOrganizer(ada, other, "admin@example.com")).toBe("added");
     expect(await addedBy(other, admin)).toBe(ada);
+  });
+});
+
+async function isAdded(eventId: number, userId: number) {
+  const { rows } = await getPool().query(
+    "SELECT 1 FROM event_organizers WHERE event_id = $1 AND user_id = $2",
+    [eventId, userId],
+  );
+  return rows.length > 0;
+}
+
+describe("addOrganizerById", () => {
+  it("adds an account even if its email isn't verified, and tells them", async () => {
+    const { ada, out, sub } = await seed();
+    expect(await addOrganizerById(ada, sub, out)).toBe("added");
+    expect((await listOrganizers(out, sub))?.organizers).toContainEqual(
+      expect.objectContaining({ userId: out, source: "event" }),
+    );
+    const { rows } = await getPool().query(
+      "SELECT channel FROM outbox WHERE kind = 'organizer_added' ORDER BY channel",
+    );
+    expect(rows.map((r) => r.channel)).toEqual(["email", "slack"]);
+  });
+
+  it("clears an invite to their email only once that email is verified", async () => {
+    const { ada, out, sub } = await seed();
+    const invited = async () => {
+      const { rows } = await getPool().query("SELECT email FROM event_invites");
+      return rows.length;
+    };
+    expect(await addOrganizer(ada, sub, "OUT@example.com")).toBe("invited");
+    expect(await addOrganizerById(ada, sub, out)).toBe("added");
+    expect(await invited()).toBe(1);
+
+    await removeOrganizer(ada, sub, out);
+    await getPool().query(
+      "UPDATE users SET email_verified = true WHERE id = $1",
+      [out],
+    );
+    expect(await addOrganizerById(ada, sub, out)).toBe("added");
+    expect(await invited()).toBe(0);
+  });
+
+  it("says already for people with access, and refuses outsiders", async () => {
+    const { ada, pat, cy, out, sub, other } = await seed();
+    for (const person of [ada, pat, cy])
+      expect(await addOrganizerById(ada, sub, person)).toBe("already");
+    expect(await addOrganizerById(out, sub, out)).toBe("not_member");
+    expect(await addOrganizerById(cy, other, out)).toBe("not_member");
+  });
+
+  it("shares the limit with adding by email", async () => {
+    const { ada, out, sub } = await seed();
+    for (let i = 0; i < 20; i++) await addOrganizer(ada, sub, "nope");
+    expect(await addOrganizerById(ada, sub, out)).toBe("rate_limited");
+  });
+});
+
+describe("removeOrganizer", () => {
+  it("removes someone added to the event", async () => {
+    const { ada, out, other } = await seed();
+    await addTo(other, out);
+    expect(await removeOrganizer(ada, other, out)).toBe("ok");
+    expect(await isAdded(other, out)).toBe(false);
+  });
+
+  it("lets co-organizers remove each other, or leave", async () => {
+    const { cy, out, sub } = await seed();
+    await addTo(sub, out);
+    expect(await removeOrganizer(out, sub, cy)).toBe("ok");
+    expect(await removeOrganizer(out, sub, out)).toBe("ok");
+    expect(await isAdded(sub, out)).toBe(false);
+  });
+
+  it("can't remove access that comes from the org or the program", async () => {
+    const { ada, pat, other, sub } = await seed();
+    expect(await removeOrganizer(ada, other, ada)).toBe("not_found");
+    expect(await removeOrganizer(ada, sub, pat)).toBe("not_found");
+    expect(await listOrganizers(pat, sub)).not.toBeNull();
+  });
+
+  it("does nothing for someone who can't manage the event", async () => {
+    const { cy, out, other } = await seed();
+    await addTo(other, out);
+    // Cy runs a sub-RSVP, not this event.
+    expect(await removeOrganizer(cy, other, out)).toBe("not_member");
+    expect(await isAdded(other, out)).toBe(true);
+  });
+});
+
+describe("cancelInvite", () => {
+  async function inviteTo(eventId: number, email: string) {
+    const { rows } = await getPool().query(
+      "INSERT INTO event_invites (event_id, email) VALUES ($1, $2) RETURNING id",
+      [eventId, email],
+    );
+    return Number(rows[0].id);
+  }
+
+  it("cancels a pending invite", async () => {
+    const { cy, sub } = await seed();
+    const id = await inviteTo(sub, "new@school.org");
+    expect(await cancelInvite(cy, sub, id)).toBe("ok");
+    expect(await invites(sub)).toEqual([]);
+  });
+
+  it("won't touch another event's invite", async () => {
+    const { ada, other, sub } = await seed();
+    const id = await inviteTo(sub, "new@school.org");
+    expect(await cancelInvite(ada, other, id)).toBe("not_found");
+    expect(await invites(sub)).toHaveLength(1);
+  });
+
+  it("does nothing for someone who can't manage the event", async () => {
+    const { out, sub } = await seed();
+    const id = await inviteTo(sub, "new@school.org");
+    expect(await cancelInvite(out, sub, id)).toBe("not_member");
+    expect(await invites(sub)).toHaveLength(1);
+  });
+});
+
+describe("acceptInvites", () => {
+  async function invite(eventId: number, email: string, by: number | null) {
+    await getPool().query(
+      "INSERT INTO event_invites (event_id, email, invited_by) VALUES ($1, $2, $3)",
+      [eventId, email, by],
+    );
+  }
+
+  it("joins every event that invited the email, any case or spaces", async () => {
+    const { ada, cy, other, sub } = await seed();
+    await invite(other, "SAM@school.org", ada);
+    await invite(sub, "sam@SCHOOL.org", cy);
+    const sam = await verified("ident!sam", " Sam@School.org ");
+    expect((await acceptInvites(sam)).sort((a, b) => a - b)).toEqual(
+      [other, sub].sort((a, b) => a - b),
+    );
+    expect(await addedBy(other, sam)).toBe(ada);
+    expect(await addedBy(sub, sam)).toBe(cy);
+    expect(await invites(other)).toEqual([]);
+    expect(await invites(sub)).toEqual([]);
+  });
+
+  it("leaves other people's invites alone", async () => {
+    const { ada, other } = await seed();
+    await invite(other, "someone@else.org", ada);
+    const sam = await verified("ident!sam", "sam@school.org");
+    expect(await acceptInvites(sam)).toEqual([]);
+    expect(await invites(other)).toHaveLength(1);
+  });
+
+  it("does nothing until their email is verified", async () => {
+    const { ada, other } = await seed();
+    await invite(other, "sam@school.org", ada);
+    const sam = await user("ident!sam", "sam@school.org");
+    expect(await acceptInvites(sam)).toEqual([]);
+    expect(await isAdded(other, sam)).toBe(false);
+    expect(await invites(other)).toHaveLength(1);
+  });
+
+  it("does nothing for a banned user", async () => {
+    const { ada, other } = await seed();
+    await invite(other, "sam@school.org", ada);
+    const sam = await verified("ident!sam", "sam@school.org");
+    await getPool().query("UPDATE users SET banned_at = now() WHERE id = $1", [
+      sam,
+    ]);
+    expect(await acceptInvites(sam)).toEqual([]);
+    expect(await invites(other)).toHaveLength(1);
+  });
+
+  it("clears an invite to an event they already run, without counting it", async () => {
+    const { ada, pat, sub } = await seed();
+    await getPool().query(
+      "UPDATE users SET email_verified = true WHERE id = $1",
+      [pat],
+    );
+    await invite(sub, "pat@example.com", ada);
+    expect(await acceptInvites(pat)).toEqual([]);
+    expect(await isAdded(sub, pat)).toBe(false);
+    expect(await invites(sub)).toEqual([]);
+  });
+
+  it("joins an invited site admin for real", async () => {
+    const { ada, admin, other } = await seed();
+    await getPool().query(
+      "UPDATE users SET email_verified = true WHERE id = $1",
+      [admin],
+    );
+    await invite(other, "admin@example.com", ada);
+    expect(await acceptInvites(admin)).toEqual([other]);
+    expect(await addedBy(other, admin)).toBe(ada);
+  });
+});
+
+async function queued(kind: string) {
+  const { rows } = await getPool().query(
+    "SELECT channel, payload, dedupe_key FROM outbox WHERE kind = $1 ORDER BY channel, id",
+    [kind],
+  );
+  return rows;
+}
+
+describe("organizer notifications are queued", () => {
+  it("an email and a Slack DM for someone added right away", async () => {
+    const { ada, other } = await seed();
+    const sam = await verified("ident!sam", "sam@school.org");
+    await addOrganizer(ada, other, "sam@school.org");
+    const payload = { eventId: other, userId: sam, addedBy: ada };
+    expect(await queued("organizer_added")).toEqual([
+      { channel: "email", payload, dedupe_key: null },
+      { channel: "slack", payload, dedupe_key: null },
+    ]);
+  });
+
+  it("an email for a new invite, once", async () => {
+    const { ada, other } = await seed();
+    await addOrganizer(ada, other, "new@school.org");
+    await addOrganizer(ada, other, "NEW@school.org");
+    const { rows } = await getPool().query(
+      "SELECT id FROM event_invites WHERE event_id = $1",
+      [other],
+    );
+    const inviteId = Number(rows[0].id);
+    expect(await queued("organizer_invited")).toEqual([
+      {
+        channel: "email",
+        payload: { inviteId },
+        dedupe_key: `organizer_invited:${inviteId}`,
+      },
+    ]);
+  });
+
+  it("nothing for someone who can already manage it", async () => {
+    const { ada, other } = await seed();
+    await getPool().query(
+      "UPDATE users SET email_verified = true WHERE id = $1",
+      [ada],
+    );
+    await addOrganizer(ada, other, "ada@example.com");
+    expect(await queued("organizer_added")).toEqual([]);
+  });
+
+  it("an email and a Slack DM for each event joined on sign-in", async () => {
+    const { ada, pat, other, sub } = await seed();
+    await getPool().query(
+      "INSERT INTO event_invites (event_id, email, invited_by) VALUES ($1, 'sam@school.org', $2), ($3, 'pat@example.com', $2)",
+      [other, ada, sub],
+    );
+    await getPool().query(
+      "UPDATE users SET email_verified = true WHERE id = $1",
+      [pat],
+    );
+    const sam = await verified("ident!sam", "sam@school.org");
+    await acceptInvites(sam);
+    // Pat already runs the sub-RSVP's program: that invite is just cleared.
+    await acceptInvites(pat);
+    const payload = { eventId: other, userId: sam, addedBy: ada };
+    expect(await queued("organizer_added")).toEqual([
+      { channel: "email", payload, dedupe_key: null },
+      { channel: "slack", payload, dedupe_key: null },
+    ]);
   });
 });

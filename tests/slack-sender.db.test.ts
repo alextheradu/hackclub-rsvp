@@ -448,3 +448,64 @@ describe("slackSender organizer invites", () => {
     expect(slack.deps.inviteToChannel).not.toHaveBeenCalled();
   });
 });
+
+describe("slackSender co-organizer DMs", () => {
+  function added(eventId: number, userId: number, addedBy: number): OutboxJob {
+    return {
+      id: 1,
+      channel: "slack",
+      kind: "organizer_added",
+      payload: { eventId, userId, addedBy },
+      attempts: 1,
+    };
+  }
+
+  async function addTo(eventId: number, userId: number, addedBy: number) {
+    await getPool().query(
+      "INSERT INTO event_organizers (event_id, user_id, added_by) VALUES ($1, $2, $3)",
+      [eventId, userId, addedBy],
+    );
+  }
+
+  it("DMs someone added, with who added them and where to manage it", async () => {
+    const { ada, grace, eventId } = await setup();
+    await addTo(eventId, grace, ada);
+    const { dms, deps } = fakeSlack();
+    await slackSender(deps)(added(eventId, grace, ada));
+    expect(dms).toHaveLength(1);
+    expect(dms[0].slackId).toBe("U0GRACE");
+    expect(dms[0].text).toContain(
+      "*You're an organizer of Hack Night on hackclub.rsvp*",
+    );
+    expect(dms[0].text).toContain(
+      "Ada added you as an organizer of Hack Night.",
+    );
+    expect(dms[0].text).toMatch(
+      /https:\/\/[^\s]+\/dashboard\/events\/hack-night/,
+    );
+  });
+
+  it("escapes the event title so it can't ping", async () => {
+    const { ada, grace, eventId } = await setup({ title: "<!channel> Night" });
+    await addTo(eventId, grace, ada);
+    const { dms, deps } = fakeSlack();
+    await slackSender(deps)(added(eventId, grace, ada));
+    expect(dms[0].text).toContain("&lt;!channel&gt; Night");
+    expect(dms[0].text).not.toContain("<!channel>");
+  });
+
+  it("skips someone with no Slack account linked", async () => {
+    const { ada, linus, eventId } = await setup();
+    await addTo(eventId, linus, ada);
+    const { dms, deps } = fakeSlack();
+    await slackSender(deps)(added(eventId, linus, ada));
+    expect(dms).toEqual([]);
+  });
+
+  it("skips someone removed before it went out", async () => {
+    const { ada, grace, eventId } = await setup();
+    const { dms, deps } = fakeSlack();
+    await slackSender(deps)(added(eventId, grace, ada));
+    expect(dms).toEqual([]);
+  });
+});

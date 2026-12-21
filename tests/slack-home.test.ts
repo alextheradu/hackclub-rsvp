@@ -6,6 +6,7 @@ import {
   HOME_EVENT_LIMIT,
   HOME_MESSAGE_ACTION,
   HOME_NEW_ACTION,
+  HOME_ORGANIZERS_ACTION,
   HOME_PUBLISH_ACTION,
   homeView,
   type RecentRsvp,
@@ -197,10 +198,11 @@ describe("homeView", () => {
     }
   });
 
-  it("orders a draft's buttons Publish, Edit, dashboard, Cancel", () => {
+  it("orders a draft's buttons Publish, Edit, Organizers, dashboard, Cancel", () => {
     expect(rowActions(event()).map((el) => el.action_id)).toEqual([
       HOME_PUBLISH_ACTION,
       HOME_EDIT_ACTION,
+      HOME_ORGANIZERS_ACTION,
       "home_open_dashboard",
       HOME_CANCEL_ACTION,
     ]);
@@ -217,9 +219,21 @@ describe("homeView", () => {
     expect(rowActions(live).map((el) => el.action_id)).toEqual([
       HOME_EDIT_ACTION,
       HOME_MESSAGE_ACTION,
+      HOME_ORGANIZERS_ACTION,
       "home_open_dashboard",
       HOME_CANCEL_ACTION,
     ]);
+  });
+
+  it("gives drafts and live events an Organizers button carrying the id", () => {
+    for (const e of [event(), event({ published: true })]) {
+      expect(rowActions(e)).toContainEqual(
+        expect.objectContaining({
+          action_id: HOME_ORGANIZERS_ACTION,
+          value: String(e.id),
+        }),
+      );
+    }
   });
 
   it("gives a draft no Message button", () => {

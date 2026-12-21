@@ -16,9 +16,12 @@ import {
   openCreateEventModal,
   openEditEventModal,
   openMessageModal,
+  openOrganizersModal,
+  ORGANIZERS_CALLBACK_ID,
   submitCreateEventView,
   submitEditEventView,
   submitMessageView,
+  submitOrganizersView,
 } from "@/lib/slack-event-forms";
 import {
   handleHomeAction,
@@ -26,6 +29,7 @@ import {
   HOME_EDIT_ACTION,
   HOME_MESSAGE_ACTION,
   HOME_NEW_ACTION,
+  HOME_ORGANIZERS_ACTION,
   HOME_PUBLISH_ACTION,
   notice,
   publishHome,
@@ -165,6 +169,32 @@ export async function POST(request: Request) {
     const triggerId = payload.trigger_id;
     return openForm("message", () =>
       openMessageModal(slackUserId, message.value, triggerId),
+    );
+  }
+
+  if (
+    payload.type === "view_submission" &&
+    payload.view?.callback_id === ORGANIZERS_CALLBACK_ID &&
+    slackUserId
+  ) {
+    const result = await submitOrganizersView(slackUserId, payload.view);
+    return result.ok
+      ? Response.json({ response_action: "update", view: notice(result.done) })
+      : Response.json({ response_action: "errors", errors: result.errors });
+  }
+
+  const organizers = payload.actions?.find(
+    (a) => a.action_id === HOME_ORGANIZERS_ACTION,
+  );
+  if (
+    payload.type === "block_actions" &&
+    organizers &&
+    slackUserId &&
+    payload.trigger_id
+  ) {
+    const triggerId = payload.trigger_id;
+    return openForm("organizers", () =>
+      openOrganizersModal(slackUserId, organizers.value, triggerId),
     );
   }
 

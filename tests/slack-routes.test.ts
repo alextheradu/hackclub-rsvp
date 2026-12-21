@@ -11,7 +11,9 @@ const {
   editForms,
   editResult,
   messageForms,
+  organizerLists,
   messageResult,
+  organizerResult,
 } = vi.hoisted(() => ({
   homes: [] as string[],
   homeActions: [] as unknown[][],
@@ -24,6 +26,12 @@ const {
       | { ok: false; errors: Record<string, string> },
   },
   messageForms: [] as unknown[][],
+  organizerLists: [] as unknown[][],
+  organizerResult: {
+    value: { ok: true, done: "Added Cy." } as
+      | { ok: true; done: string }
+      | { ok: false; errors: Record<string, string> },
+  },
   messageResult: {
     value: { ok: true, done: "Sending to 2 people." } as
       | { ok: true; done: string }
@@ -63,6 +71,10 @@ vi.mock("@/lib/slack-event-forms", async (original) => ({
     messageForms.push(args);
   },
   submitMessageView: async () => messageResult.value,
+  openOrganizersModal: async (...args: unknown[]) => {
+    organizerLists.push(args);
+  },
+  submitOrganizersView: async () => organizerResult.value,
 }));
 
 const SECRET = "test-signing-secret";
@@ -77,6 +89,8 @@ beforeEach(() => {
   createResult.errors = null;
   editForms.length = 0;
   messageForms.length = 0;
+  organizerLists.length = 0;
+  organizerResult.value = { ok: true, done: "Added Cy." };
   messageResult.value = { ok: true, done: "Sending to 2 people." };
   editResult.value = { ok: true, saved: "Saved." };
 });
@@ -341,6 +355,41 @@ describe("POST /api/slack/interactivity", () => {
     const res = await interactivity(request("/api/slack/interactivity", body));
     expect(res.status).toBe(200);
     expect(messageForms).toEqual([["U0ADA", "5", "T0TRIGGER"]]);
+  });
+
+  it("opens the organizer list on an Organizers click", async () => {
+    const body = form({
+      type: "block_actions",
+      user: { id: "U0ADA" },
+      trigger_id: "T0TRIGGER",
+      actions: [{ action_id: "home_organizers", value: "5" }],
+    });
+    const res = await interactivity(request("/api/slack/interactivity", body));
+    expect(res.status).toBe(200);
+    expect(organizerLists).toEqual([["U0ADA", "5", "T0TRIGGER"]]);
+  });
+
+  it("answers the organizer form with who was added, or the error", async () => {
+    const submit = async () => {
+      const res = await interactivity(
+        request(
+          "/api/slack/interactivity",
+          form({
+            type: "view_submission",
+            user: { id: "U0ADA" },
+            view: { callback_id: "home_organizers", private_metadata: "5" },
+          }),
+        ),
+      );
+      return res.json();
+    };
+    const done = await submit();
+    expect(done.response_action).toBe("update");
+    expect(JSON.stringify(done.view)).toContain("Added Cy.");
+
+    const errors = { person: "Pick someone first." };
+    organizerResult.value = { ok: false, errors };
+    expect(await submit()).toEqual({ response_action: "errors", errors });
   });
 
   function messageSubmit() {

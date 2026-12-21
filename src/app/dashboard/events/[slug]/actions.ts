@@ -28,6 +28,14 @@ import {
   updateEventTheme,
 } from "@/lib/events";
 import { broadcastToAttendees } from "@/lib/event-broadcast";
+import {
+  addOrganizer,
+  addOrganizerMessage,
+  cancelInvite,
+  removeMessage,
+  removeOrganizer,
+  type OrganizerState,
+} from "@/lib/event-organizers";
 import { eventFormValues, mergeEventForm } from "@/lib/event-form";
 import { updateEventFromValues } from "@/lib/event-update";
 import {
@@ -593,4 +601,67 @@ export async function removeFileAction(
   const { user, allowed, event, storage } = await uploadContext(slug);
   if (!upload || !allowed || !event || !storage) return;
   if (await upload.remove(user.id, event.id, storage)) uploadChanged(slug);
+}
+
+export async function addOrganizerAction(
+  slug: string,
+  _prev: OrganizerState,
+  formData: FormData,
+): Promise<OrganizerState> {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
+
+  const event = await getEventByKey(slug);
+  if (!event) return { error: "Event not found.", done: null };
+
+  const email = formData.get("email");
+  const typed = typeof email === "string" ? email.trim() : "";
+  const result = await addOrganizer(user.id, event.id, typed);
+  if (result === "added" || result === "invited") {
+    revalidatePath(`/dashboard/events/${slug}`, "layout");
+  }
+  return addOrganizerMessage(result, typed);
+}
+
+// Also how someone leaves: targetUserId is then their own id.
+export async function removeOrganizerAction(
+  slug: string,
+  targetUserId: number,
+  _prev: OrganizerState,
+): Promise<OrganizerState> {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
+
+  const event = await getEventByKey(slug);
+  if (!event) return { error: "Event not found.", done: null };
+
+  const result = await removeOrganizer(user.id, event.id, targetUserId);
+  if (result === "ok") {
+    revalidatePath(`/dashboard/events/${slug}`, "layout");
+    revalidatePath("/dashboard");
+    // Left for good, unless they still run it through the org or program.
+    if (
+      targetUserId === user.id &&
+      !(await canManageEvent(user.id, event.id))
+    ) {
+      redirect("/dashboard");
+    }
+  }
+  return removeMessage(result, "organizer");
+}
+
+export async function cancelInviteAction(
+  slug: string,
+  inviteId: number,
+  _prev: OrganizerState,
+): Promise<OrganizerState> {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
+
+  const event = await getEventByKey(slug);
+  if (!event) return { error: "Event not found.", done: null };
+
+  const result = await cancelInvite(user.id, event.id, inviteId);
+  if (result === "ok") revalidatePath(`/dashboard/events/${slug}`, "layout");
+  return removeMessage(result, "invite");
 }

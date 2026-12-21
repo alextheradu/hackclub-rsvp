@@ -20,6 +20,7 @@ export const HOME_CANCEL_ACTION = "home_cancel";
 export const HOME_NEW_ACTION = "home_new";
 export const HOME_EDIT_ACTION = "home_edit";
 export const HOME_MESSAGE_ACTION = "home_message";
+export const HOME_ORGANIZERS_ACTION = "home_organizers";
 
 export type HomeView = { type: "home"; blocks: unknown[] };
 
@@ -188,7 +189,7 @@ function counts(event: EventSummary): string {
 
 // Someone with a real Slack id is a mention; anyone else is their escaped
 // name, so a name can't ping a channel.
-function person(rsvp: RecentRsvp): string {
+export function person(rsvp: RecentRsvp): string {
   if (rsvp.slackId && /^[UW][A-Z0-9]+$/.test(rsvp.slackId))
     return `<@${rsvp.slackId}>`;
   return rsvp.name ? escapeSlack(rsvp.name) : "someone";
@@ -251,6 +252,12 @@ function eventBlocks(
               },
             ]
           : []),
+        {
+          type: "button",
+          text: plain("Organizers"),
+          action_id: HOME_ORGANIZERS_ACTION,
+          value: String(event.id),
+        },
         linkButton(
           "Open in dashboard",
           `https://${root}/dashboard/events/${eventKey(event)}`,

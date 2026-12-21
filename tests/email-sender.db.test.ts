@@ -12,6 +12,11 @@ import {
 import { closePool, getPool } from "@/lib/db";
 import { emailSender } from "@/lib/email-sender";
 import { cancelEvent } from "@/lib/events";
+import {
+  addOrganizer,
+  cancelInvite,
+  removeOrganizer,
+} from "@/lib/event-organizers";
 import { verifyFeedbackToken } from "@/lib/feedback-token";
 import type { Mail } from "@/lib/mail";
 import { enqueue } from "@/lib/outbox";
@@ -410,5 +415,71 @@ describe("emailSender", () => {
     expect(transport.sent[0].text).toContain(
       "Gym · https://meet.example.com/x",
     );
+  });
+});
+
+describe("co-organizer emails", () => {
+  // Ada runs Hack Night through its org; Grace has signed in before.
+  async function organizers() {
+    const { ada, grace, eventId } = await setup();
+    await getPool().query(
+      `INSERT INTO org_members (org_id, user_id, role)
+       SELECT org_id, $1, 'owner' FROM events WHERE id = $2`,
+      [ada, eventId],
+    );
+    await getPool().query(
+      "UPDATE users SET email_verified = true WHERE id = $1",
+      [grace],
+    );
+    return { ada, grace, eventId };
+  }
+
+  // Every job must go through cleanly: a skip, never an error.
+  async function send() {
+    const transport = fakeTransport();
+    const result = await runOutboxOnce({
+      email: emailSender(transport, "a@b.c"),
+    });
+    expect(result.retried + result.dead).toBe(0);
+    return transport.sent;
+  }
+
+  it("tells someone they were added, with a link to manage it", async () => {
+    const { ada, eventId } = await organizers();
+    await addOrganizer(ada, eventId, "grace@example.com");
+    const [mail] = await send();
+    expect(mail).toMatchObject({
+      to: "grace@example.com",
+      subject: "You're an organizer of Hack Night on hackclub.rsvp",
+    });
+    expect(mail.text).toContain("Hey Grace,");
+    expect(mail.text).toContain("Ada added you as an organizer of Hack Night.");
+    expect(mail.text).toContain("/dashboard/events/hack-night");
+  });
+
+  it("asks someone invited by email to sign in with it", async () => {
+    const { ada, eventId } = await organizers();
+    await addOrganizer(ada, eventId, "new@school.org");
+    const [mail] = await send();
+    expect(mail.to).toBe("new@school.org");
+    expect(mail.text).toContain("Sign in with this email address to start.");
+    expect(mail.text).toContain(
+      `/login?returnTo=${encodeURIComponent("/dashboard/events/hack-night")}`,
+    );
+  });
+
+  it("sends nothing to someone removed before it went out", async () => {
+    const { ada, grace, eventId } = await organizers();
+    await addOrganizer(ada, eventId, "grace@example.com");
+    await removeOrganizer(ada, eventId, grace);
+    expect(await send()).toEqual([]);
+  });
+
+  it("sends nothing for an invite cancelled before it went out", async () => {
+    const { ada, eventId } = await organizers();
+    await addOrganizer(ada, eventId, "new@school.org");
+    const { rows } = await getPool().query("SELECT id FROM event_invites");
+    await cancelInvite(ada, eventId, Number(rows[0].id));
+    expect(await send()).toEqual([]);
   });
 });

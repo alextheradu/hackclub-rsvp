@@ -29,7 +29,16 @@ export function ConfirmButton({
     <button
       type={armed ? "submit" : "button"}
       className={`${buttons.btn} ${danger ? `${buttons.ghost} ${buttons.danger}` : buttons.primary}`}
-      onClick={armed ? undefined : () => setArmed(true)}
+      onClick={
+        armed
+          ? undefined
+          : (event) => {
+              // It becomes a submit button before this click is over, so
+              // without this the first click would already submit.
+              event.preventDefault();
+              setArmed(true);
+            }
+      }
       onBlur={pending ? undefined : () => setArmed(false)}
       disabled={pending}
       aria-label={armed ? `${confirmLabel}: ${ariaLabel}` : ariaLabel}

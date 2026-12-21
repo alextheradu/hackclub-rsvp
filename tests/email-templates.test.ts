@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { escapeHtml, isEmailKind, renderEmail } from "@/lib/email-templates";
+import {
+  escapeHtml,
+  isEmailKind,
+  renderEmail,
+  renderOrganizerNotice,
+} from "@/lib/email-templates";
 
 const ctx = {
   name: "Ada",
@@ -96,5 +101,50 @@ describe("helpers", () => {
     expect(escapeHtml(`<a href="x">'&'</a>`)).toBe(
       "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;",
     );
+  });
+});
+
+describe("renderOrganizerNotice", () => {
+  const ctx = {
+    name: "Sam",
+    eventTitle: "Hack Night",
+    adderName: "Ada",
+    url: "https://hackclub.rsvp/dashboard/events/hack-night",
+  };
+
+  it("tells someone who was added where to manage the event", () => {
+    const mail = renderOrganizerNotice(ctx);
+    expect(mail.subject).toBe(
+      "You're an organizer of Hack Night on hackclub.rsvp",
+    );
+    expect(mail.body).toBe(
+      "Ada added you as an organizer of Hack Night. You can manage it from your dashboard.",
+    );
+    expect(mail.text).toContain("Hey Sam,");
+    expect(mail.text).toContain(ctx.url);
+    expect(mail.text).not.toContain("Sign in");
+  });
+
+  it("asks someone invited by email to sign in with it", () => {
+    const mail = renderOrganizerNotice({ ...ctx, name: null, invited: true });
+    expect(mail.text).toContain("Hey,");
+    expect(mail.text).toContain("Sign in with this email address to start.");
+  });
+
+  it("says another organizer when the adder is gone", () => {
+    expect(renderOrganizerNotice({ ...ctx, adderName: null }).body).toMatch(
+      /^Another organizer added you/,
+    );
+  });
+
+  it("escapes names in the HTML", () => {
+    const mail = renderOrganizerNotice({
+      ...ctx,
+      eventTitle: "<b>Night</b>",
+      adderName: "<script>",
+    });
+    expect(mail.html).toContain("&lt;script&gt;");
+    expect(mail.html).not.toContain("<script>");
+    expect(mail.html).not.toContain("<b>Night</b>");
   });
 });

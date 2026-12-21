@@ -9,6 +9,7 @@ import {
 } from "@/lib/hca";
 import { handoffUrl } from "@/lib/handoff";
 import { activeCustomReturnTo } from "@/lib/host-cache";
+import { acceptInvites } from "@/lib/event-organizers";
 import { inviteOrganizers } from "@/lib/organizer-invite";
 import { clientIp, hit, tooManyRequests } from "@/lib/ratelimit";
 import {
@@ -96,6 +97,16 @@ export async function GET(request: Request) {
   if (banned) {
     store.delete("hca_return_to");
     return new Response("This account is suspended.", { status: 403 });
+  }
+
+  // Before inviteOrganizers, so events joined here get the channel invite too.
+  try {
+    await acceptInvites(uid);
+  } catch (error) {
+    console.error(
+      "invite accept failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
   }
 
   // Organizers only; also catches a Slack ID added since they made their org.

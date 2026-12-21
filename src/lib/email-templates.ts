@@ -155,3 +155,45 @@ export function renderDomainExpiring(ctx: DomainExpiringContext) {
 
   return { subject: `${ctx.host} expires on ${date}`, text, html };
 }
+
+export type OrganizerNoticeContext = {
+  name: string | null;
+  eventTitle: string;
+  // Who added them; null once that account is gone.
+  adderName: string | null;
+  url: string;
+  // Invited by email, not signed in yet.
+  invited?: boolean;
+};
+
+// To someone made a co-organizer of an event. body is reused by the Slack DM.
+export function renderOrganizerNotice(ctx: OrganizerNoticeContext) {
+  const greeting = ctx.name ? `Hey ${ctx.name},` : "Hey,";
+  const body = `${ctx.adderName ?? "Another organizer"} added you as an organizer of ${ctx.eventTitle}. You can manage it from your dashboard.`;
+  const signIn = ctx.invited
+    ? "Sign in with this email address to start."
+    : null;
+  const link = ctx.invited ? "Sign in" : "Open your dashboard";
+
+  const text = [
+    greeting,
+    "",
+    body,
+    ...(signIn ? ["", signIn] : []),
+    "",
+    ctx.url,
+  ].join("\n");
+  const html = [
+    `<p>${escapeHtml(greeting)}</p>`,
+    `<p>${escapeHtml(body)}</p>`,
+    ...(signIn ? [`<p>${escapeHtml(signIn)}</p>`] : []),
+    `<p><a href="${escapeHtml(ctx.url)}">${link}</a></p>`,
+  ].join("\n");
+
+  return {
+    subject: `You're an organizer of ${ctx.eventTitle} on hackclub.rsvp`,
+    body,
+    text,
+    html,
+  };
+}

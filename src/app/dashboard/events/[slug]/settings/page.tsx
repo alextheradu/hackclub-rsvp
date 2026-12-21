@@ -5,6 +5,7 @@ import { listApiKeys } from "@/lib/api-keys";
 import { rootDomain } from "@/lib/domain";
 import { getEventDomain } from "@/lib/domains";
 import { eventFormValues } from "@/lib/event-form";
+import { listOrganizers } from "@/lib/event-organizers";
 import { eventKey } from "@/lib/slug";
 import { listWebhooks } from "@/lib/webhooks";
 import { FormRow } from "../../_components/FormRow";
@@ -17,6 +18,7 @@ import { Webhooks } from "../Webhooks";
 import { EditEventForm } from "../_components/EditEventForm";
 import { SettingsSection } from "../_components/SettingsSection";
 import { getEventCounts, getManagedEvent } from "../data";
+import { Organizers } from "./Organizers";
 import dash from "../../../page.module.css";
 import styles from "../settings.module.css";
 
@@ -51,8 +53,9 @@ async function Settings({ params }: Pick<Props, "params">) {
   const key = eventKey(event);
   // A sub-RSVP has no custom domain, embed, API keys or webhooks of its own.
   const top = event.parentSlug === null;
-  const [counts, apiKeys, webhooks, domain] = await Promise.all([
+  const [counts, organizers, apiKeys, webhooks, domain] = await Promise.all([
     getEventCounts(event.id),
+    listOrganizers(user.id, event.id),
     top ? listApiKeys(user.id, event.id) : null,
     top ? listWebhooks(user.id, event.id) : null,
     top ? getEventDomain(event.id) : null,
@@ -73,6 +76,17 @@ async function Settings({ params }: Pick<Props, "params">) {
           />
         )}
       </SettingsSection>
+
+      {organizers && (
+        <Organizers
+          slug={key}
+          userId={user.id}
+          organizers={organizers.organizers}
+          invites={organizers.invites}
+          orgName={event.orgName}
+          programTitle={event.parentTitle}
+        />
+      )}
 
       {/* Closed until one is in use: most events never need these. */}
       {top && (
