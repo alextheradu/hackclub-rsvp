@@ -186,17 +186,37 @@ export async function addOrganizer(
 }
 
 // Only people added to this event; access through the org or the program
-// is managed there.
+// is managed there. API keys and webhooks they made go too, or they could
+// still read the guest list, unless they manage the event some other way.
 export async function removeOrganizer(
   userId: number,
   eventId: number,
   targetUserId: number,
 ): Promise<"ok" | "not_member" | "not_found"> {
   if (!(await canManageEvent(userId, eventId))) return "not_member";
-  const removed = await q().exec(sql`
-    DELETE FROM event_organizers
-    WHERE event_id = ${eventId} AND user_id = ${targetUserId}`);
-  return removed ? "ok" : "not_found";
+  return withTx(async (client) => {
+    const db = q(client);
+    // The lock createApiKey and createWebhook take, so none is made meanwhile.
+    await db.exec(sql`SELECT 1 FROM events WHERE id = ${eventId} FOR UPDATE`);
+    const removed = await db.exec(sql`
+      DELETE FROM event_organizers
+      WHERE event_id = ${eventId} AND user_id = ${targetUserId}`);
+    if (!removed) return "not_found" as const;
+    const manages = await db.exec(sql`
+      SELECT 1 FROM event_managers
+      WHERE event_id = ${eventId} AND user_id = ${targetUserId}`);
+    if (!manages) {
+      await db.exec(sql`
+        UPDATE api_keys SET revoked_at = now()
+        WHERE event_id = ${eventId} AND created_by = ${targetUserId}
+          AND revoked_at IS NULL`);
+      await db.exec(sql`
+        UPDATE webhook_endpoints SET revoked_at = now()
+        WHERE event_id = ${eventId} AND created_by = ${targetUserId}
+          AND revoked_at IS NULL`);
+    }
+    return "ok" as const;
+  });
 }
 
 export async function cancelInvite(

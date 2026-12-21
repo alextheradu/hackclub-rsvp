@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { authenticateApiKey, createApiKey } from "@/lib/api-keys";
 import { closePool, getPool } from "@/lib/db";
 import {
   acceptInvites,
@@ -9,6 +10,7 @@ import {
   listOrganizers,
   removeOrganizer,
 } from "@/lib/event-organizers";
+import { createWebhook } from "@/lib/webhooks";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -415,6 +417,116 @@ describe("removeOrganizer", () => {
     // Cy runs a sub-RSVP, not this event.
     expect(await removeOrganizer(cy, other, out)).toBe("not_member");
     expect(await isAdded(other, out)).toBe(true);
+  });
+});
+
+describe("removeOrganizer and what they made", () => {
+  async function made(userId: number, eventId: number) {
+    const key = await createApiKey(userId, eventId, "Site");
+    const hook = await createWebhook(userId, eventId, "https://example.com/h");
+    if (!key.ok || !hook.ok) throw new Error("setup failed");
+    return key.key;
+  }
+
+  async function live(eventId: number) {
+    const { rows } = await getPool().query(
+      `SELECT (SELECT count(*)::int FROM api_keys
+               WHERE event_id = $1 AND revoked_at IS NULL) AS keys,
+              (SELECT count(*)::int FROM webhook_endpoints
+               WHERE event_id = $1 AND revoked_at IS NULL) AS hooks`,
+      [eventId],
+    );
+    return rows[0];
+  }
+
+  it("turns off their API keys and webhooks, and nobody else's", async () => {
+    const { ada, out, other } = await seed();
+    await addTo(other, out);
+    const theirs = await made(out, other);
+    const adas = await made(ada, other);
+    expect(await removeOrganizer(ada, other, out)).toBe("ok");
+    expect(await authenticateApiKey(theirs)).toBeNull();
+    expect(await authenticateApiKey(adas)).not.toBeNull();
+    expect(await live(other)).toEqual({ keys: 1, hooks: 1 });
+  });
+
+  it("does the same when they leave", async () => {
+    const { out, other } = await seed();
+    await addTo(other, out);
+    await made(out, other);
+    expect(await removeOrganizer(out, other, out)).toBe("ok");
+    expect(await live(other)).toEqual({ keys: 0, hooks: 0 });
+  });
+
+  it("leaves their other events alone", async () => {
+    const { ada, out, other, program } = await seed();
+    await addTo(other, out);
+    await addTo(program, out);
+    await made(out, program);
+    await removeOrganizer(ada, other, out);
+    expect(await live(program)).toEqual({ keys: 1, hooks: 1 });
+  });
+
+  it("keeps them for someone who still runs it through the org", async () => {
+    const { ada, other } = await seed();
+    await addTo(other, ada);
+    await made(ada, other);
+    expect(await removeOrganizer(ada, other, ada)).toBe("ok");
+    expect(await live(other)).toEqual({ keys: 1, hooks: 1 });
+  });
+
+  // Holds the event's lock in another transaction while `start` runs into it.
+  async function during(
+    eventId: number,
+    sqlText: string,
+    params: unknown[],
+    start: () => Promise<unknown>,
+  ) {
+    const client = await getPool().connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT 1 FROM events WHERE id = $1 FOR UPDATE", [
+        eventId,
+      ]);
+      await client.query(sqlText, params);
+      const waiting = start();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await client.query("COMMIT");
+      return await waiting;
+    } finally {
+      client.release();
+    }
+  }
+
+  it("won't create a key or webhook that was waiting on the removal", async () => {
+    const { out, other } = await seed();
+    for (const create of [
+      () => createApiKey(out, other, "Late"),
+      () => createWebhook(out, other, "https://example.com/h"),
+    ]) {
+      await addTo(other, out);
+      expect(
+        await during(
+          other,
+          "DELETE FROM event_organizers WHERE event_id = $1 AND user_id = $2",
+          [other, out],
+          create,
+        ),
+      ).toEqual({ ok: false, reason: "not_member" });
+    }
+  });
+
+  it("turns off a key that was being created during the removal", async () => {
+    const { ada, out, other } = await seed();
+    await addTo(other, out);
+    await during(
+      other,
+      `INSERT INTO api_keys (event_id, name, key_hash, prefix, created_by)
+       VALUES ($1, 'Mid', 'hash', 'pre', $2)`,
+      [other, out],
+      () => removeOrganizer(ada, other, out),
+    );
+    expect(await live(other)).toEqual({ keys: 0, hooks: 0 });
   });
 });
 

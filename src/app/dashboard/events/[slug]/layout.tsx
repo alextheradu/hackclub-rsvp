@@ -5,7 +5,7 @@ import {
   EventHeaderSkeleton,
   EventHeaderView,
 } from "./_components/EventHeaderView";
-import { getEventCounts, getManagedEvent, getSubRsvps } from "./data";
+import { getEventCounts, getManagedEvent, getProgramSubs } from "./data";
 import styles from "./layout.module.css";
 
 type Props = LayoutProps<"/dashboard/events/[slug]">;
@@ -30,7 +30,7 @@ async function EventHeader({ params }: Pick<Props, "params">) {
   const programId = event.parentId ?? (event.kind === "ysws" ? event.id : null);
   const [counts, subs] = await Promise.all([
     getEventCounts(event.id),
-    programId === null ? [] : getSubRsvps(programId),
+    programId === null ? [] : getProgramSubs(user.id, programId),
   ]);
   return (
     <EventHeaderView

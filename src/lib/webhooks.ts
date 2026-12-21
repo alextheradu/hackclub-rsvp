@@ -68,13 +68,12 @@ export async function createWebhook(
   return withTx(async (client) => {
     const db = q(client);
     // Locks the event so two concurrent creates can't both pass the limit.
-    const event = await db.maybe(sql`
-      SELECT 1 FROM events e
-      WHERE e.id = ${eventId} AND EXISTS (
-        SELECT 1 FROM event_managers m
-        WHERE m.event_id = e.id AND m.user_id = ${userId})
-      FOR UPDATE OF e`);
-    if (!event) return { ok: false as const, reason: "not_member" as const };
+    // Access is checked after the wait, in case that was their removal.
+    await db.exec(sql`SELECT 1 FROM events WHERE id = ${eventId} FOR UPDATE`);
+    const manages = await db.exec(sql`
+      SELECT 1 FROM event_managers
+      WHERE event_id = ${eventId} AND user_id = ${userId}`);
+    if (!manages) return { ok: false as const, reason: "not_member" as const };
 
     const { live } = await db.one<{ live: number }>(sql`
       SELECT count(*)::int AS live FROM webhook_endpoints

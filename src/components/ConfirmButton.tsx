@@ -29,16 +29,23 @@ export function ConfirmButton({
     <button
       type={armed ? "submit" : "button"}
       className={`${buttons.btn} ${danger ? `${buttons.ghost} ${buttons.danger}` : buttons.primary}`}
-      onClick={
-        armed
-          ? undefined
-          : (event) => {
-              // It becomes a submit button before this click is over, so
-              // without this the first click would already submit.
-              event.preventDefault();
-              setArmed(true);
-            }
-      }
+      onClick={(event) => {
+        if (armed) {
+          // The second half of a double-click isn't a confirmation.
+          if (event.detail > 1) event.preventDefault();
+          return;
+        }
+        // It becomes a submit button before this click is over, so without
+        // this the first click would already submit.
+        event.preventDefault();
+        // Safari doesn't focus a clicked button, and onBlur disarms it.
+        event.currentTarget.focus();
+        setArmed(true);
+      }}
+      // Holding Enter clicks again and again.
+      onKeyDown={(event) => {
+        if (event.repeat) event.preventDefault();
+      }}
       onBlur={pending ? undefined : () => setArmed(false)}
       disabled={pending}
       aria-label={armed ? `${confirmLabel}: ${ariaLabel}` : ariaLabel}

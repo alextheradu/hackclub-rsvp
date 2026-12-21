@@ -25,3 +25,11 @@ export const getEventCounts = cache((eventId: number) =>
 
 // The header's switcher and the overview's list both need these.
 export const getSubRsvps = cache(listSubRsvps);
+
+// Null for someone added to just one sub-RSVP: the program's other events,
+// drafts included, aren't theirs to see.
+export async function getProgramSubs(userId: number, programId: number) {
+  return (await canManageEvent(userId, programId))
+    ? getSubRsvps(programId)
+    : null;
+}

@@ -31,7 +31,7 @@ export function Organizers({
     <SettingsSection
       id="organizers-heading"
       title="Organizers"
-      description="Everyone here can edit, publish and cancel this event."
+      description="Everyone here can edit, publish and cancel this event. Removing someone also turns off API keys and webhooks they made for it."
     >
       <div className={form.group}>
         {organizers.map((person) => {

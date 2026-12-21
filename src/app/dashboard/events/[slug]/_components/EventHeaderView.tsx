@@ -14,8 +14,9 @@ import styles from "../layout.module.css";
 type Props = {
   user: CurrentUser;
   event: PublicEvent;
-  // The sub-RSVPs of the program this event is, or is under.
-  subs: EventSummary[];
+  // The sub-RSVPs of the program this event is, or is under. Null when the
+  // viewer can't open that program.
+  subs: EventSummary[] | null;
   rsvpCount: number;
   now: Date;
 };
@@ -45,7 +46,9 @@ export function EventHeaderView({ user, event, subs, rsvpCount, now }: Props) {
             ? [
                 {
                   label: event.parentTitle,
-                  href: `/dashboard/events/${event.parentSlug}`,
+                  href: subs
+                    ? `/dashboard/events/${event.parentSlug}`
+                    : undefined,
                 },
               ]
             : []),
@@ -53,7 +56,7 @@ export function EventHeaderView({ user, event, subs, rsvpCount, now }: Props) {
         ]}
       />
       <div className={styles.head}>
-        {subs.length > 0 && (
+        {subs && subs.length > 0 && (
           <div className={styles.family}>
             <Segmented
               label="Program and its events"
