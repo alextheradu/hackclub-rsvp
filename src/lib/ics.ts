@@ -54,7 +54,9 @@ export function buildEventIcs(
   const description = [event.description, options.url]
     .filter(Boolean)
     .join("\n\n");
-  const location = event.locationDisplay ?? event.onlineUrl;
+  // Anyone can download this file, and the online link is only for people who
+  // are going. They get it on the event page, which the file links to.
+  const location = event.locationDisplay ?? (event.onlineUrl ? "Online" : null);
 
   const lines = [
     "BEGIN:VCALENDAR",

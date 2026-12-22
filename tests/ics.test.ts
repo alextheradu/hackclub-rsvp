@@ -162,12 +162,15 @@ describe("buildEventIcs", () => {
     );
   });
 
-  it("uses the online link as the location when there is no place", () => {
-    const ics = build({
-      locationDisplay: null,
-      onlineUrl: "https://meet.example.com/x",
-    });
-    expect(ics).toContain("LOCATION:https://meet.example.com/x\r\n");
+  it("says Online without giving the link away", () => {
+    const onlineUrl = "https://meet.example.com/x";
+    const online = build({ locationDisplay: null, onlineUrl });
+    expect(online).toContain("LOCATION:Online\r\n");
+    expect(online).not.toContain("meet.example.com");
+
+    const both = build({ onlineUrl });
+    expect(both).toContain("LOCATION:Room 12\\, Main St\r\n");
+    expect(both).not.toContain("meet.example.com");
   });
 
   it("omits the location when there is none", () => {

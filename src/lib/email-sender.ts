@@ -186,6 +186,11 @@ export function emailSender(transport: MailTransport, from: string): Sender {
     if (row.cancelled_at && job.kind !== "event_cancelled") return;
     if (!WANTED_STATUS[job.kind].includes(row.status)) return;
 
+    // The link is only for people who are going, so the waitlist gets "Online".
+    const online =
+      row.online_url &&
+      (row.status === "confirmed" ? row.online_url : "Online");
+
     const mail = renderEmail(job.kind, {
       message: broadcastMessage(job.kind, job.payload),
       extra:
@@ -200,9 +205,7 @@ export function emailSender(transport: MailTransport, from: string): Sender {
       eventTitle: row.title,
       orgName: row.org_name,
       when: formatEventWhen(row.starts_at, row.ends_at, row.timezone),
-      where:
-        [row.location_display, row.online_url].filter(Boolean).join(" · ") ||
-        null,
+      where: [row.location_display, online].filter(Boolean).join(" · ") || null,
       url: eventUrl(
         { ...row, customHost: row.custom_host, parentSlug: row.parent_slug },
         rootDomain(),

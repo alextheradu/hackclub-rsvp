@@ -38,3 +38,11 @@ export function rsvpButtonState(input: RsvpButtonInput): RsvpButtonState {
     input.capacity !== null && input.confirmedCount >= input.capacity;
   return isFull ? "full" : "open";
 }
+
+// The online link is for people who are going, so the waitlist doesn't get it.
+export function canSeeOnlineLink(
+  myStatus: RsvpButtonInput["myStatus"],
+  isOrganizer: boolean,
+): boolean {
+  return isOrganizer || myStatus === "confirmed";
+}

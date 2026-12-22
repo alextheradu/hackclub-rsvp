@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { rsvpButtonState, type RsvpButtonInput } from "@/lib/rsvp-state";
+import {
+  canSeeOnlineLink,
+  rsvpButtonState,
+  type RsvpButtonInput,
+} from "@/lib/rsvp-state";
 
 const NOW = new Date("2026-12-01T12:00:00Z");
 
@@ -170,5 +174,21 @@ describe("rsvpButtonState", () => {
         input({ startsAt: null, endsAt: new Date("2026-11-30T00:00:00Z") }),
       ),
     ).toBe("closed");
+  });
+});
+
+describe("canSeeOnlineLink", () => {
+  it("shows the link to people who are going", () => {
+    expect(canSeeOnlineLink("confirmed", false)).toBe(true);
+  });
+
+  it("hides it from the waitlist and from everyone without an RSVP", () => {
+    expect(canSeeOnlineLink("waitlisted", false)).toBe(false);
+    expect(canSeeOnlineLink(null, false)).toBe(false);
+  });
+
+  it("always shows it to organizers", () => {
+    expect(canSeeOnlineLink(null, true)).toBe(true);
+    expect(canSeeOnlineLink("waitlisted", true)).toBe(true);
   });
 });

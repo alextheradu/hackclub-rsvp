@@ -156,7 +156,10 @@ export function serializeEvent(
     rsvps_close_at: event.rsvpsCloseAt?.toISOString() ?? null,
     timezone: event.timezone,
     location: event.locationDisplay,
-    online_url: event.onlineUrl,
+    // Anyone can read this, and the link is only for people who are going.
+    // The field stays, as null, so clients that read it don't break.
+    online_url: null,
+    has_online_url: event.onlineUrl !== null,
     website: event.website,
     url: eventUrl(event, rootDomain()),
     // A sub-event wears its program's logo and has none of its own.

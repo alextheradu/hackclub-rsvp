@@ -295,6 +295,28 @@ describe("GET /events/:slug", () => {
     expect(res.headers.get("retry-after")).toBe("60");
     expect((await res.json()).error.code).toBe("rate_limited");
   });
+
+  it("says there is an online link without giving it away", async () => {
+    await setup();
+    const read = async () => {
+      const response = await getEvent(req("/events/my-event"), EVENT);
+      return response.text();
+    };
+    expect(JSON.parse(await read()).event).toMatchObject({
+      online_url: null,
+      has_online_url: false,
+    });
+
+    await getPool().query(
+      "UPDATE events SET online_url = 'https://meet.example.com/secret'",
+    );
+    const body = await read();
+    expect(body).not.toContain("meet.example.com");
+    expect(JSON.parse(body).event).toMatchObject({
+      online_url: null,
+      has_online_url: true,
+    });
+  });
 });
 
 describe("authentication", () => {

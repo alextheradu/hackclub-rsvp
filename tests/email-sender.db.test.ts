@@ -412,8 +412,39 @@ describe("emailSender", () => {
       "grace@example.com",
     ]);
     expect(transport.sent[0].subject).toBe("Updated: Hack Night");
-    expect(transport.sent[0].text).toContain(
+    const sentTo = (email: string) =>
+      transport.sent.find((m) => m.to === email)!;
+    expect(sentTo("ada@example.com").text).toContain(
       "Gym · https://meet.example.com/x",
+    );
+    // Grace is on the waitlist: the place, but not the link.
+    const waitlisted = sentTo("grace@example.com");
+    expect(waitlisted.text).toContain("Gym · Online");
+    expect(waitlisted.text + waitlisted.html).not.toContain("meet.example.com");
+  });
+
+  it("sends the online link once someone is going, not while they wait", async () => {
+    const { ada, grace, eventId } = await setup(1);
+    await getPool().query(
+      "UPDATE events SET online_url = 'https://meet.example.com/x'",
+    );
+    const flush = async () => {
+      const transport = fakeTransport();
+      await runOutboxOnce({ email: emailSender(transport, "a@b.c") });
+      return new Map(transport.sent.map((m) => [m.to, m.text]));
+    };
+    await createRsvp(eventId, ada);
+    await createRsvp(eventId, grace);
+    let mail = await flush();
+    expect(mail.get("ada@example.com")).toContain("https://meet.example.com/x");
+    expect(mail.get("grace@example.com")).toContain("Online");
+    expect(mail.get("grace@example.com")).not.toContain("meet.example.com");
+
+    // Ada leaves, so Grace gets the spot, and the link with it.
+    await cancelRsvp(eventId, ada);
+    mail = await flush();
+    expect(mail.get("grace@example.com")).toContain(
+      "https://meet.example.com/x",
     );
   });
 });

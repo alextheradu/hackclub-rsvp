@@ -27,6 +27,8 @@ import {
 import { themeCss } from "@/lib/theme";
 import { fontFamily } from "@/lib/theme-fonts";
 import { isBot, recordView, viewDay, visitorKey } from "@/lib/views";
+import { ExternalLink } from "./ExternalLink";
+import { OnlineFact } from "./OnlineFact";
 import styles from "./page.module.css";
 import { RsvpAction } from "./RsvpAction";
 import { ShareButton } from "./ShareButton";
@@ -220,15 +222,6 @@ async function Joined({ ids, id }: { ids: string; id: number }) {
     : " · You're on the waitlist";
 }
 
-function ExternalLink({ href }: { href: string }) {
-  return (
-    <a href={href} rel="noopener noreferrer nofollow" target="_blank">
-      {new URL(href).host.replace(/^www\./, "")}
-      <span aria-hidden="true"> ↗</span>
-    </a>
-  );
-}
-
 export async function EventView({
   slug,
   sub = null,
@@ -369,13 +362,15 @@ export async function EventView({
                   </span>
                 )}
                 {event.onlineUrl && (
-                  <span
-                    className={
-                      event.locationDisplay ? styles.factSub : styles.factMain
+                  <Suspense
+                    fallback={
+                      !event.locationDisplay && (
+                        <span className={styles.factMain}>Online</span>
+                      )
                     }
                   >
-                    <ExternalLink href={event.onlineUrl} />
-                  </span>
+                    <OnlineFact event={event} />
+                  </Suspense>
                 )}
               </dd>
             </div>

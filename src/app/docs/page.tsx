@@ -269,6 +269,7 @@ export default function ApiDocs() {
     "timezone": "America/New_York",
     "location": null,
     "online_url": null,
+    "has_online_url": false,
     "website": "https://my-ysws.example",
     "url": "https://hackclub.rsvp/my-ysws",
     "logo_url": "https://hackclub.rsvp/my-ysws/logo/9f2c4e1a7b3d5c60.png",
@@ -324,6 +325,14 @@ export default function ApiDocs() {
             </dt>
             <dd>
               When the organizer set RSVPs to open and close, or{" "}
+              <code>null</code>.
+            </dd>
+            <dt>
+              <code>has_online_url</code>
+            </dt>
+            <dd>
+              Whether there is an online link. Only people who are going see it,
+              on the event page, so <code>online_url</code> is always{" "}
               <code>null</code>.
             </dd>
             <dt>
