@@ -138,8 +138,24 @@ describe("queueFeedbackRequests", () => {
     expect(await queueFeedbackRequests()).toBe(0);
   });
 
-  it("treats an event with no end as over 3 hours after it starts", async () => {
+  it("never asks about a YSWS with no end date, but does about an event under it", async () => {
+    const { eventId } = await ended("-5 hours");
+    expect(await queueFeedbackRequests()).toBe(0);
+    await getPool().query(
+      `WITH program AS (
+         INSERT INTO events (published_at, org_id, slug, title, kind)
+         SELECT now(), org_id, 'program', 'Program', 'ysws' FROM events WHERE id = $1
+         RETURNING id
+       )
+       UPDATE events SET parent_id = (SELECT id FROM program) WHERE id = $1`,
+      [eventId],
+    );
+    expect(await queueFeedbackRequests()).toBe(2);
+  });
+
+  it("treats an in-person event with no end as over 3 hours after it starts", async () => {
     await ended("-2 hours");
+    await getPool().query("UPDATE events SET kind = 'irl'");
     expect(await queueFeedbackRequests()).toBe(0);
     await getPool().query(
       "UPDATE events SET starts_at = now() - interval '4 hours'",

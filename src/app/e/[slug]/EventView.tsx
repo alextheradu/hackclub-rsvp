@@ -120,8 +120,12 @@ async function RsvpSection({
   const now = new Date();
   const state = rsvpButtonState({
     cancelled: event.cancelled,
+    kind: event.kind,
+    parentId: event.parentId,
     startsAt: event.startsAt,
     endsAt: event.endsAt,
+    rsvpsOpenAt: event.rsvpsOpenAt,
+    rsvpsCloseAt: event.rsvpsCloseAt,
     capacity: event.capacity,
     confirmedCount: summary.confirmedCount,
     myStatus: summary.myStatus,
@@ -142,17 +146,21 @@ async function RsvpSection({
         }
       }
       state={state}
+      opens={
+        state === "soon"
+          ? formatEventWhen(event.rsvpsOpenAt, null, event.timezone).replace(
+              " · ",
+              " at ",
+            )
+          : null
+      }
       leavingEndsSubs={hasSubs && event.subsRequireParent}
       capacity={event.capacity}
       confirmedCount={summary.confirmedCount}
       waitlistedCount={summary.waitlistedCount}
       buttonLabel={theme.buttonLabel}
       showCount={theme.showCount}
-      countdown={
-        theme.showCountdown
-          ? eventCountdown(event.startsAt, event.endsAt, now)
-          : null
-      }
+      countdown={theme.showCountdown ? eventCountdown(event, now) : null}
       verifiedOnly={event.requiresVerification}
       muted={summary.muted}
       questions={event.questions}

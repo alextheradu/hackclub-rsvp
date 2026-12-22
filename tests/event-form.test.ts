@@ -27,6 +27,8 @@ const event: PublicEvent = {
   slackChannelId: "C0EVENTS1",
   requiresVerification: false,
   feedbackEnabled: true,
+  rsvpsOpenAt: null,
+  rsvpsCloseAt: null,
   theme: DEFAULT_THEME,
   questions: [],
   logoKey: null,
@@ -77,6 +79,8 @@ describe("eventFormValues", () => {
       requiresVerification: "",
       feedbackEnabled: "on",
       subsRequireParent: "",
+      rsvpsOpenLocal: "",
+      rsvpsCloseLocal: "",
     });
   });
 
@@ -109,6 +113,8 @@ describe("eventFormValues", () => {
         slackChannelId: "C0EVENTS1",
         requiresVerification: false,
         feedbackEnabled: true,
+        rsvpsOpenAt: null,
+        rsvpsCloseAt: null,
         // An IRL event has no sub-RSVPs, so its form never changes this.
         subsRequireParent: undefined,
       },
@@ -276,6 +282,42 @@ describe("parseEventChanges", () => {
     expect(result.ok && result.changes.startsAt).toEqual(
       new Date("2026-11-21T09:00:00Z"),
     );
+  });
+
+  it("reads the RSVP dates in the event's timezone, and back", () => {
+    const dates = {
+      rsvpsOpenLocal: "2026-11-01T18:00",
+      rsvpsCloseLocal: "2026-11-20T18:00",
+    };
+    const result = parseEventChanges({ ...valid, ...dates }, "irl");
+    if (!result.ok) throw new Error(result.error);
+    expect(result.changes.rsvpsOpenAt).toEqual(
+      new Date("2026-11-01T23:00:00Z"),
+    );
+    expect(eventFormValues({ ...event, ...result.changes })).toMatchObject(
+      dates,
+    );
+  });
+
+  it("refuses RSVP dates that could never let anyone in", () => {
+    const rsvps = (open: string, close = "", extra = {}) =>
+      field({
+        ...valid,
+        ...extra,
+        rsvpsOpenLocal: open,
+        rsvpsCloseLocal: close,
+      });
+    expect(rsvps("nope")).toBe("rsvpsOpenLocal");
+    expect(rsvps("", "nope")).toBe("rsvpsCloseLocal");
+    expect(rsvps("2026-11-02T09:00", "2026-11-02T09:00")).toBe(
+      "rsvpsCloseLocal",
+    );
+    // At or after the end; and with no end, at or after the start.
+    expect(rsvps("2026-11-22T17:00")).toBe("rsvpsOpenLocal");
+    expect(rsvps("2026-11-21T09:00", "", { endsLocal: "" })).toBe(
+      "rsvpsOpenLocal",
+    );
+    expect(rsvps("2026-11-21T10:00")).toBeNull();
   });
 
   it("names the field that failed", () => {

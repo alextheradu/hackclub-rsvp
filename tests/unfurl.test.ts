@@ -64,6 +64,7 @@ function event(overrides: Partial<UnfurlEvent> = {}): UnfurlEvent {
     confirmed: 0,
     cancelled: false,
     ended: false,
+    opensAt: null,
     description: null,
     theme: DEFAULT_THEME,
     logoUrl: null,
@@ -132,6 +133,16 @@ describe("buildUnfurl", () => {
 
   it("drops the RSVP button once the event has ended", () => {
     const payload = buildUnfurl(event({ ended: true }), URL_);
+    expect(actions(payload).some((a) => a.action_id === "rsvp")).toBe(false);
+  });
+
+  it("says when RSVPs open instead of offering the button early", () => {
+    const opensAt = new Date("2026-12-01T18:00:00Z");
+    const payload = buildUnfurl(event({ opensAt, capacity: 10 }), URL_);
+    expect(texts(payload)).toContain(
+      "RSVPs open Tue, Dec 1, 2026 · 6:00 PM UTC",
+    );
+    expect(texts(payload)).not.toContain("spots left");
     expect(actions(payload).some((a) => a.action_id === "rsvp")).toBe(false);
   });
 

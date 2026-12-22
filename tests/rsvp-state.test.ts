@@ -6,8 +6,12 @@ const NOW = new Date("2026-12-01T12:00:00Z");
 function input(overrides: Partial<RsvpButtonInput> = {}): RsvpButtonInput {
   return {
     cancelled: false,
+    kind: "irl",
+    parentId: null,
     startsAt: new Date("2026-12-10T18:00:00Z"),
     endsAt: new Date("2026-12-10T20:00:00Z"),
+    rsvpsOpenAt: null,
+    rsvpsCloseAt: null,
     capacity: 10,
     confirmedCount: 3,
     myStatus: null,
@@ -56,6 +60,17 @@ describe("rsvpButtonState", () => {
     ).toBe("closed");
   });
 
+  it("is soon before RSVPs open, signed in or not", () => {
+    const rsvpsOpenAt = new Date("2026-12-05T00:00:00Z");
+    expect(rsvpButtonState(input({ rsvpsOpenAt }))).toBe("soon");
+    expect(rsvpButtonState(input({ rsvpsOpenAt, signedIn: false }))).toBe(
+      "soon",
+    );
+    expect(rsvpButtonState(input({ rsvpsOpenAt, myStatus: "confirmed" }))).toBe(
+      "confirmed",
+    );
+  });
+
   it("asks signed-out visitors to sign in", () => {
     expect(rsvpButtonState(input({ signedIn: false }))).toBe("signed_out");
   });
@@ -99,7 +114,7 @@ describe("rsvpButtonState", () => {
     ).toBe("closed");
   });
 
-  it("is closed after the start when there is no end time", () => {
+  it("is closed after an in-person event starts when it has no end time", () => {
     const base = { endsAt: null, startsAt: new Date("2026-12-10T18:00:00Z") };
     expect(
       rsvpButtonState(
@@ -116,6 +131,18 @@ describe("rsvpButtonState", () => {
   it("is still open while a timed event is running", () => {
     expect(
       rsvpButtonState(input({ now: new Date("2026-12-10T19:00:00Z") })),
+    ).toBe("open");
+  });
+
+  it("stays open after a YSWS with no end time starts", () => {
+    expect(
+      rsvpButtonState(
+        input({
+          kind: "ysws",
+          startsAt: new Date("2026-11-30T18:00:00Z"),
+          endsAt: null,
+        }),
+      ),
     ).toBe("open");
   });
 

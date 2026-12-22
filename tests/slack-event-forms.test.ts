@@ -249,6 +249,8 @@ const COUNTERSPELL: PublicEvent = {
   slackChannelId: "C0EVENTS1",
   requiresVerification: false,
   feedbackEnabled: true,
+  rsvpsOpenAt: null,
+  rsvpsCloseAt: null,
   theme: DEFAULT_THEME,
   questions: [],
   logoKey: null,

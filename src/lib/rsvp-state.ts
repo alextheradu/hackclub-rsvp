@@ -1,6 +1,10 @@
+import { rsvpWindow, type RsvpDates } from "@/lib/rsvp-window";
+
 export type RsvpButtonState =
   | "cancelled"
   | "closed"
+  // RSVPs open later, at the time the organizer set.
+  | "soon"
   | "confirmed"
   | "waitlisted"
   | "signed_out"
@@ -9,10 +13,8 @@ export type RsvpButtonState =
   | "full"
   | "open";
 
-export type RsvpButtonInput = {
+export type RsvpButtonInput = RsvpDates & {
   cancelled: boolean;
-  startsAt: Date | null;
-  endsAt: Date | null;
   capacity: number | null;
   confirmedCount: number;
   myStatus: "confirmed" | "waitlisted" | null;
@@ -27,8 +29,8 @@ export function rsvpButtonState(input: RsvpButtonInput): RsvpButtonState {
   if (input.cancelled) return "cancelled";
   if (input.myStatus) return input.myStatus;
 
-  const end = input.endsAt ?? input.startsAt;
-  if (end && input.now > end) return "closed";
+  const window = rsvpWindow(input, input.now);
+  if (window !== "open") return window;
 
   if (!input.signedIn) return "signed_out";
   if (input.needsParent) return "parent_required";

@@ -21,7 +21,9 @@ export type EventField =
   | "onlineUrl"
   | "slackChannel"
   | "description"
-  | "locationDisplay";
+  | "locationDisplay"
+  | "rsvpsOpenLocal"
+  | "rsvpsCloseLocal";
 
 export type ParsedEventChanges =
   | { ok: true; changes: EventChanges }
@@ -46,6 +48,12 @@ export function eventFormValues(event: PublicEvent): EventFormValues {
     requiresVerification: event.requiresVerification ? "on" : "",
     feedbackEnabled: event.feedbackEnabled ? "on" : "",
     subsRequireParent: event.subsRequireParent ? "on" : "",
+    rsvpsOpenLocal: event.rsvpsOpenAt
+      ? toLocalDateTime(event.rsvpsOpenAt, event.timezone)
+      : "",
+    rsvpsCloseLocal: event.rsvpsCloseAt
+      ? toLocalDateTime(event.rsvpsCloseAt, event.timezone)
+      : "",
   };
 }
 
@@ -109,6 +117,28 @@ export function parseEventChanges(
       return fail("endsLocal", "The event has to end after it starts.");
   }
 
+  const openLocal = get("rsvpsOpenLocal");
+  const rsvpsOpenAt = openLocal
+    ? parseLocalDateTime(openLocal, timezone)
+    : null;
+  if (openLocal && !rsvpsOpenAt)
+    return fail("rsvpsOpenLocal", "Check when RSVPs open. It isn't valid.");
+  const closeLocal = get("rsvpsCloseLocal");
+  const rsvpsCloseAt = closeLocal
+    ? parseLocalDateTime(closeLocal, timezone)
+    : null;
+  if (closeLocal && !rsvpsCloseAt)
+    return fail("rsvpsCloseLocal", "Check when RSVPs close. It isn't valid.");
+  if (rsvpsOpenAt && rsvpsCloseAt && rsvpsCloseAt <= rsvpsOpenAt)
+    return fail("rsvpsCloseLocal", "RSVPs have to close after they open.");
+  // An in-person event with no other limit closes when it starts.
+  const last = endsAt ?? (kind === "irl" && !rsvpsCloseAt ? startsAt : null);
+  if (rsvpsOpenAt && last && rsvpsOpenAt >= last)
+    return fail(
+      "rsvpsOpenLocal",
+      "RSVPs have to open before the event is over.",
+    );
+
   let capacity: number | null = null;
   if (get("capacity")) {
     capacity = Number(get("capacity"));
@@ -150,6 +180,8 @@ export function parseEventChanges(
       // Only a YSWS has sub-RSVPs; an IRL event's form has no such box.
       subsRequireParent:
         kind === "ysws" ? get("subsRequireParent") === "on" : undefined,
+      rsvpsOpenAt,
+      rsvpsCloseAt,
     },
   };
 }

@@ -245,9 +245,31 @@ describe("GET /events/:slug", () => {
     await getPool().query("UPDATE events SET cancelled_at = now()");
     expect(await status()).toBe("cancelled");
     await getPool().query(
-      "UPDATE events SET cancelled_at = NULL, starts_at = now() - interval '1 day'",
+      "UPDATE events SET cancelled_at = NULL, starts_at = now() - interval '2 days', ends_at = now() - interval '1 day'",
     );
     expect(await status()).toBe("closed");
+  });
+
+  it("reports when RSVPs open and close", async () => {
+    await setup();
+    await getPool().query(
+      "UPDATE events SET rsvps_open_at = '2100-01-01T00:00:00Z', rsvps_close_at = '2100-02-01T00:00:00Z'",
+    );
+    const { event } = await (
+      await getEvent(req("/events/my-event"), EVENT)
+    ).json();
+    expect(event.availability.status).toBe("not_open");
+    expect(event.rsvps_open_at).toBe("2100-01-01T00:00:00.000Z");
+    expect(event.rsvps_close_at).toBe("2100-02-01T00:00:00.000Z");
+  });
+
+  it("reports a started YSWS with no end date as open", async () => {
+    await setup();
+    await getPool().query(
+      "UPDATE events SET starts_at = now() - interval '1 day', ends_at = NULL",
+    );
+    const response = await getEvent(req("/events/my-event"), EVENT);
+    expect((await response.json()).event.availability.status).toBe("open");
   });
 
   it("404s for an unknown or invalid slug", async () => {
@@ -550,12 +572,21 @@ describe("POST /events/:slug/rsvps", () => {
     ]);
 
     await getPool().query(
-      "UPDATE events SET cancelled_at = NULL, starts_at = now() - interval '1 day'",
+      "UPDATE events SET cancelled_at = NULL, starts_at = now() - interval '2 days', ends_at = now() - interval '1 day'",
     );
     const closed = await post(key, { hca_access_token: "t" });
     expect([closed.status, (await closed.json()).error.code]).toEqual([
       409,
       "rsvps_closed",
+    ]);
+
+    await getPool().query(
+      "UPDATE events SET ends_at = NULL, rsvps_open_at = now() + interval '1 day'",
+    );
+    const early = await post(key, { hca_access_token: "t" });
+    expect([early.status, (await early.json()).error.code]).toEqual([
+      409,
+      "rsvps_not_open",
     ]);
   });
 

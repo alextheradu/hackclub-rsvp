@@ -3,6 +3,8 @@ import { queueChannelInvites } from "@/lib/channel-invites";
 import { getPool, q, sql, withTx, type Queryable } from "@/lib/db";
 import { enqueue } from "@/lib/outbox";
 import { parseQuestions, validateAnswers, type Answers } from "@/lib/questions";
+import { rsvpWindow } from "@/lib/rsvp-window";
+import type { EventKind } from "@/lib/slug";
 import { decideStatus, promotionCount } from "@/lib/waitlist";
 
 export type CreateRsvpResult =
@@ -10,6 +12,7 @@ export type CreateRsvpResult =
   | {
       error:
         | "closed"
+        | "not_open"
         | "cancelled"
         | "own_event"
         | "not_eligible"
@@ -20,6 +23,7 @@ export type CreateRsvpResult =
 
 export const RSVP_ERROR_MESSAGES = {
   closed: "RSVPs are closed for this event.",
+  not_open: "RSVPs aren't open yet.",
   cancelled: "This event was cancelled.",
   own_event: "You cannot RSVP to your own event.",
   not_eligible: "This event is only for HCA verified people.",
@@ -120,16 +124,30 @@ export async function createRsvp(
       published: boolean;
       requires_verification: boolean;
       questions: unknown;
-      ended: boolean;
+      kind: EventKind;
+      starts_at: Date | null;
+      ends_at: Date | null;
+      rsvps_open_at: Date | null;
+      rsvps_close_at: Date | null;
     }>(sql`
       SELECT capacity, cancelled_at, published_at IS NOT NULL AS published,
-             requires_verification, questions,
-             coalesce(ends_at, starts_at) < now() AS ended
+             requires_verification, questions, kind, starts_at, ends_at,
+             rsvps_open_at, rsvps_close_at
       FROM events WHERE id = ${eventId} FOR UPDATE`);
     // A draft takes no RSVPs, whichever door the request came through.
     if (!event || !event.published) return { error: "closed" };
     if (event.cancelled_at) return { error: "cancelled" };
-    if (event.ended) return { error: "closed" };
+    const dates = {
+      kind: event.kind,
+      parentId: parent ? Number(parent.id) : null,
+      startsAt: event.starts_at,
+      endsAt: event.ends_at,
+      rsvpsOpenAt: event.rsvps_open_at,
+      rsvpsCloseAt: event.rsvps_close_at,
+    };
+    const window = rsvpWindow(dates, new Date());
+    if (window === "closed") return { error: "closed" };
+    if (window === "soon") return { error: "not_open" };
 
     const existing = await db.maybe<{
       id: string;

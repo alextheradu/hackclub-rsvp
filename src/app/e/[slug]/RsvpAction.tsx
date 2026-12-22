@@ -21,6 +21,8 @@ type Props = {
   // For a sub-RSVP: the program it is part of.
   parent: { title: string; url: string } | null;
   state: RsvpButtonState;
+  // When RSVPs open, in words, while the state is "soon".
+  opens: string | null;
   // True on a program whose sub-RSVPs are cancelled for whoever leaves it.
   leavingEndsSubs: boolean;
   capacity: number | null;
@@ -159,6 +161,7 @@ export function RsvpAction({
   sub,
   parent,
   state,
+  opens,
   leavingEndsSubs,
   capacity,
   confirmedCount,
@@ -195,6 +198,11 @@ export function RsvpAction({
             <Hint>You get the spot automatically if one opens.</Hint>
           )}
         </div>
+      )}
+      {opens && (
+        <p className={styles.status} data-state={state} role="status">
+          RSVPs open {opens}
+        </p>
       )}
       {state === "parent_required" && parent && (
         <p className={styles.status} data-state={state} role="status">

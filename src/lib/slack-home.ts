@@ -9,6 +9,7 @@ import {
 import { topLevelEvents } from "@/lib/event-list";
 import { formatEventWhen } from "@/lib/format";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
+import { eventEnded } from "@/lib/rsvp-window";
 import { escapeSlack, slackApi } from "@/lib/slack";
 import { parseEventId } from "@/lib/slack-links";
 import { eventKey } from "@/lib/slug";
@@ -172,9 +173,7 @@ function linkButton(text: string, url: string, actionId: string) {
 }
 
 function isPast(event: EventSummary, now: Date): boolean {
-  if (event.cancelled) return true;
-  const last = event.endsAt ?? event.startsAt;
-  return event.published && last !== null && last < now;
+  return event.cancelled || (event.published && eventEnded(event, now));
 }
 
 function counts(event: EventSummary): string {

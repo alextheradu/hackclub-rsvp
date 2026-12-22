@@ -18,7 +18,8 @@ export async function queueReminders(): Promise<number> {
 }
 
 // Once per confirmed RSVP, after an event with feedback turned on ends. An
-// event without an end time counts as over 3 hours after it starts. Events
+// event without an end time counts as over 3 hours after it starts, except a
+// YSWS, which is still running (isOpenEnded in rsvp-window.ts). Events
 // that ended more than 2 days ago are skipped, so turning feedback on late
 // doesn't message people about something long past.
 export async function queueFeedbackRequests(): Promise<number> {
@@ -35,6 +36,7 @@ export async function queueFeedbackRequests(): Promise<number> {
     WHERE r.status = 'confirmed'
       AND e.feedback_enabled
       AND e.cancelled_at IS NULL
+      AND (e.kind = 'irl' OR e.parent_id IS NOT NULL OR e.ends_at IS NOT NULL)
       AND x.ended_at <= now()
       AND x.ended_at > now() - interval '2 days'
     ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`);

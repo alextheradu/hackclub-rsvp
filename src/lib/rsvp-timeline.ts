@@ -1,7 +1,16 @@
+import { isOpenEnded, type Dated } from "@/lib/rsvp-window";
+
 export type DayCount = { day: string; count: number };
 export type TimelinePoint = { day: string; added: number; total: number };
 
 const DAY_MS = 86_400_000;
+
+// The last moment the chart covers: now, or when the event was over.
+export function timelineEnd(event: Dated, now: Date): Date {
+  if (isOpenEnded(event)) return now;
+  const over = event.endsAt ?? event.startsAt;
+  return over && over < now ? over : now;
+}
 
 export function buildTimeline(
   rows: DayCount[],

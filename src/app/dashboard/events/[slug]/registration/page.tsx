@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { eventFormValues } from "@/lib/event-form";
 import { canHaveSubRsvps } from "@/lib/events";
+import { isOpenEnded } from "@/lib/rsvp-window";
 import { eventKey } from "@/lib/slug";
 import { FormRow } from "../../_components/FormRow";
 import form from "../../_components/form.module.css";
@@ -63,6 +64,8 @@ async function Registration({ params }: Pick<Props, "params">) {
           slug={key}
           fields={[
             "capacity",
+            "rsvpsOpenLocal",
+            "rsvpsCloseLocal",
             "requiresVerification",
             ...(program ? ["subsRequireParent"] : []),
           ]}
@@ -78,6 +81,36 @@ async function Registration({ params }: Pick<Props, "params">) {
               className={`${form.input} ${form.short}`}
               defaultValue={values.capacity}
               placeholder="No limit"
+            />
+          </FormRow>
+          <FormRow
+            label="RSVPs open"
+            htmlFor="rsvpsOpenLocal"
+            hint={`In the event's timezone, ${event.timezone}. Leave it empty to open as soon as you publish.`}
+          >
+            <input
+              id="rsvpsOpenLocal"
+              name="rsvpsOpenLocal"
+              type="datetime-local"
+              className={`${form.input} ${form.medium}`}
+              defaultValue={values.rsvpsOpenLocal}
+            />
+          </FormRow>
+          <FormRow
+            label="RSVPs close"
+            htmlFor="rsvpsCloseLocal"
+            hint={
+              isOpenEnded(event)
+                ? "Leave it empty to stay open until the program has an end date."
+                : `Leave it empty to close when the event ${event.endsAt ? "ends" : "starts"}.`
+            }
+          >
+            <input
+              id="rsvpsCloseLocal"
+              name="rsvpsCloseLocal"
+              type="datetime-local"
+              className={`${form.input} ${form.medium}`}
+              defaultValue={values.rsvpsCloseLocal}
             />
           </FormRow>
           <FormRow

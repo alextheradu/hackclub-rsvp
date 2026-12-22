@@ -162,6 +162,49 @@ describe("createRsvp", () => {
     expect(await createRsvp(eventId, a)).toEqual({ error: "closed" });
   });
 
+  it("takes RSVPs after a YSWS with no end date starts, but not an in-person event", async () => {
+    const { eventId } = await makeEvent();
+    const [a, b] = await makeUsers(2);
+    await getPool().query(
+      "UPDATE events SET starts_at = now() - interval '1 day', ends_at = NULL",
+    );
+    expect(await createRsvp(eventId, a)).toMatchObject({ status: "confirmed" });
+    await getPool().query("UPDATE events SET kind = 'irl'");
+    expect(await createRsvp(eventId, b)).toEqual({ error: "closed" });
+  });
+
+  it("closes a YSWS's own event with no end date once it starts", async () => {
+    const { eventId } = await makeEvent();
+    const [a] = await makeUsers(1);
+    const { rows } = await getPool().query(
+      `INSERT INTO events (published_at, org_id, parent_id, slug, title, starts_at, kind)
+       SELECT now(), org_id, id, 'kickoff', 'Kickoff call', now() - interval '1 day', 'ysws'
+       FROM events WHERE id = $1 RETURNING id`,
+      [eventId],
+    );
+    expect(await createRsvp(Number(rows[0].id), a)).toEqual({
+      error: "closed",
+    });
+  });
+
+  it("respects the organizer's RSVP open and close dates", async () => {
+    const { eventId } = await makeEvent();
+    const [a] = await makeUsers(1);
+    const set = (open: string | null, close: string | null) =>
+      getPool().query(
+        `UPDATE events SET rsvps_open_at = now() + $1::interval,
+                           rsvps_close_at = now() + $2::interval`,
+        [open, close],
+      );
+    await set("1 hour", null);
+    expect(await createRsvp(eventId, a)).toEqual({ error: "not_open" });
+    await set(null, "-1 hour");
+    expect(await createRsvp(eventId, a)).toEqual({ error: "closed" });
+    expect(await statuses(eventId)).toEqual({});
+    await set("-1 hour", "1 hour");
+    expect(await createRsvp(eventId, a)).toMatchObject({ status: "confirmed" });
+  });
+
   it("does not let an organizer RSVP to their own event", async () => {
     const { eventId, orgId } = await makeEvent();
     const [a] = await makeUsers(1);

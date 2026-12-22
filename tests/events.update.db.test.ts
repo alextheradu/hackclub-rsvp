@@ -148,6 +148,27 @@ describe("updateEvent", () => {
     });
   });
 
+  it("saves, keeps and clears the RSVP dates", async () => {
+    const { organizer, eventId } = await setup();
+    const opens = new Date("2030-05-01T00:00:00Z");
+    const closes = new Date("2030-05-20T00:00:00Z");
+    const dates = async () => {
+      const row = await eventRow(eventId);
+      return [row.rsvps_open_at, row.rsvps_close_at];
+    };
+    await updateEvent(
+      organizer,
+      eventId,
+      changes({ rsvpsOpenAt: opens, rsvpsCloseAt: closes }),
+    );
+    expect(await dates()).toEqual([opens, closes]);
+    // Left out means unchanged, null means cleared.
+    await updateEvent(organizer, eventId, changes());
+    expect(await dates()).toEqual([opens, closes]);
+    await updateEvent(organizer, eventId, changes({ rsvpsOpenAt: null }));
+    expect(await dates()).toEqual([null, closes]);
+  });
+
   it("rejects a blank title", async () => {
     const { organizer, eventId } = await setup();
     expect(

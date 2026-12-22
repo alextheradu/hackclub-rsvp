@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { toLocalDateTime } from "@/lib/datetime";
 import { getFeedbackSummary } from "@/lib/feedback";
 import { getRecentRsvps, getRsvpDays } from "@/lib/roster";
-import { buildTimeline } from "@/lib/rsvp-timeline";
+import { buildTimeline, timelineEnd } from "@/lib/rsvp-timeline";
 import { getViewStats } from "@/lib/views";
 import { OverviewSkeleton, OverviewView } from "./_components/OverviewView";
 import { getEventCounts, getManagedEvent, getSubRsvps } from "./data";
@@ -24,15 +24,12 @@ async function Overview({ params }: Pick<Props, "params">) {
   ]);
 
   const now = new Date();
-  const today = toLocalDateTime(now, event.timezone).slice(0, 10);
   const lastDay = toLocalDateTime(
-    event.endsAt ?? event.startsAt ?? now,
+    timelineEnd(event, now),
     event.timezone,
   ).slice(0, 10);
   const timeline =
-    days.length > 0
-      ? buildTimeline(days, days[0].day, today < lastDay ? today : lastDay)
-      : [];
+    days.length > 0 ? buildTimeline(days, days[0].day, lastDay) : [];
 
   return (
     <OverviewView

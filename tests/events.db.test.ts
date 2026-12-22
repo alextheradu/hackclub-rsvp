@@ -802,6 +802,8 @@ describe("getEventBySlug", () => {
       slackChannelId: null,
       requiresVerification: false,
       feedbackEnabled: false,
+      rsvpsOpenAt: null,
+      rsvpsCloseAt: null,
       theme: DEFAULT_THEME,
       questions: [],
       logoKey: null,

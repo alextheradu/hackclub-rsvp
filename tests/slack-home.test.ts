@@ -146,6 +146,16 @@ describe("homeView", () => {
     expect(json).toContain("https://hackclub.rsvp/dashboard|see the dashboard");
   });
 
+  it("keeps a running YSWS with no end date in the list", () => {
+    const running = event({
+      title: "Running program",
+      kind: "ysws",
+      published: true,
+      startsAt: new Date("2026-12-01T23:00:00Z"),
+    });
+    expect(sectionTexts([running]).join("\n")).toContain("Running program");
+  });
+
   it("keeps a draft whose date has passed in the list", () => {
     const stale = event({
       title: "Old draft",

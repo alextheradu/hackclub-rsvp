@@ -81,6 +81,9 @@ export type PublicEvent = {
   slackChannelId: string | null;
   requiresVerification: boolean;
   feedbackEnabled: boolean;
+  // When RSVPs open and close, if the organizer set it. See rsvp-window.ts.
+  rsvpsOpenAt: Date | null;
+  rsvpsCloseAt: Date | null;
   theme: EventTheme;
   questions: Question[];
   // Object key of the uploaded logo, if any. See src/lib/logo.ts.
@@ -352,6 +355,8 @@ export async function getEventBySlug(
     slack_channel_id: string | null;
     requires_verification: boolean;
     feedback_enabled: boolean;
+    rsvps_open_at: Date | null;
+    rsvps_close_at: Date | null;
     theme: unknown;
     questions: unknown;
     logo_key: string | null;
@@ -367,7 +372,7 @@ export async function getEventBySlug(
            e.cancelled_at IS NOT NULL AS cancelled,
            e.published_at IS NOT NULL AS published, o.name AS org_name,
            e.slack_channel_id, e.requires_verification, e.feedback_enabled,
-           e.theme, e.questions, e.logo_key, e.font_key, e.subs_require_parent,
+           e.rsvps_open_at, e.rsvps_close_at, e.theme, e.questions, e.logo_key, e.font_key, e.subs_require_parent,
            -- Same rule as lookupActiveHost: active and not past its expiry.
            -- At most one row, since an event has one live domain. A sub-RSVP
            -- has none of its own and is served from its program's.
@@ -403,6 +408,8 @@ export async function getEventBySlug(
     slackChannelId: row.slack_channel_id,
     requiresVerification: row.requires_verification,
     feedbackEnabled: row.feedback_enabled,
+    rsvpsOpenAt: row.rsvps_open_at,
+    rsvpsCloseAt: row.rsvps_close_at,
     theme: parseTheme(row.theme),
     questions: parseQuestions(row.questions),
     logoKey: row.logo_key,
@@ -630,6 +637,9 @@ export type EventChanges = {
   requiresVerification?: boolean;
   feedbackEnabled?: boolean;
   subsRequireParent?: boolean;
+  // null clears it.
+  rsvpsOpenAt?: Date | null;
+  rsvpsCloseAt?: Date | null;
 };
 
 export type UpdateEventResult =
@@ -700,7 +710,11 @@ export async function updateEvent(
         slack_channel_id = ${changes.slackChannelId},
         requires_verification = COALESCE(${changes.requiresVerification ?? null}::boolean, requires_verification),
         feedback_enabled = COALESCE(${changes.feedbackEnabled ?? null}::boolean, feedback_enabled),
-        subs_require_parent = COALESCE(${changes.subsRequireParent ?? null}::boolean, subs_require_parent)
+        subs_require_parent = COALESCE(${changes.subsRequireParent ?? null}::boolean, subs_require_parent),
+        rsvps_open_at = CASE WHEN ${changes.rsvpsOpenAt !== undefined}::boolean
+          THEN ${changes.rsvpsOpenAt ?? null}::timestamptz ELSE rsvps_open_at END,
+        rsvps_close_at = CASE WHEN ${changes.rsvpsCloseAt !== undefined}::boolean
+          THEN ${changes.rsvpsCloseAt ?? null}::timestamptz ELSE rsvps_close_at END
       WHERE id = ${eventId}`);
 
     const changed = changedFields(

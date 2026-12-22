@@ -1,6 +1,7 @@
 import { q, sql } from "@/lib/db";
 import { rootDomain } from "@/lib/domain";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
+import { rsvpWindow } from "@/lib/rsvp-window";
 import { createRsvp, RSVP_ERROR_MESSAGES } from "@/lib/rsvps";
 import { escapeSlack, slackApi, SlackError } from "@/lib/slack";
 import { eventPreviewUrl } from "@/lib/link-preview";
@@ -40,16 +41,18 @@ async function loadUnfurlEvent(
   const { slug, sub } = parsed;
   const row = await q().maybe<{
     id: string;
+    parent_id: string | null;
     title: string;
     org_name: string;
-    starts_at: Date;
+    starts_at: Date | null;
     ends_at: Date | null;
+    rsvps_open_at: Date | null;
+    rsvps_close_at: Date | null;
     timezone: string;
     location_display: string | null;
     capacity: number | null;
     confirmed: number;
     cancelled: boolean;
-    ended: boolean;
     slug: string;
     kind: EventKind;
     description: string | null;
@@ -61,15 +64,14 @@ async function loadUnfurlEvent(
     parent_theme: unknown;
     parent_logo_key: string | null;
   }>(sql`
-    SELECT e.id, e.title, o.name AS org_name, e.starts_at, e.ends_at, e.timezone,
-           e.location_display, e.capacity, e.slug, e.kind, e.description,
+    SELECT e.id, e.parent_id, e.title, o.name AS org_name, e.starts_at, e.ends_at, e.timezone,
+           e.rsvps_open_at, e.rsvps_close_at, e.location_display, e.capacity, e.slug, e.kind, e.description,
            e.theme, e.logo_key, p.slug AS parent_slug, p.kind AS parent_kind,
            p.title AS parent_title, p.theme AS parent_theme,
            p.logo_key AS parent_logo_key,
            (SELECT count(*)::int FROM rsvps r
             WHERE r.event_id = e.id AND r.status = 'confirmed') AS confirmed,
-           e.cancelled_at IS NOT NULL AS cancelled,
-           coalesce(e.ends_at, e.starts_at) < now() AS ended
+           e.cancelled_at IS NOT NULL AS cancelled
     FROM events e
     JOIN orgs o ON o.id = e.org_id
     LEFT JOIN events p ON p.id = e.parent_id
@@ -78,6 +80,17 @@ async function loadUnfurlEvent(
             AND p.published_at IS NOT NULL))
       AND e.published_at IS NOT NULL`);
   if (!row) return null;
+  const window = rsvpWindow(
+    {
+      kind: row.kind,
+      parentId: row.parent_id === null ? null : Number(row.parent_id),
+      startsAt: row.starts_at,
+      endsAt: row.ends_at,
+      rsvpsOpenAt: row.rsvps_open_at,
+      rsvpsCloseAt: row.rsvps_close_at,
+    },
+    new Date(),
+  );
   // A sub-RSVP wears its program's design and logo, as on its page.
   const programTheme = parseTheme(row.parent_theme);
   // ...but its own description, not the program's pitch.
@@ -123,7 +136,8 @@ async function loadUnfurlEvent(
     capacity: row.capacity,
     confirmed: row.confirmed,
     cancelled: row.cancelled,
-    ended: row.ended,
+    ended: window === "closed",
+    opensAt: window === "soon" ? row.rsvps_open_at : null,
   };
 }
 

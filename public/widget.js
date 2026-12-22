@@ -40,8 +40,8 @@
     root.replaceChildren(el("style", {}, CSS), card);
   }
 
-  function when(event) {
-    if (!event.starts_at) return null;
+  function when(iso, event) {
+    if (!iso) return null;
     try {
       return new Intl.DateTimeFormat(undefined, {
         month: "short",
@@ -51,9 +51,9 @@
         minute: "2-digit",
         timeZoneName: "short",
         timeZone: event.timezone,
-      }).format(new Date(event.starts_at));
+      }).format(new Date(iso));
     } catch {
-      return new Date(event.starts_at).toLocaleString();
+      return new Date(iso).toLocaleString();
     }
   }
 
@@ -63,6 +63,12 @@
       return el("span", { class: "muted" }, "Event cancelled");
     if (a.status === "closed")
       return el("span", { class: "muted" }, "RSVPs closed");
+    if (a.status === "not_open")
+      return el(
+        "span",
+        { class: "muted" },
+        "RSVPs open " + when(event.rsvps_open_at, event),
+      );
     var label = a.status === "full" ? "Join the waitlist" : "RSVP";
     return el(
       "a",
@@ -72,7 +78,7 @@
   }
 
   function details(event) {
-    var parts = [when(event), event.location];
+    var parts = [when(event.starts_at, event), event.location];
     var a = event.availability;
     if (a.status === "open" && a.spots_left !== null) {
       parts.push(

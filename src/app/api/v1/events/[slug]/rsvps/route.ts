@@ -75,6 +75,7 @@ export async function GET(request: Request, ctx: Ctx) {
 
 const CREATE_ERRORS = {
   closed: [409, "rsvps_closed"],
+  not_open: [409, "rsvps_not_open"],
   cancelled: [409, "event_cancelled"],
   own_event: [403, "own_event"],
   not_eligible: [403, "not_eligible"],

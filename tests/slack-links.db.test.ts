@@ -111,6 +111,42 @@ describe("unfurlLinks", () => {
     expect(JSON.stringify(unfurls[url])).toContain("10 spots left");
   });
 
+  it.each([
+    ["ysws", true],
+    ["irl", false],
+  ])(
+    "a started %s with no end date has an RSVP button: %s",
+    async (kind, open) => {
+      await setup({ startsIn: "-1 day" });
+      await getPool().query("UPDATE events SET kind = $1", [kind]);
+      const chatUnfurl = vi.fn<ChatUnfurl>(async () => ({}));
+      await unfurlLinks(
+        linkEvent(["https://hackclub.rsvp/hack-night"]),
+        chatUnfurl,
+        ROOT,
+      );
+      const sent = JSON.stringify(chatUnfurl.mock.calls[0][0]);
+      expect(sent.includes('"action_id":"rsvp"')).toBe(open);
+      expect(sent.includes("RSVPs are closed.")).toBe(!open);
+    },
+  );
+
+  it("has no RSVP button before RSVPs open", async () => {
+    await setup();
+    await getPool().query(
+      "UPDATE events SET rsvps_open_at = now() + interval '1 day'",
+    );
+    const chatUnfurl = vi.fn<ChatUnfurl>(async () => ({}));
+    await unfurlLinks(
+      linkEvent(["https://hackclub.rsvp/hack-night"]),
+      chatUnfurl,
+      ROOT,
+    );
+    const sent = JSON.stringify(chatUnfurl.mock.calls[0][0]);
+    expect(sent).toContain("RSVPs open ");
+    expect(sent).not.toContain('"action_id":"rsvp"');
+  });
+
   // A sub-RSVP "kickoff" under hack-night; publish chooses whether it is live.
   async function addSub(eventId: number, publish = true) {
     const { rows } = await getPool().query(

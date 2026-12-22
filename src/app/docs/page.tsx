@@ -69,7 +69,8 @@ const ERRORS: [number, string, string][] = [
     "No such event, the event is still a draft, or the event has no RSVP with that id.",
   ],
   [409, "event_cancelled", "The event was cancelled."],
-  [409, "rsvps_closed", "The event is over."],
+  [409, "rsvps_closed", "The event is over, or its RSVPs closed."],
+  [409, "rsvps_not_open", "RSVPs open later, at rsvps_open_at."],
   [
     422,
     "attendee_email_missing",
@@ -263,6 +264,8 @@ export default function ApiDocs() {
     "description": null,
     "starts_at": "2026-12-06T02:00:00.000Z",
     "ends_at": null,
+    "rsvps_open_at": null,
+    "rsvps_close_at": null,
     "timezone": "America/New_York",
     "location": null,
     "online_url": null,
@@ -312,8 +315,16 @@ export default function ApiDocs() {
             </dt>
             <dd>
               <code>open</code>, <code>full</code> (new RSVPs join the
-              waitlist), <code>closed</code> (the event is over) or{" "}
+              waitlist), <code>not_open</code> (RSVPs open later),{" "}
+              <code>closed</code> (the event is over or its RSVPs closed) or{" "}
               <code>cancelled</code>.
+            </dd>
+            <dt>
+              <code>rsvps_open_at</code>, <code>rsvps_close_at</code>
+            </dt>
+            <dd>
+              When the organizer set RSVPs to open and close, or{" "}
+              <code>null</code>.
             </dd>
             <dt>
               <code>capacity</code>, <code>spots_left</code>
@@ -402,8 +413,8 @@ export default function ApiDocs() {
             RSVPs come oldest first. Keep requesting with <code>cursor</code>{" "}
             until <code>next_cursor</code> is <code>null</code>. An
             attendee&apos;s <code>name</code> and <code>slack_id</code> can be{" "}
-            <code>null</code>. <code>name</code> is their Slack name when
-            they have one.
+            <code>null</code>. <code>name</code> is their Slack name when they
+            have one.
           </p>
         </Section>
 

@@ -184,3 +184,36 @@ describe("sub-RSVPs (migration 019)", () => {
     expect(rows[0].count).toBe("0");
   });
 });
+
+describe("RSVP open and close dates (migration 024)", () => {
+  const JAN_1 = "2027-01-01T00:00:00Z";
+  const JAN_2 = "2027-01-02T00:00:00Z";
+
+  it("are empty unless set, and either can be set alone", async () => {
+    const orgId = await createOrg();
+    const { rows } = await insertEvent(orgId);
+    expect(rows[0]).toMatchObject({
+      rsvps_open_at: null,
+      rsvps_close_at: null,
+    });
+    await insertEvent(orgId, { slug: "opens", rsvps_open_at: JAN_1 });
+    await insertEvent(orgId, { slug: "closes", rsvps_close_at: JAN_1 });
+  });
+
+  it("must close after they open", async () => {
+    const orgId = await createOrg();
+    await insertEvent(orgId, { rsvps_open_at: JAN_1, rsvps_close_at: JAN_2 });
+    for (const [open, close] of [
+      [JAN_2, JAN_1],
+      [JAN_1, JAN_1],
+    ]) {
+      await expect(
+        insertEvent(orgId, {
+          slug: "backwards",
+          rsvps_open_at: open,
+          rsvps_close_at: close,
+        }),
+      ).rejects.toThrow(/events_rsvp_window/);
+    }
+  });
+});

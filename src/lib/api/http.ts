@@ -2,6 +2,7 @@ import { authenticateApiKey, type ApiKeyAuth } from "@/lib/api-keys";
 import { rootDomain } from "@/lib/domain";
 import { getPublishedEventBySlug, type PublicEvent } from "@/lib/events";
 import { clientIp, hit } from "@/lib/ratelimit";
+import { rsvpWindow } from "@/lib/rsvp-window";
 import type { RsvpSummary } from "@/lib/rsvps";
 import { eventUrl, logoUrl, parseEventKey } from "@/lib/slug";
 
@@ -25,6 +26,7 @@ export type ApiErrorCode =
   | "own_event"
   | "event_cancelled"
   | "rsvps_closed"
+  | "rsvps_not_open"
   | "auth_unavailable";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -119,7 +121,8 @@ export async function authorizeEvent(
   return { ok: true, event, auth };
 }
 
-export type Availability = "open" | "full" | "closed" | "cancelled";
+export type Availability =
+  "open" | "full" | "not_open" | "closed" | "cancelled";
 
 export function availability(
   event: PublicEvent,
@@ -127,8 +130,9 @@ export function availability(
   now: Date,
 ): Availability {
   if (event.cancelled) return "cancelled";
-  const end = event.endsAt ?? event.startsAt;
-  if (end && now > end) return "closed";
+  const window = rsvpWindow(event, now);
+  if (window === "closed") return "closed";
+  if (window === "soon") return "not_open";
   if (event.capacity !== null && confirmedCount >= event.capacity)
     return "full";
   return "open";
@@ -148,6 +152,8 @@ export function serializeEvent(
     description: event.description,
     starts_at: event.startsAt?.toISOString() ?? null,
     ends_at: event.endsAt?.toISOString() ?? null,
+    rsvps_open_at: event.rsvpsOpenAt?.toISOString() ?? null,
+    rsvps_close_at: event.rsvpsCloseAt?.toISOString() ?? null,
     timezone: event.timezone,
     location: event.locationDisplay,
     online_url: event.onlineUrl,

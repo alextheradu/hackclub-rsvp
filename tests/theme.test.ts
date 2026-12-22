@@ -235,7 +235,9 @@ describe("custom font", () => {
 describe("eventCountdown", () => {
   const start = new Date("2030-06-10T18:00:00Z");
   const end = new Date("2030-06-10T20:00:00Z");
-  const at = (iso: string) => eventCountdown(start, end, new Date(iso));
+  const irl = { kind: "irl" as const, parentId: null };
+  const at = (iso: string) =>
+    eventCountdown({ ...irl, startsAt: start, endsAt: end }, new Date(iso));
 
   it("counts down in days, hours, then minutes", () => {
     expect(at("2030-06-01T18:00:00Z")).toBe("Starts in 9 days");
@@ -247,16 +249,30 @@ describe("eventCountdown", () => {
   it("says when it is live or over", () => {
     expect(at("2030-06-10T19:00:00Z")).toBe("Happening now");
     expect(at("2030-06-10T21:00:00Z")).toBe("Ended");
-    expect(eventCountdown(start, null, new Date("2030-06-10T18:00:01Z"))).toBe(
-      "Ended",
-    );
+    const noEnd = { ...irl, startsAt: start, endsAt: null };
+    const after = new Date("2030-06-10T18:00:01Z");
+    expect(eventCountdown(noEnd, after)).toBe("Ended");
+  });
+
+  it("never says a YSWS with no end date is over, only an event under it", () => {
+    const program = {
+      kind: "ysws" as const,
+      parentId: null,
+      startsAt: start,
+      endsAt: null,
+    };
+    const later = new Date("2030-08-01T00:00:00Z");
+    expect(eventCountdown(program, later)).toBe("Happening now");
+    expect(eventCountdown({ ...program, parentId: 1 }, later)).toBe("Ended");
   });
 
   it("shows nothing for an undated event until its end passes", () => {
     const now = new Date("2030-06-10T19:00:00Z");
-    expect(eventCountdown(null, null, now)).toBeNull();
-    expect(eventCountdown(null, end, now)).toBeNull();
-    expect(eventCountdown(null, start, now)).toBe("Ended");
+    const undated = (endsAt: Date | null) =>
+      eventCountdown({ ...irl, startsAt: null, endsAt }, now);
+    expect(undated(null)).toBeNull();
+    expect(undated(end)).toBeNull();
+    expect(undated(start)).toBe("Ended");
   });
 });
 

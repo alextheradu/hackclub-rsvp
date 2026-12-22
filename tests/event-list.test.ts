@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { EventKind } from "@/lib/slug";
 import {
   capacityTone,
   groupEvents,
@@ -16,7 +17,8 @@ function ev(
   endsAt: Date | null = null,
   cancelled = false,
 ) {
-  return { name, startsAt, endsAt, cancelled };
+  const kind: EventKind = "irl";
+  return { name, kind, parentId: null, startsAt, endsAt, cancelled };
 }
 
 describe("parseEventTab", () => {
@@ -52,6 +54,14 @@ describe("groupEvents", () => {
     );
     expect(groups.upcoming.map((e) => e.name)).toEqual(["recent"]);
     expect(groups.past.map((e) => e.name)).toEqual(["stale"]);
+  });
+
+  it("keeps a running YSWS with no end date upcoming, but not its own events", () => {
+    const program = { ...ev("program", hours(-500)), kind: "ysws" as const };
+    const kickoff = { ...program, name: "kickoff", parentId: 1 };
+    const groups = groupEvents([program, kickoff], NOW);
+    expect(groups.upcoming.map((e) => e.name)).toEqual(["program"]);
+    expect(groups.past.map((e) => e.name)).toEqual(["kickoff"]);
   });
 
   it("orders past and cancelled most recent first", () => {
@@ -101,6 +111,12 @@ describe("isLive", () => {
     expect(isLive(ev("b", hours(1), hours(2)), NOW)).toBe(false);
     expect(isLive(ev("c", hours(-3), hours(-1)), NOW)).toBe(false);
     expect(isLive(ev("d", hours(-1), hours(1), true), NOW)).toBe(false);
+  });
+
+  it("is true for a YSWS with no end date from its start on", () => {
+    const program = { ...ev("p", hours(-500)), kind: "ysws" as const };
+    expect(isLive(program, NOW)).toBe(true);
+    expect(isLive({ ...program, startsAt: hours(1) }, NOW)).toBe(false);
   });
 
   it("is never true for an event without a start", () => {

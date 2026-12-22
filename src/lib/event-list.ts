@@ -1,4 +1,7 @@
 import type { EventSummary } from "@/lib/events";
+import { isOpenEnded } from "@/lib/rsvp-window";
+
+type Dated = Pick<EventSummary, "kind" | "parentId" | "startsAt" | "endsAt">;
 
 export type EventTab = "upcoming" | "past" | "cancelled";
 
@@ -8,16 +11,16 @@ export function parseEventTab(value: string | string[] | undefined): EventTab {
   return value === "past" || value === "cancelled" ? value : "upcoming";
 }
 
-// Null when the event has no dates at all: it never ends on its own.
-export function eventEndsAt(
-  event: Pick<EventSummary, "startsAt" | "endsAt">,
-): Date | null {
+// Null for an event with no dates at all, or a YSWS with no end date: it
+// never ends on its own.
+export function eventEndsAt(event: Dated): Date | null {
   if (event.endsAt) return event.endsAt;
+  if (isOpenEnded(event)) return null;
   return event.startsAt && new Date(event.startsAt.getTime() + OPEN_ENDED_MS);
 }
 
 export function isLive(
-  event: Pick<EventSummary, "startsAt" | "endsAt" | "cancelled">,
+  event: Dated & Pick<EventSummary, "cancelled">,
   now: Date,
 ): boolean {
   const end = eventEndsAt(event);
@@ -25,14 +28,14 @@ export function isLive(
     !event.cancelled &&
     event.startsAt !== null &&
     event.startsAt <= now &&
-    end !== null &&
-    end > now
+    (end === null || end > now)
   );
 }
 
-export function groupEvents<
-  T extends Pick<EventSummary, "startsAt" | "endsAt" | "cancelled">,
->(events: T[], now: Date): Record<EventTab, T[]> {
+export function groupEvents<T extends Dated & Pick<EventSummary, "cancelled">>(
+  events: T[],
+  now: Date,
+): Record<EventTab, T[]> {
   const groups: Record<EventTab, T[]> = {
     upcoming: [],
     past: [],

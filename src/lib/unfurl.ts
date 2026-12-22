@@ -46,7 +46,10 @@ export type UnfurlEvent = {
   capacity: number | null;
   confirmed: number;
   cancelled: boolean;
+  // RSVPs are closed for good.
   ended: boolean;
+  // When RSVPs open, while they haven't yet.
+  opensAt: Date | null;
   description: string | null;
   // The program's, for a sub-RSVP: it wears its program's design.
   theme: EventTheme;
@@ -81,6 +84,8 @@ export type UnfurlPayload = { blocks: SlackBlock[] };
 function availability(event: UnfurlEvent): string | null {
   if (event.cancelled) return "This event was cancelled.";
   if (event.ended) return "RSVPs are closed.";
+  if (event.opensAt)
+    return `RSVPs open ${formatEventWhen(event.opensAt, null, event.timezone)}`;
   if (event.capacity === null) return null;
   const left = Math.max(event.capacity - event.confirmed, 0);
   if (left === 0) return "Full. RSVP to join the waitlist.";
@@ -155,7 +160,7 @@ export function buildUnfurl(event: UnfurlEvent, url: string): UnfurlPayload {
   ];
 
   const buttons: Button[] = [];
-  if (!event.cancelled && !event.ended) {
+  if (!event.cancelled && !event.ended && !event.opensAt) {
     const full = event.capacity !== null && event.confirmed >= event.capacity;
     buttons.push({
       type: "button",

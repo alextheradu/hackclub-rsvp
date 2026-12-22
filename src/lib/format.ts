@@ -1,3 +1,5 @@
+import { isOpenEnded, type Dated } from "@/lib/rsvp-window";
+
 function parts(date: Date, timeZone: string) {
   const options: Intl.DateTimeFormatOptions = {
     weekday: "short",
@@ -62,14 +64,14 @@ export function timeAgo(date: Date, now: Date, timeZone = "UTC"): string {
   return `${month} ${day}`;
 }
 
-export function eventCountdown(
-  start: Date | null,
-  end: Date | null,
-  now: Date,
-): string | null {
+export function eventCountdown(event: Dated, now: Date): string | null {
+  const { startsAt: start, endsAt: end } = event;
   if (!start) return end && now > end ? "Ended" : null;
   const ms = start.getTime() - now.getTime();
-  if (ms <= 0) return now <= (end ?? start) ? "Happening now" : "Ended";
+  if (ms <= 0) {
+    const running = isOpenEnded(event) || now <= (end ?? start);
+    return running ? "Happening now" : "Ended";
+  }
   const minutes = Math.floor(ms / 60_000);
   if (minutes < 60) return `Starts in ${Math.max(minutes, 1)} min`;
   const hours = Math.floor(minutes / 60);

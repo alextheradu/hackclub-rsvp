@@ -12,6 +12,11 @@ import { activeCustomReturnTo } from "@/lib/host-cache";
 import { clientIp, hit, tooManyRequests } from "@/lib/ratelimit";
 
 export async function GET(request: Request) {
+  // When a server action redirects here, Next first fetches this page itself
+  // with the visitor's headers. Hack Club Auth answers their X-Forwarded-Host
+  // by redirecting to itself forever. With nothing to show, the browser comes
+  // here on its own.
+  if (request.headers.has("rsc")) return new Response(null, { status: 204 });
   if (!(await hit(`login:ip:${clientIp(request)}`, 20, 60)).allowed) {
     return tooManyRequests();
   }
