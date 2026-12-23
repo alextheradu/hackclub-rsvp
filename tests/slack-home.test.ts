@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EventSummary } from "@/lib/events";
+import type { MyRsvp } from "@/lib/rsvps";
 import {
   HOME_CANCEL_ACTION,
   HOME_EDIT_ACTION,
@@ -371,5 +372,86 @@ describe("homeView recent RSVPs", () => {
     expect(homeView(many, ROOT, NOW, recent).blocks.length).toBeLessThanOrEqual(
       100,
     );
+  });
+});
+
+describe("homeView going", () => {
+  const going = (overrides: Partial<MyRsvp> = {}): MyRsvp => ({
+    slug: "hack-night",
+    title: "Hack Night",
+    kind: "irl",
+    parentId: null,
+    startsAt: new Date("2027-01-10T23:00:00Z"),
+    endsAt: null,
+    timezone: "America/New_York",
+    status: "confirmed",
+    cancelled: false,
+    parentSlug: null,
+    ...overrides,
+  });
+
+  const view = (rsvps: MyRsvp[], events: EventSummary[] = []) =>
+    homeView(events, ROOT, NOW, new Map(), rsvps).blocks as Block[];
+
+  const texts = (rsvps: MyRsvp[]) =>
+    view(rsvps)
+      .filter((b) => b.type === "section" && b.text)
+      .map((b) => b.text!.text);
+
+  it("lists what the person is going to, linked, under its own heading", () => {
+    const out = view([going()]);
+    expect(out.map((b) => b.text?.text)).toContain("You're going to");
+    expect(texts([going()])).toContainEqual(
+      "*<https://hackclub.rsvp/hack-night|Hack Night>*\nGoing · Sun, Jan 10, 2027 · 6:00 PM EST",
+    );
+  });
+
+  it("says Waitlist for someone waiting, and links a sub-RSVP under its program", () => {
+    const [text] = texts([
+      going({
+        slug: "kickoff",
+        kind: "ysws",
+        parentId: 1,
+        parentSlug: "remixed",
+        status: "waitlisted",
+      }),
+    ]).slice(-1);
+    expect(text).toContain("<https://hackclub.rsvp/remixed/kickoff|");
+    expect(text).toContain("Waitlist · ");
+  });
+
+  it("has no heading when nothing is coming up", () => {
+    const out = JSON.stringify(
+      view([
+        going({ startsAt: new Date("2026-12-01T00:00:00Z") }),
+        going({ cancelled: true }),
+      ]),
+    );
+    expect(out).not.toContain("You're going to");
+    expect(out).not.toContain("Hack Night");
+  });
+
+  it("shows five and links to the rest", () => {
+    const many = Array.from({ length: 7 }, (_, i) =>
+      going({ slug: `e${i}`, title: `Going ${i}` }),
+    );
+    const out = JSON.stringify(view(many));
+    expect(out).toContain("Going 4");
+    expect(out).not.toContain("Going 5");
+    expect(out).toContain(
+      "2 more, <https://hackclub.rsvp/dashboard/rsvps|see your RSVPs>",
+    );
+  });
+
+  it("escapes the title", () => {
+    expect(texts([going({ title: "<!channel> & co" })]).at(-1)).toContain(
+      "|&lt;!channel&gt; &amp; co>",
+    );
+  });
+
+  it("still fits in 100 blocks with a full list of events", () => {
+    const events = Array.from({ length: 40 }, () => event());
+    const many = Array.from({ length: 20 }, (_, i) => going({ slug: `e${i}` }));
+    expect(view(many, events).length).toBeLessThanOrEqual(100);
   });
 });

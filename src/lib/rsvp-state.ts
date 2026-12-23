@@ -8,7 +8,6 @@ export type RsvpButtonState =
   | "confirmed"
   | "waitlisted"
   | "signed_out"
-  // A sub-RSVP whose program wants an RSVP to the program first.
   | "parent_required"
   | "full"
   | "open";

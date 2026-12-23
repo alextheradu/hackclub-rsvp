@@ -6,15 +6,17 @@ import {
   publishEvent,
   type EventSummary,
 } from "@/lib/events";
-import { topLevelEvents } from "@/lib/event-list";
+import { groupEvents, topLevelEvents } from "@/lib/event-list";
 import { formatEventWhen } from "@/lib/format";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { eventEnded } from "@/lib/rsvp-window";
+import { listMyRsvps, type MyRsvp } from "@/lib/rsvps";
 import { escapeSlack, slackApi } from "@/lib/slack";
 import { parseEventId } from "@/lib/slack-links";
-import { eventKey } from "@/lib/slug";
+import { eventKey, eventUrl } from "@/lib/slug";
 
 export const HOME_EVENT_LIMIT = 15;
+export const HOME_GOING_LIMIT = 5;
 
 export const HOME_PUBLISH_ACTION = "home_publish";
 export const HOME_CANCEL_ACTION = "home_cancel";
@@ -88,13 +90,16 @@ export async function publishHome(
   now: Date = new Date(),
 ): Promise<void> {
   const userId = await findSlackUser(slackUserId);
-  const events = userId === null ? null : await listEventsForUser(userId);
+  const [events, going] =
+    userId === null
+      ? [null, []]
+      : await Promise.all([listEventsForUser(userId), listMyRsvps(userId)]);
   const recent = await recentRsvps(
     topLevelEvents(events ?? []).map((e) => e.id),
   );
   await deps.slackApi("views.publish", {
     user_id: slackUserId,
-    view: homeView(events, root, now, recent),
+    view: homeView(events, root, now, recent, going),
   });
 }
 
@@ -291,11 +296,43 @@ function cancelButton(event: EventSummary) {
   };
 }
 
+// The person's own upcoming RSVPs, same rule as the Your RSVPs page.
+function goingBlocks(rsvps: MyRsvp[], root: string, now: Date): unknown[] {
+  const upcoming = groupEvents(rsvps, now).upcoming;
+  if (upcoming.length === 0) return [];
+  const more = upcoming.length - HOME_GOING_LIMIT;
+  return [
+    { type: "header", text: plain("You're going to") },
+    ...upcoming.slice(0, HOME_GOING_LIMIT).map((rsvp) => ({
+      type: "section",
+      text: mrkdwn(
+        [
+          `*<${eventUrl(rsvp, root)}|${escapeSlack(rsvp.title)}>*`,
+          `${rsvp.status === "confirmed" ? "Going" : "Waitlist"} · ${formatEventWhen(rsvp.startsAt, rsvp.endsAt, rsvp.timezone)}`,
+        ].join("\n"),
+      ),
+    })),
+    ...(more > 0
+      ? [
+          {
+            type: "context",
+            elements: [
+              mrkdwn(
+                `${more} more, <https://${root}/dashboard/rsvps|see your RSVPs>`,
+              ),
+            ],
+          },
+        ]
+      : []),
+  ];
+}
+
 export function homeView(
   events: EventSummary[] | null,
   root: string,
   now: Date,
   recent: Map<number, RecentRsvp[]> = new Map(),
+  going: MyRsvp[] = [],
 ): HomeView {
   if (events === null) {
     return {
@@ -363,5 +400,6 @@ export function homeView(
       ],
     });
   }
+  blocks.push(...goingBlocks(going, root, now));
   return { type: "home", blocks };
 }

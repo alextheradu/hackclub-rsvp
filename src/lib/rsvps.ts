@@ -345,6 +345,56 @@ export async function getMyStatuses(
   return new Map(rows.map((row) => [Number(row.event_id), row.status]));
 }
 
+export type MyRsvp = {
+  slug: string;
+  title: string;
+  kind: EventKind;
+  parentId: number | null;
+  startsAt: Date | null;
+  endsAt: Date | null;
+  timezone: string;
+  status: "confirmed" | "waitlisted";
+  cancelled: boolean;
+  // Set when the event sits under a YSWS.
+  parentSlug: string | null;
+};
+
+// Every event the person is going to or waiting on, soonest first.
+export async function listMyRsvps(userId: number): Promise<MyRsvp[]> {
+  const rows = await q().many<{
+    slug: string;
+    title: string;
+    kind: EventKind;
+    parent_id: string | null;
+    starts_at: Date | null;
+    ends_at: Date | null;
+    timezone: string;
+    status: "confirmed" | "waitlisted";
+    cancelled: boolean;
+    parent_slug: string | null;
+  }>(sql`
+    SELECT e.slug, e.title, e.kind, e.parent_id, e.starts_at, e.ends_at,
+           e.timezone, r.status,
+           e.cancelled_at IS NOT NULL AS cancelled, p.slug AS parent_slug
+    FROM rsvps r
+    JOIN events e ON e.id = r.event_id
+    LEFT JOIN events p ON p.id = e.parent_id
+    WHERE r.user_id = ${userId} AND r.status <> 'cancelled'
+    ORDER BY e.starts_at ASC NULLS LAST, e.id`);
+  return rows.map((row) => ({
+    slug: row.slug,
+    title: row.title,
+    kind: row.kind,
+    parentId: row.parent_id === null ? null : Number(row.parent_id),
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+    timezone: row.timezone,
+    status: row.status,
+    cancelled: row.cancelled,
+    parentSlug: row.parent_slug,
+  }));
+}
+
 // Mutes every email and DM for this one RSVP. Returns false when the person
 // has no active RSVP for the event.
 export async function setNotifications(

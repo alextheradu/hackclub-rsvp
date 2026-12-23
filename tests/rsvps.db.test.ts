@@ -7,6 +7,7 @@ import {
   deleteRsvp,
   getMyStatuses,
   getRsvpSummary,
+  listMyRsvps,
   setNotifications,
 } from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
@@ -759,5 +760,40 @@ describe("getMyStatuses", () => {
     // Only the events asked about.
     expect((await getMyStatuses([second], ada)).size).toBe(1);
     expect((await getMyStatuses([], ada)).size).toBe(0);
+  });
+});
+
+describe("listMyRsvps", () => {
+  it("lists the person's live RSVPs, soonest first", async () => {
+    const { eventId: full, orgId } = await makeEvent({ capacity: 1 });
+    const { rows } = await getPool().query(
+      `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind, parent_id)
+       VALUES (now(), $1, 'sooner', 'Sooner', now() + interval '2 days', 'ysws', $2),
+              (now(), $1, 'left', 'Left', now() + interval '3 days', 'ysws', NULL),
+              (now(), $1, 'theirs', 'Theirs', now() + interval '4 days', 'ysws', NULL)
+       RETURNING id`,
+      [orgId, full],
+    );
+    const [sooner, left, theirs] = rows.map((r) => Number(r.id));
+    const [ada, bob] = await makeUsers(2);
+    await createRsvp(full, bob);
+    await createRsvp(full, ada);
+    await createRsvp(sooner, ada);
+    await createRsvp(left, ada);
+    await cancelRsvp(left, ada);
+    await createRsvp(theirs, bob);
+
+    const mine = await listMyRsvps(ada);
+    expect(mine.map((r) => [r.slug, r.status, r.parentSlug])).toEqual([
+      ["sooner", "confirmed", "my-event"],
+      ["my-event", "waitlisted", null],
+    ]);
+    expect(mine[0]).toMatchObject({
+      title: "Sooner",
+      kind: "ysws",
+      parentId: full,
+      cancelled: false,
+    });
+    expect(mine[0].startsAt).toBeInstanceOf(Date);
   });
 });

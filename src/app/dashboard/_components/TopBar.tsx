@@ -104,6 +104,9 @@ export function TopBar({ user, crumbs = [] }: Props) {
               <Link className={styles.menuItem} href="/dashboard">
                 Your events
               </Link>
+              <Link className={styles.menuItem} href="/dashboard/rsvps">
+                Your RSVPs
+              </Link>
               {isAdminEmail(user.email) && (
                 <Link className={styles.menuItem} href="/admin">
                   Admin panel

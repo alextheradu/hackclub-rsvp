@@ -309,6 +309,26 @@ describe("publishHome", () => {
     );
   });
 
+  it("shows what the person is going to, even if they organize nothing", async () => {
+    const me = await user("a", "U0ADA", "2026-12-01T00:00:00Z");
+    const theirs = await org("theirs");
+    const going = await event(theirs, "other", "Someone Else's Event");
+    await event(theirs, "skipped", "Not Mine");
+    await getPool().query(
+      "INSERT INTO rsvps (event_id, user_id, status) VALUES ($1, $2, 'confirmed')",
+      [going, me],
+    );
+
+    const slack = fakeSlack();
+    await publishHome("U0ADA", slack.deps, "hackclub.rsvp");
+    const view = JSON.stringify(slack.calls[0].body.view);
+    expect(view).toContain("You're going to");
+    expect(view).toContain(
+      "<https://hackclub.rsvp/other|Someone Else's Event>",
+    );
+    expect(view).not.toContain("Not Mine");
+  });
+
   it("shows the signed-out view to unknown users", async () => {
     const slack = fakeSlack();
     await publishHome("U0NOPE", slack.deps, "hackclub.rsvp");

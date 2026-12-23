@@ -38,7 +38,10 @@ function Going({ event, tab }: { event: EventSummary; tab: EventTab }) {
   );
 }
 
-function when(event: EventSummary, now: Date): string | null {
+export function when(
+  event: Pick<EventSummary, "startsAt" | "endsAt" | "timezone">,
+  now: Date,
+): string | null {
   if (!event.startsAt) {
     return event.endsAt
       ? formatEventWhen(null, event.endsAt, event.timezone)
@@ -189,12 +192,15 @@ export function EventListView({
   );
 }
 
-export function EventListSkeleton() {
+// tabs: off for a list with no filter above it, so nothing jumps on load.
+export function EventListSkeleton({ tabs = true }: { tabs?: boolean }) {
   return (
     <div aria-busy="true" aria-label="Loading events">
-      <div className={styles.toolbar}>
-        <span className={`${styles.skeleton} ${styles.skeletonTabs}`} />
-      </div>
+      {tabs && (
+        <div className={styles.toolbar}>
+          <span className={`${styles.skeleton} ${styles.skeletonTabs}`} />
+        </div>
+      )}
       <ul className={styles.events}>
         {[0, 1, 2].map((i) => (
           <li key={i} className={styles.skeletonRow}>
