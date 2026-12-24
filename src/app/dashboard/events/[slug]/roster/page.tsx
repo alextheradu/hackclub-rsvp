@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { isAdminEmail } from "@/lib/admin";
 import { getRoster, getRosterCounts } from "@/lib/roster";
 import { parseRosterFilter } from "@/lib/roster-filter";
+import { eventEnded } from "@/lib/rsvp-window";
 import { RosterSkeleton, RosterView } from "../_components/RosterView";
 import { getEventCounts, getManagedEvent } from "../data";
 
@@ -33,10 +34,9 @@ async function Roster({
       roster={roster}
       counts={counts}
       recipients={
-        event.cancelled
-          ? null
-          : totals.confirmedCount + totals.waitlistedCount
+        event.cancelled ? null : totals.confirmedCount + totals.waitlistedCount
       }
+      canChange={!event.cancelled && !eventEnded(event, new Date())}
       canDelete={isAdminEmail(user.email)}
     />
   );

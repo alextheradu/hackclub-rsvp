@@ -14,7 +14,7 @@ import { Chip, type ChipTone } from "@/components/Chip";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { Hint } from "@/components/Hint";
 import { BroadcastForm } from "../BroadcastForm";
-import { deleteRsvpAction } from "../actions";
+import { deleteRsvpAction, letInAction, removeGuestAction } from "../actions";
 import dash from "../../../page.module.css";
 import styles from "../roster.module.css";
 import { RosterSearch } from "./RosterSearch";
@@ -113,23 +113,28 @@ function RosterRow({
   entry,
   questions,
   timeZone,
-  deleteFrom,
+  slug,
+  canChange,
+  canDelete,
 }: {
   entry: RosterEntry;
   questions: Question[];
   timeZone: string;
-  // The event slug, when the viewer is a site admin who may delete RSVPs.
-  deleteFrom: string | null;
+  slug: string;
+  canChange: boolean;
+  canDelete: boolean;
 }) {
+  const name = displayName(entry);
+  const live = canChange && entry.status !== "cancelled";
   return (
     <li
       className={styles.row}
       data-status={entry.status}
-      data-admin={deleteFrom ? "" : undefined}
+      data-actions={canChange || canDelete ? "" : undefined}
     >
       <Avatar entry={entry} />
       <div className={styles.person}>
-        <span className={styles.name}>{displayName(entry)}</span>
+        <span className={styles.name}>{name}</span>
         {entry.name && entry.email && (
           <span className={styles.email}>{entry.email}</span>
         )}
@@ -153,19 +158,49 @@ function RosterRow({
           day: "numeric",
         })}
       </time>
-      {deleteFrom && (
-        <form
-          action={deleteRsvpAction.bind(null, deleteFrom)}
-          className={styles.delete}
-        >
-          <input type="hidden" name="rsvpId" value={entry.rsvpId} />
-          <ConfirmButton
-            label="Delete"
-            confirmLabel="Delete forever"
-            pendingLabel="Deleting…"
-            ariaLabel={`Delete ${displayName(entry)}'s RSVP`}
-          />
-        </form>
+      {(live || canDelete) && (
+        <div className={styles.actions}>
+          {live && (
+            <form
+              action={removeGuestAction.bind(null, slug)}
+              className={styles.rare}
+            >
+              <input type="hidden" name="rsvpId" value={entry.rsvpId} />
+              <ConfirmButton
+                label="Remove"
+                confirmLabel="Remove guest"
+                pendingLabel="Removing…"
+                ariaLabel={`Remove ${name}`}
+              />
+            </form>
+          )}
+          {canDelete && (
+            <form
+              action={deleteRsvpAction.bind(null, slug)}
+              className={styles.rare}
+            >
+              <input type="hidden" name="rsvpId" value={entry.rsvpId} />
+              <ConfirmButton
+                label="Delete"
+                confirmLabel="Delete forever"
+                pendingLabel="Deleting…"
+                ariaLabel={`Delete ${name}'s RSVP`}
+              />
+            </form>
+          )}
+          {live && entry.status === "waitlisted" && (
+            <form action={letInAction.bind(null, slug)}>
+              <input type="hidden" name="rsvpId" value={entry.rsvpId} />
+              <ConfirmButton
+                label="Let in"
+                confirmLabel="Add a spot"
+                pendingLabel="Letting in…"
+                ariaLabel={`Let in ${name}`}
+                tone="default"
+              />
+            </form>
+          )}
+        </div>
       )}
       <Answers entry={entry} questions={questions} />
     </li>
@@ -204,6 +239,9 @@ type Props = {
   counts: RosterCounts;
   // Everyone going or waitlisted, or null when the event can't be messaged.
   recipients: number | null;
+  // False once the event is cancelled or over.
+  canChange: boolean;
+  // Site admins only.
   canDelete?: boolean;
 };
 
@@ -213,6 +251,7 @@ export function RosterView({
   roster,
   counts,
   recipients,
+  canChange,
   canDelete = false,
 }: Props) {
   const key = eventKey(event);
@@ -289,7 +328,9 @@ export function RosterView({
               entry={entry}
               questions={event.questions}
               timeZone={event.timezone}
-              deleteFrom={canDelete ? key : null}
+              slug={key}
+              canChange={canChange}
+              canDelete={canDelete}
             />
           ))}
         </ul>

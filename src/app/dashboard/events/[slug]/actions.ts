@@ -50,7 +50,7 @@ import { containsProfanity, PROFANITY_MESSAGE } from "@/lib/profanity";
 import { parseQuestionsForm } from "@/lib/questions";
 import { r2FromEnv } from "@/lib/r2";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
-import { deleteRsvp } from "@/lib/rsvps";
+import { deleteRsvp, letIn, removeGuest } from "@/lib/rsvps";
 import { CHANNEL_CHECK_MESSAGES, checkSlackChannel } from "@/lib/slack-channel";
 import {
   createWebhook,
@@ -78,6 +78,39 @@ export async function deleteRsvpAction(
   if (!event || !(await deleteRsvp(event.id, rsvpId))) return;
   revalidatePath(`/dashboard/events/${slug}`, "layout");
   revalidatePath("/dashboard");
+}
+
+// The page is refreshed even when nothing changed: then what it showed was
+// out of date, e.g. the person had just cancelled.
+async function changeGuest(
+  slug: string,
+  formData: FormData,
+  change: typeof letIn,
+): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/roster`);
+  const rsvpId = Number(formData.get("rsvpId"));
+  if (!Number.isSafeInteger(rsvpId) || rsvpId <= 0) return;
+  const event = await getEventByKey(slug);
+  if (!event) return;
+  await change(user.id, event.id, rsvpId);
+  revalidatePath(`/dashboard/events/${slug}`, "layout");
+  revalidatePath("/dashboard");
+  revalidatePath(publicPath(slug));
+}
+
+export async function letInAction(
+  slug: string,
+  formData: FormData,
+): Promise<void> {
+  await changeGuest(slug, formData, letIn);
+}
+
+export async function removeGuestAction(
+  slug: string,
+  formData: FormData,
+): Promise<void> {
+  await changeGuest(slug, formData, removeGuest);
 }
 
 export type CancelEventState = { error: string | null };

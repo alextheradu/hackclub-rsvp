@@ -7,7 +7,9 @@ import {
   deleteRsvp,
   getMyStatuses,
   getRsvpSummary,
+  letIn,
   listMyRsvps,
+  removeGuest,
   setNotifications,
   updateAnswers,
 } from "@/lib/rsvps";
@@ -280,6 +282,147 @@ describe("createRsvp with questions", () => {
     const result = await createRsvp(eventId, a, { stray: "x" });
     if ("error" in result) throw new Error(result.error);
     expect(await answersOf(result.id)).toEqual({});
+  });
+});
+
+// One seat, taken; two people waiting; the organizer runs the event.
+async function fullEvent() {
+  const { eventId, orgId } = await makeEvent({ capacity: 1 });
+  const [organizer, going, first, second] = await makeUsers(4);
+  await getPool().query(
+    "INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'owner')",
+    [orgId, organizer],
+  );
+  const ids: number[] = [];
+  for (const user of [going, first, second]) {
+    const made = await createRsvp(eventId, user);
+    if ("error" in made) throw new Error(made.error);
+    ids.push(made.id);
+  }
+  return { eventId, organizer, going, first, second, ids };
+}
+
+describe("letIn", () => {
+  async function capacityOf(eventId: number) {
+    const { rows } = await getPool().query(
+      "SELECT capacity FROM events WHERE id = $1",
+      [eventId],
+    );
+    return rows[0].capacity;
+  }
+
+  async function promotions() {
+    const { rows } = await getPool().query(
+      `SELECT channel, payload->>'rsvpId' AS id FROM outbox
+       WHERE kind = 'waitlist_promoted' ORDER BY channel`,
+    );
+    return rows.map((row) => [row.channel, Number(row.id)]);
+  }
+
+  it("adds a spot for that person only, whatever their place in line", async () => {
+    const { eventId, organizer, going, first, second, ids } = await fullEvent();
+    expect(await letIn(organizer, eventId, ids[2])).toBe(true);
+    expect(await statusOf(eventId, second)).toBe("confirmed");
+    expect(await statusOf(eventId, going)).toBe("confirmed");
+    expect(await statusOf(eventId, first)).toBe("waitlisted");
+    expect(await capacityOf(eventId)).toBe(2);
+    expect(await promotions()).toEqual([
+      ["email", ids[2]],
+      ["slack", ids[2]],
+    ]);
+  });
+
+  it("adds one spot when two organizers press it at once", async () => {
+    const { eventId, organizer, ids } = await fullEvent();
+    const results = await Promise.all([
+      letIn(organizer, eventId, ids[1]),
+      letIn(organizer, eventId, ids[1]),
+    ]);
+    expect(results.sort()).toEqual([false, true]);
+    expect(await capacityOf(eventId)).toBe(2);
+    expect(await promotions()).toHaveLength(2);
+  });
+
+  it("changes nothing for outsiders, wrong ids or a cancelled event", async () => {
+    const { eventId, organizer, first, ids } = await fullEvent();
+    expect(await letIn(first, eventId, ids[1])).toBe(false);
+    expect(await letIn(organizer, eventId + 1, ids[1])).toBe(false);
+    expect(await letIn(organizer, eventId, 999)).toBe(false);
+    expect(await letIn(organizer, eventId, ids[0])).toBe(false);
+    await getPool().query("UPDATE events SET cancelled_at = now()");
+    expect(await letIn(organizer, eventId, ids[1])).toBe(false);
+    expect(await statusOf(eventId, first)).toBe("waitlisted");
+    expect(await capacityOf(eventId)).toBe(1);
+    expect(await promotions()).toEqual([]);
+  });
+
+  it("won't let in someone from another event the organizer doesn't run", async () => {
+    const { eventId, organizer, first, ids } = await fullEvent();
+    const { rows } = await getPool().query(
+      `WITH org AS (INSERT INTO orgs (name, slug) VALUES ('Mine', 'mine') RETURNING id),
+            member AS (INSERT INTO org_members (org_id, user_id, role)
+                       SELECT id, $1, 'owner' FROM org)
+       INSERT INTO events (published_at, org_id, slug, title, starts_at, kind, capacity)
+       SELECT now(), id, 'mine', 'Mine', now() + interval '7 days', 'irl', 1 FROM org
+       RETURNING id`,
+      [organizer],
+    );
+    await getPool().query("DELETE FROM org_members WHERE org_id = 1");
+    expect(await letIn(organizer, Number(rows[0].id), ids[1])).toBe(false);
+    expect(await statusOf(eventId, first)).toBe("waitlisted");
+  });
+});
+
+describe("removeGuest", () => {
+  it("cancels the RSVP and gives the seat to the next in line", async () => {
+    const { eventId, organizer, going, first, second, ids } = await fullEvent();
+    expect(await removeGuest(organizer, eventId, ids[0])).toBe(true);
+    expect(await statusOf(eventId, going)).toBeUndefined();
+    expect(await statusOf(eventId, first)).toBe("confirmed");
+    expect(await statusOf(eventId, second)).toBe("waitlisted");
+    expect(await statuses(eventId)).toMatchObject({ cancelled: 1 });
+  });
+
+  it("takes someone off the waitlist without moving anyone else", async () => {
+    const { eventId, organizer, going, first, second, ids } = await fullEvent();
+    expect(await removeGuest(organizer, eventId, ids[1])).toBe(true);
+    expect(await statusOf(eventId, first)).toBeUndefined();
+    expect(await statusOf(eventId, going)).toBe("confirmed");
+    expect(await statusOf(eventId, second)).toBe("waitlisted");
+  });
+
+  it("changes nothing for outsiders, wrong ids or a cancelled event", async () => {
+    const { eventId, organizer, first, ids } = await fullEvent();
+    const before = await statuses(eventId);
+    expect(await removeGuest(first, eventId, ids[0])).toBe(false);
+    expect(await removeGuest(organizer, eventId + 1, ids[0])).toBe(false);
+    expect(await removeGuest(organizer, eventId, 999)).toBe(false);
+    await getPool().query("UPDATE events SET cancelled_at = now()");
+    expect(await removeGuest(organizer, eventId, ids[0])).toBe(false);
+    expect(await statuses(eventId)).toEqual(before);
+  });
+
+  it("queues one email and one DM telling them, and none when they leave themselves", async () => {
+    const { eventId, organizer, first, ids } = await fullEvent();
+    await removeGuest(organizer, eventId, ids[2]);
+    await removeGuest(organizer, eventId, ids[2]);
+    await cancelRsvp(eventId, first);
+    const { rows } = await getPool().query(
+      `SELECT channel, payload FROM outbox
+       WHERE kind = 'rsvp_removed' ORDER BY channel`,
+    );
+    expect(rows).toEqual([
+      { channel: "email", payload: { rsvpId: ids[2] } },
+      { channel: "slack", payload: { rsvpId: ids[2] } },
+    ]);
+  });
+
+  it("leaves a newer RSVP alone when the page showed the old one", async () => {
+    const { eventId, organizer, second, ids } = await fullEvent();
+    await cancelRsvp(eventId, second);
+    await createRsvp(eventId, second);
+    expect(await removeGuest(organizer, eventId, ids[2])).toBe(false);
+    expect(await statusOf(eventId, second)).toBe("waitlisted");
   });
 });
 

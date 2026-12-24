@@ -145,7 +145,7 @@ async function sendDm(
   const online =
     row.online_url && (row.status === "confirmed" ? row.online_url : "Online");
   const details =
-    row.email || kind === "event_cancelled"
+    row.email || kind === "event_cancelled" || kind === "rsvp_removed"
       ? ""
       : [when, row.location_display, online]
           .filter((part) => part !== null)

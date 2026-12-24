@@ -254,6 +254,20 @@ describe("slackSender DMs", () => {
     ).rejects.toMatchObject({ code: "ratelimited", retryable: true });
   });
 
+  it("says the organizers removed them, with no time or place", async () => {
+    const { ada, eventId } = await setup();
+    await getPool().query("UPDATE events SET location_display = 'HQ'");
+    await getPool().query("UPDATE users SET email = NULL WHERE id = $1", [ada]);
+    const rsvpId = await rsvp(eventId, ada);
+    await cancelRsvp(eventId, ada);
+    const slack = fakeSlack();
+    await slackSender(slack.deps)(job("rsvp_removed", rsvpId));
+    expect(slack.dms).toHaveLength(1);
+    expect(slack.dms[0].text).toMatch(
+      /^\*The organizers removed your RSVP to Hack Night\*\nhttps:\S+$/,
+    );
+  });
+
   it("DMs waitlisted people about an event change too", async () => {
     const { ada, grace, eventId } = await setup({ capacity: 1 });
     await rsvp(eventId, ada);

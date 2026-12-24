@@ -21,7 +21,7 @@ import { verifyFeedbackToken } from "@/lib/feedback-token";
 import type { Mail } from "@/lib/mail";
 import { enqueue } from "@/lib/outbox";
 import { runOutboxOnce } from "@/lib/outbox-worker";
-import { cancelRsvp, createRsvp } from "@/lib/rsvps";
+import { cancelRsvp, createRsvp, removeGuest } from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -234,6 +234,26 @@ describe("emailSender", () => {
     });
     expect(result.sent).toBe(1);
     expect(transport.sent).toHaveLength(0);
+  });
+
+  it("tells someone the organizers removed them, without asking them to cancel", async () => {
+    const { ada, grace, eventId } = await setup();
+    await getPool().query(
+      "INSERT INTO event_organizers (event_id, user_id) VALUES ($1, $2)",
+      [eventId, grace],
+    );
+    const made = await createRsvp(eventId, ada);
+    if ("error" in made) throw new Error(made.error);
+    // Still queued when they're removed, so only the removal goes out.
+    await removeGuest(grace, eventId, made.id);
+    const transport = fakeTransport();
+    await runOutboxOnce({ email: emailSender(transport, "a@b.c") });
+    expect(transport.sent).toHaveLength(1);
+    expect(transport.sent[0]).toMatchObject({
+      to: "ada@example.com",
+      subject: "The organizers removed your RSVP to Hack Night",
+    });
+    expect(transport.sent[0].text).not.toContain("Can't make it?");
   });
 
   it("skips the email when notifications are off or the event was cancelled", async () => {

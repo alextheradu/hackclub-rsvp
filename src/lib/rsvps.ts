@@ -79,7 +79,8 @@ async function queueWebhooks(
   }
 }
 
-type NoticeKind = "rsvp_confirmed" | "rsvp_waitlisted" | "waitlist_promoted";
+type NoticeKind =
+  "rsvp_confirmed" | "rsvp_waitlisted" | "waitlist_promoted" | "rsvp_removed";
 
 async function enqueueNotices(
   client: Queryable,
@@ -99,7 +100,7 @@ async function enqueueNotices(
     payload,
     dedupeKey: `slack:${kind}:${rsvpId}`,
   });
-  if (kind !== "rsvp_waitlisted") {
+  if (kind === "rsvp_confirmed" || kind === "waitlist_promoted") {
     await queueChannelInvites(client, { rsvpId });
   }
 }
@@ -353,6 +354,41 @@ export async function promoteWaitlist(
   return next.map((row) => Number(row.user_id));
 }
 
+// Confirms one waitlisted person, whatever their place in line, adding a spot
+// when the event is full. Free seats fill on their own (promoteWaitlist).
+// Returns false, changing nothing, unless the actor manages the event and the
+// person is on its waitlist.
+export async function letIn(
+  actorId: number,
+  eventId: number,
+  rsvpId: number,
+): Promise<boolean> {
+  return withTx(async (client) => {
+    const db = q(client);
+    const event = await db.exec(sql`
+      SELECT 1 FROM events
+      WHERE id = ${eventId} AND cancelled_at IS NULL FOR UPDATE`);
+    if (!event) return false;
+    const confirmed = await db.exec(sql`
+      UPDATE rsvps SET status = 'confirmed', status_changed_at = now()
+      WHERE id = ${rsvpId} AND event_id = ${eventId} AND status = 'waitlisted'
+        AND EXISTS (
+          SELECT 1 FROM event_managers
+          WHERE event_id = ${eventId} AND user_id = ${actorId})`);
+    if (!confirmed) return false;
+    // Never leave more confirmed than capacity: updateEvent would then refuse
+    // every settings save.
+    await db.exec(sql`
+      UPDATE events SET capacity = c.confirmed
+      FROM (SELECT count(*)::int AS confirmed FROM rsvps
+            WHERE event_id = ${eventId} AND status = 'confirmed') c
+      WHERE id = ${eventId} AND capacity < c.confirmed`);
+    await enqueueNotices(client, "waitlist_promoted", rsvpId);
+    await queueWebhooks(client, eventId, "rsvp.promoted", rsvpId);
+    return true;
+  });
+}
+
 export type RsvpSummary = {
   confirmedCount: number;
   waitlistedCount: number;
@@ -560,6 +596,34 @@ export async function cancelRsvpById(
   if (!row) return false;
   await cancelRsvp(eventId, Number(row.user_id));
   return true;
+}
+
+// Cancels one person's RSVP for an organizer and tells them; a freed seat goes
+// to the waitlist. Returns false, changing nothing, unless the actor manages the
+// event and that very RSVP is still live. (cancelRsvpById goes by person, so
+// an old id would cancel their newer RSVP.)
+export async function removeGuest(
+  actorId: number,
+  eventId: number,
+  rsvpId: number,
+): Promise<boolean> {
+  return withTx(async (client) => {
+    const db = q(client);
+    const event = await db.maybe<LockedEvent>(sql`
+      SELECT capacity, subs_require_parent FROM events
+      WHERE id = ${eventId} AND cancelled_at IS NULL FOR UPDATE`);
+    if (!event) return false;
+    const guest = await db.maybe<{ user_id: string }>(sql`
+      SELECT user_id FROM rsvps
+      WHERE id = ${rsvpId} AND event_id = ${eventId} AND status <> 'cancelled'
+        AND EXISTS (
+          SELECT 1 FROM event_managers
+          WHERE event_id = ${eventId} AND user_id = ${actorId})`);
+    if (!guest) return false;
+    await cancelLocked(client, eventId, event, Number(guest.user_id));
+    await enqueueNotices(client, "rsvp_removed", rsvpId);
+    return true;
+  });
 }
 
 // Site admins only: removes the row for good, unlike cancelling, which keeps

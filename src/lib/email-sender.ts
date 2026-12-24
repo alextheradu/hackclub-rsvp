@@ -19,6 +19,7 @@ export const WANTED_STATUS: Record<EmailKind, readonly string[]> = {
   rsvp_confirmed: ["confirmed"],
   rsvp_waitlisted: ["waitlisted"],
   waitlist_promoted: ["confirmed"],
+  rsvp_removed: ["cancelled"],
   event_reminder: ["confirmed"],
   event_cancelled: ["confirmed", "waitlisted"],
   event_changed: ["confirmed", "waitlisted"],

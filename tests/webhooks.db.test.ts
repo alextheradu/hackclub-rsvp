@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import { enqueue } from "@/lib/outbox";
-import { cancelRsvp, createRsvp, updateAnswers } from "@/lib/rsvps";
+import { cancelRsvp, createRsvp, letIn, updateAnswers } from "@/lib/rsvps";
 import {
   createWebhook,
   listWebhooks,
@@ -327,6 +327,20 @@ describe("queued webhook events", () => {
 
     await cancelRsvp(eventId, ada); // Already cancelled: no second event.
     expect(await webhookJobs()).toHaveLength(4);
+  });
+
+  it("queues rsvp.promoted when an organizer lets someone in", async () => {
+    const { eventId, organizer } = await withEndpoint(1);
+    await createRsvp(eventId, await makeUser("ada"));
+    const waiting = await createRsvp(eventId, await makeUser("bob"));
+    if ("error" in waiting) throw new Error(waiting.error);
+    await letIn(organizer, eventId, waiting.id);
+    const last = (await webhookJobs()).at(-1)!;
+    expect(last.kind).toBe("rsvp.promoted");
+    expect(last.payload.data.rsvp).toMatchObject({
+      id: waiting.id,
+      status: "confirmed",
+    });
   });
 
   it("queues rsvp.updated for every saved edit, and none for a rejected one", async () => {

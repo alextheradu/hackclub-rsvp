@@ -255,13 +255,33 @@
   white-space: nowrap;
 }
 
-.row[data-admin] {
-  grid-template-columns: 32px minmax(0, 1fr) minmax(0, 120px) 88px 56px auto;
-  grid-template-areas: "avatar person slack status date delete";
+/* Wide enough for "Let in" and "Remove", so the columns line up on rows
+   that have only one of them. */
+.row[data-actions] {
+  grid-template-columns:
+    32px minmax(0, 1fr) minmax(0, 120px) 88px 56px
+    minmax(168px, auto);
+  grid-template-areas: "avatar person slack status date actions";
 }
 
-.delete {
-  grid-area: delete;
+.actions {
+  grid-area: actions;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Kept out of sight until the row is pointed at or tabbed into. */
+@media (hover: hover) {
+  .rare {
+    opacity: 0;
+    transition: opacity 150ms var(--ease-out);
+  }
+
+  .row:hover .rare,
+  .row:focus-within .rare {
+    opacity: 1;
+  }
 }
 
 .answers {
@@ -336,7 +356,9 @@
     margin-inline: -16px;
     padding-inline: 16px;
   }
+}
 
+@media (max-width: 820px) {
   .row {
     grid-template-columns: 32px auto minmax(0, 1fr) auto;
     grid-template-areas:
@@ -348,12 +370,19 @@
     padding: 14px 16px 14px 12px;
   }
 
-  .row[data-admin] {
-    grid-template-columns: 32px auto minmax(0, 1fr) auto;
+  .row[data-actions] {
+    grid-template-columns: 32px auto minmax(0, 1fr) minmax(0, auto) 56px;
     grid-template-areas:
-      "avatar person person date"
-      "avatar status slack slack"
-      "avatar delete delete delete";
+      "avatar person person person date"
+      "avatar status slack actions actions";
+  }
+
+  .actions {
+    flex-wrap: wrap;
+  }
+
+  .status {
+    align-self: center;
   }
 
   .avatar {

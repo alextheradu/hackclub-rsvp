@@ -2,6 +2,7 @@ export type EmailKind =
   | "rsvp_confirmed"
   | "rsvp_waitlisted"
   | "waitlist_promoted"
+  | "rsvp_removed"
   | "event_reminder"
   | "event_cancelled"
   | "event_changed"
@@ -38,7 +39,11 @@ const COPY: Record<
   },
   waitlist_promoted: {
     subject: (title) => `A spot opened up: you're going to ${title}`,
-    body: "Someone dropped out, so you've been moved off the waitlist. You're going! Yippee!",
+    body: "You've been moved off the waitlist. You're going! Yippee!",
+  },
+  rsvp_removed: {
+    subject: (title) => `The organizers removed your RSVP to ${title}`,
+    body: "You're not on the list any more. If that seems wrong, ask the organizers.",
   },
   event_reminder: {
     subject: (title) => `Tomorrow: ${title}`,
@@ -88,6 +93,7 @@ export function renderEmail(kind: EmailKind, ctx: EmailContext) {
     "Can't make it? Cancel from the event page so someone else can have your spot.";
   const showCancel =
     kind !== "rsvp_waitlisted" &&
+    kind !== "rsvp_removed" &&
     kind !== "event_cancelled" &&
     kind !== "feedback_request";
 

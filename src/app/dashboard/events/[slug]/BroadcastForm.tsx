@@ -60,7 +60,7 @@ export function BroadcastForm({
           confirmLabel={`Send to ${recipients} ${recipients === 1 ? "person" : "people"}?`}
           pendingLabel="Sending…"
           ariaLabel="Send this message to everyone who RSVPed"
-          danger={false}
+          tone="primary"
         />
       </div>
     </form>

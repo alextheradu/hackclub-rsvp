@@ -14,7 +14,7 @@ export function RemoveButton({
   ...button
 }: {
   action: (prev: OrganizerState) => Promise<OrganizerState>;
-} & Omit<ComponentProps<typeof ConfirmButton>, "danger">) {
+} & Omit<ComponentProps<typeof ConfirmButton>, "tone">) {
   const [state, formAction] = useActionState(action, INITIAL);
   return (
     <form action={formAction}>

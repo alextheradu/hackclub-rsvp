@@ -4,31 +4,37 @@ import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import buttons from "@/components/buttons.module.css";
 
+const TONES = {
+  danger: `${buttons.ghost} ${buttons.danger}`,
+  primary: buttons.primary,
+  default: "",
+};
+
 type Props = {
   label: string;
   confirmLabel: string;
   pendingLabel: string;
   // Screen reader label for the first click, e.g. "Delete Ada's RSVP".
   ariaLabel: string;
-  danger?: boolean;
+  tone?: keyof typeof TONES;
 };
 
 // A submit button for actions that are hard to take back: the first click
 // arms it, the second submits the form it sits in. Moving focus away disarms
-// it. danger={false} makes it the form's main (primary) button instead.
+// it.
 export function ConfirmButton({
   label,
   confirmLabel,
   pendingLabel,
   ariaLabel,
-  danger = true,
+  tone = "danger",
 }: Props) {
   const [armed, setArmed] = useState(false);
   const { pending } = useFormStatus();
   return (
     <button
       type={armed ? "submit" : "button"}
-      className={`${buttons.btn} ${danger ? `${buttons.ghost} ${buttons.danger}` : buttons.primary}`}
+      className={`${buttons.btn} ${TONES[tone]}`}
       onClick={(event) => {
         if (armed) {
           // The second half of a double-click isn't a confirmation.
