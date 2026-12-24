@@ -237,7 +237,7 @@
   line-height: 1.45;
 }
 
-.muteToggle {
+.textButton {
   align-self: flex-start;
   padding: 0;
   border: 0;
@@ -250,13 +250,26 @@
   cursor: pointer;
 }
 
-.muteToggle:hover {
+.textButton:hover {
   color: var(--foreground);
 }
 
-.muteToggle:disabled {
+.textButton:disabled {
   cursor: wait;
   opacity: 0.6;
+}
+
+.edit > summary {
+  width: fit-content;
+}
+
+.edit[open] > summary {
+  margin-bottom: 14px;
+}
+
+/* "Answers saved." is old news once the form is open again. */
+.edit[open] + .note {
+  display: none;
 }
 
 .formError {

@@ -14,7 +14,9 @@ import {
 } from "@/lib/events";
 import { eventCountdown, formatEventWhen } from "@/lib/format";
 import { eventPreviewUrl } from "@/lib/link-preview";
+import { answersToForm } from "@/lib/questions";
 import { rsvpButtonState } from "@/lib/rsvp-state";
+import { rsvpWindow } from "@/lib/rsvp-window";
 import { getMyStatuses, getRsvpSummary } from "@/lib/rsvps";
 import {
   eventKey,
@@ -135,6 +137,9 @@ async function RsvpSection({
     needsParent,
     now,
   });
+  // Same rule updateAnswers enforces.
+  const canEdit =
+    event.questions.length > 0 && rsvpWindow(event, now) !== "closed";
   // A sub-RSVP wears its program's design.
   const { theme } = parent ?? event;
   return (
@@ -166,6 +171,11 @@ async function RsvpSection({
       verifiedOnly={event.requiresVerification}
       muted={summary.muted}
       questions={event.questions}
+      savedAnswers={
+        canEdit && summary.myAnswers
+          ? answersToForm(event.questions, summary.myAnswers)
+          : null
+      }
     />
   );
 }

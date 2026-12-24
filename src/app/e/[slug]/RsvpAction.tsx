@@ -10,6 +10,7 @@ import {
   cancelAction,
   notificationsAction,
   rsvpAction,
+  updateAnswersAction,
   type RsvpFormState,
 } from "./actions";
 import styles from "./page.module.css";
@@ -34,6 +35,8 @@ type Props = {
   verifiedOnly: boolean;
   muted: boolean;
   questions: Question[];
+  // The person's answers as form values, or null when they can't edit them.
+  savedAnswers: Record<string, string> | null;
 };
 
 const STATUS: Partial<Record<RsvpButtonState, string>> = {
@@ -101,11 +104,13 @@ function QuestionField({
           </label>
           {question.type === "select" ? (
             <select
+              // React ignores a changed defaultValue on a select.
+              key={value}
               className={styles.questionInput}
               defaultValue={value ?? ""}
               {...common}
             >
-              <option value="" disabled>
+              <option value="" disabled={question.required}>
                 Choose one
               </option>
               {question.options.map((option) => (
@@ -147,7 +152,7 @@ function MuteButton({ muted }: { muted: boolean }) {
   return (
     <button
       type="submit"
-      className={styles.muteToggle}
+      className={styles.textButton}
       disabled={status.pending}
       aria-busy={status.pending}
     >
@@ -172,10 +177,15 @@ export function RsvpAction({
   verifiedOnly,
   muted,
   questions,
+  savedAnswers,
 }: Props) {
   const [form, formAction] = useActionState(rsvpAction.bind(null, slug, sub), {
     message: null,
   } as RsvpFormState);
+  const [edit, editAction] = useActionState(
+    updateAnswersAction.bind(null, slug, sub),
+    { message: null } as RsvpFormState,
+  );
 
   if (state === "cancelled") return null;
 
@@ -285,6 +295,42 @@ export function RsvpAction({
       {mine && leavingEndsSubs && (
         <p className={styles.note}>
           Cancelling also cancels your RSVPs to its events.
+        </p>
+      )}
+
+      {savedAnswers && (
+        // A new key after each save closes it and refills the fields.
+        <details
+          key={edit.savedAt}
+          className={styles.edit}
+          open={edit.message !== null || undefined}
+        >
+          <summary className={styles.textButton}>Edit answers</summary>
+          <form action={editAction} className={styles.rsvpForm}>
+            {questions.map((question) => (
+              <QuestionField
+                key={question.id}
+                question={question}
+                value={(edit.values ?? savedAnswers)[question.id]}
+                error={edit.fieldErrors?.[question.id]}
+              />
+            ))}
+            <SubmitButton
+              idle="Save answers"
+              pending="Saving…"
+              variant="primary"
+            />
+          </form>
+        </details>
+      )}
+      {edit.message && (
+        <p className={styles.formError} role="alert">
+          {edit.message}
+        </p>
+      )}
+      {mine && edit.savedAt && !edit.message && (
+        <p className={styles.note} role="status">
+          Answers saved.
         </p>
       )}
 

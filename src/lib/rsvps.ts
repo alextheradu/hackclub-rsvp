@@ -35,7 +35,8 @@ export const RSVP_ERROR_MESSAGES = {
   string
 >;
 
-export type WebhookType = "rsvp.created" | "rsvp.cancelled" | "rsvp.promoted";
+export type WebhookType =
+  "rsvp.created" | "rsvp.updated" | "rsvp.cancelled" | "rsvp.promoted";
 
 // One outbox job per live endpoint, in the caller's transaction, so a webhook
 // goes out exactly when the change commits. The RSVP is snapshotted now, so a
@@ -69,7 +70,11 @@ async function queueWebhooks(
       channel: "webhook",
       kind: type,
       payload: { endpointId: Number(endpoint.id), type, data },
-      dedupeKey: `webhook:${type}:${rsvpId}:${endpoint.id}`,
+      // Answers can be edited many times; the rest happen once per RSVP.
+      dedupeKey:
+        type === "rsvp.updated"
+          ? undefined
+          : `webhook:${type}:${rsvpId}:${endpoint.id}`,
     });
   }
 }
@@ -249,12 +254,15 @@ export async function updateAnswers(
     }
     // Only today's questions are replaced: answers to ones the organizer has
     // since removed are still in the API and webhooks.
-    const updated = await db.exec(sql`
+    const updated = await db.maybe<{ id: string }>(sql`
       UPDATE rsvps
       SET answers = (answers - ${questions.map((question) => question.id)}::text[])
                     || ${JSON.stringify(checked.answers)}::jsonb
-      WHERE event_id = ${eventId} AND user_id = ${userId} AND status <> 'cancelled'`);
-    return updated ? { ok: true } : { error: "not_going" };
+      WHERE event_id = ${eventId} AND user_id = ${userId} AND status <> 'cancelled'
+      RETURNING id`);
+    if (!updated) return { error: "not_going" };
+    await queueWebhooks(client, eventId, "rsvp.updated", Number(updated.id));
+    return { ok: true };
   });
 }
 
@@ -351,6 +359,8 @@ export type RsvpSummary = {
   myStatus: "confirmed" | "waitlisted" | null;
   // Only meaningful when myStatus is set.
   muted: boolean;
+  // null when myStatus is.
+  myAnswers: Answers | null;
 };
 
 export async function getRsvpSummary(
@@ -365,15 +375,18 @@ export async function getRsvpSummary(
 
   let myStatus: RsvpSummary["myStatus"] = null;
   let muted = false;
+  let myAnswers: RsvpSummary["myAnswers"] = null;
   if (userId !== null) {
     const mine = await db.maybe<{
       status: "confirmed" | "waitlisted";
       notifications_enabled: boolean;
+      answers: Answers;
     }>(sql`
-      SELECT status, notifications_enabled FROM rsvps
+      SELECT status, notifications_enabled, answers FROM rsvps
       WHERE event_id = ${eventId} AND user_id = ${userId} AND status <> 'cancelled'`);
     myStatus = mine?.status ?? null;
     muted = mine ? !mine.notifications_enabled : false;
+    myAnswers = mine?.answers ?? null;
   }
 
   return {
@@ -381,6 +394,7 @@ export async function getRsvpSummary(
     waitlistedCount: counts.waitlisted,
     myStatus,
     muted,
+    myAnswers,
   };
 }
 

@@ -518,6 +518,7 @@ describe("getRsvpSummary", () => {
       waitlistedCount: 1,
       myStatus: null,
       muted: false,
+      myAnswers: null,
     });
   });
 
@@ -528,7 +529,23 @@ describe("getRsvpSummary", () => {
       waitlistedCount: 0,
       myStatus: null,
       muted: false,
+      myAnswers: null,
     });
+  });
+
+  it("gives a person their own answers, only while they hold an RSVP", async () => {
+    const { eventId } = await makeEvent({
+      questions: [{ id: "gh", label: "GitHub", type: "text", required: true }],
+    });
+    const [ada, bob, cat] = await makeUsers(3);
+    await createRsvp(eventId, ada, { gh: "ada" });
+    await createRsvp(eventId, bob, { gh: "bob" });
+    expect((await getRsvpSummary(eventId, ada)).myAnswers).toEqual({
+      gh: "ada",
+    });
+    expect((await getRsvpSummary(eventId, cat)).myAnswers).toBeNull();
+    await cancelRsvp(eventId, ada);
+    expect((await getRsvpSummary(eventId, ada)).myAnswers).toBeNull();
   });
 
   it("reports the signed-in user's own status", async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   answersFromJson,
+  answersToForm,
   MAX_QUESTIONS,
   parseQuestions,
   parseQuestionsForm,
@@ -244,5 +245,54 @@ describe("parseQuestionsForm", () => {
     expect(
       form(Array.from({ length: 11 }, (_, i) => ({ ...text, id: `q${i}` }))),
     ).toMatchObject({ error: "Add up to 10 questions." });
+  });
+});
+
+describe("answersToForm", () => {
+  const question = (id: string, over: Partial<Question>): Question => ({
+    id,
+    label: id,
+    type: "text",
+    required: false,
+    options: [],
+    ...over,
+  });
+
+  it("turns saved answers back into what the form posts", () => {
+    const questions = [
+      question("name", {}),
+      question("bio", { type: "long_text" }),
+      question("size", { type: "select", options: ["S", "M"] }),
+      question("yes", { type: "checkbox" }),
+      question("no", { type: "checkbox" }),
+    ];
+    const answers = {
+      name: "Ada",
+      bio: "Two\nlines",
+      size: "M",
+      yes: true,
+      no: false,
+    };
+    const values = answersToForm(questions, answers);
+    expect(values).toEqual({
+      name: "Ada",
+      bio: "Two\nlines",
+      size: "M",
+      yes: "on",
+    });
+    expect(validateAnswers(questions, values)).toEqual({ ok: true, answers });
+  });
+
+  it("leaves out answers today's questions can't show", () => {
+    expect(
+      answersToForm(
+        [
+          question("size", { type: "select", options: ["S", "M"] }),
+          question("now-text", {}),
+          question("now-box", { type: "checkbox" }),
+        ],
+        { size: "XL", "now-text": true, "now-box": "yes", removed: "x" },
+      ),
+    ).toEqual({});
   });
 });

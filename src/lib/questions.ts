@@ -102,6 +102,27 @@ export function validateAnswers(
     : { ok: true, answers };
 }
 
+// The way back: saved answers as the form values that would post them. An
+// answer its question can't show any more, like a removed option, is left out.
+export function answersToForm(
+  questions: Question[],
+  answers: Answers,
+): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const q of questions) {
+    const answer = answers[q.id];
+    if (q.type === "checkbox") {
+      if (answer === true) values[q.id] = "on";
+    } else if (
+      typeof answer === "string" &&
+      (q.type !== "select" || q.options.includes(answer))
+    ) {
+      values[q.id] = answer;
+    }
+  }
+  return values;
+}
+
 // API callers send real JSON: strings, and booleans for checkboxes. Turns
 // that into the form values validateAnswers takes; null means a wrong shape.
 export function answersFromJson(

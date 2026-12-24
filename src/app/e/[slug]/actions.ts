@@ -11,6 +11,7 @@ import {
   createRsvp,
   RSVP_ERROR_MESSAGES,
   setNotifications,
+  updateAnswers,
 } from "@/lib/rsvps";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { validateSlug } from "@/lib/slug";
@@ -37,6 +38,8 @@ export type RsvpFormState = {
   fieldErrors?: Record<string, string>;
   // Echoed back so a rejected form keeps what the person typed.
   values?: Record<string, string>;
+  // When answers were last edited from this page.
+  savedAt?: number;
 };
 
 // Question inputs are named "q_<id>"; the prefix keeps them apart from
@@ -75,6 +78,37 @@ export async function rsvpAction(
     fieldErrors:
       result.error === "invalid_answers" ? result.fieldErrors : undefined,
     values,
+  };
+}
+
+const UPDATE_ERROR_MESSAGES = {
+  closed: RSVP_ERROR_MESSAGES.closed,
+  cancelled: RSVP_ERROR_MESSAGES.cancelled,
+  not_going: "You don't have an RSVP to this event.",
+  invalid_answers: "Check your answers and try again.",
+};
+
+export async function updateAnswersAction(
+  slug: string,
+  sub: Sub,
+  { savedAt }: RsvpFormState,
+  formData: FormData,
+): Promise<RsvpFormState> {
+  const ctx = await resolve(slug, sub);
+  if (!ctx) return { message: "Event not found.", savedAt };
+  const values = answerValues(formData);
+  if (!(await allowed(ctx.user.id))) {
+    return { message: RATE_LIMIT_MESSAGE, values, savedAt };
+  }
+  const result = await updateAnswers(ctx.event.id, ctx.user.id, values);
+  revalidatePath(`/e/${pathOf(slug, sub)}`);
+  if (!("error" in result)) return { message: null, savedAt: Date.now() };
+  return {
+    message: UPDATE_ERROR_MESSAGES[result.error],
+    fieldErrors:
+      result.error === "invalid_answers" ? result.fieldErrors : undefined,
+    values,
+    savedAt,
   };
 }
 

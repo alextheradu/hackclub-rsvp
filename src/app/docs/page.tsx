@@ -37,6 +37,7 @@ const ENDPOINTS: [Method, string, string, string][] = [
 
 const WEBHOOK_TYPES: [string, string][] = [
   ["rsvp.created", "Someone RSVPed. status says confirmed or waitlisted."],
+  ["rsvp.updated", "Someone edited their answers."],
   ["rsvp.cancelled", "An RSVP was cancelled, by the attendee or by you."],
   ["rsvp.promoted", "Someone moved from the waitlist to confirmed."],
   ["webhook.test", "You pressed Send test. data holds only the event."],
@@ -608,7 +609,7 @@ export default function ApiDocs() {
             <code>data.rsvp</code> has the same shape as the API&apos;s RSVPs,
             captured at the moment of the change. <code>sent_at</code> is when
             this attempt left our server; <code>status_changed_at</code> is when
-            the change happened.
+            the status last changed, so editing answers doesn&apos;t move it.
           </p>
           <h3 className={styles.h3}>Check the signature</h3>
           <p>
@@ -643,7 +644,9 @@ function verify(rawBody, header, secret) {
             redirect included, counts as a failure and is retried with growing
             gaps: 8 attempts over about an hour, then we give up. A delivery can
             arrive more than once or out of order, so de-duplicate on{" "}
-            <code>id</code>, which stays the same across retries. Removing an
+            <code>id</code>, which stays the same across retries. If two{" "}
+            <code>rsvp.updated</code> deliveries for one RSVP swap places, the
+            higher number in <code>id</code> has the newer answers. Removing an
             endpoint stops its pending deliveries.
           </p>
         </Section>

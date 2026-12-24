@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import { enqueue } from "@/lib/outbox";
-import { cancelRsvp, createRsvp } from "@/lib/rsvps";
+import { cancelRsvp, createRsvp, updateAnswers } from "@/lib/rsvps";
 import {
   createWebhook,
   listWebhooks,
@@ -263,7 +263,7 @@ describe("queued webhook events", () => {
         type: string;
         data: {
           event: { slug: string; parent: string | null };
-          rsvp: { id: number; status: string };
+          rsvp: { id: number; status: string; answers: unknown };
         };
       };
     }[];
@@ -327,6 +327,29 @@ describe("queued webhook events", () => {
 
     await cancelRsvp(eventId, ada); // Already cancelled: no second event.
     expect(await webhookJobs()).toHaveLength(4);
+  });
+
+  it("queues rsvp.updated for every saved edit, and none for a rejected one", async () => {
+    const { eventId } = await withEndpoint();
+    await getPool().query("UPDATE events SET questions = $1", [
+      JSON.stringify([
+        { id: "gh", label: "GitHub", type: "text", required: true },
+      ]),
+    ]);
+    const ada = await makeUser("ada");
+    const made = await createRsvp(eventId, ada, { gh: "ada" });
+    if ("error" in made) throw new Error(made.error);
+
+    await updateAnswers(eventId, ada, { gh: "lovelace" });
+    await updateAnswers(eventId, ada, { gh: "" });
+    await updateAnswers(eventId, ada, { gh: "countess" });
+    const jobs = await webhookJobs();
+    expect(jobs.map((j) => [j.kind, j.payload.data.rsvp.answers])).toEqual([
+      ["rsvp.created", { gh: "ada" }],
+      ["rsvp.updated", { gh: "lovelace" }],
+      ["rsvp.updated", { gh: "countess" }],
+    ]);
+    expect(jobs[2].payload.data.rsvp.id).toBe(made.id);
   });
 
   it("queues nothing without a live endpoint", async () => {
