@@ -98,6 +98,13 @@ describe("findSlackUser", () => {
     expect(await findSlackUser("U0ADA")).toBeNull();
   });
 
+  it("ignores someone who only RSVPed from Slack, so they can't make events", async () => {
+    await getPool().query(
+      "INSERT INTO users (hca_id, slack_id) VALUES ('slack:U0ADA', 'U0ADA')",
+    );
+    expect(await findSlackUser("U0ADA")).toBeNull();
+  });
+
   it("doesn't fall back to an older account when the newest is banned", async () => {
     await user("old", "U0ADA", "2026-11-01T00:00:00Z");
     const newer = await user("new", "U0ADA", "2026-12-01T00:00:00Z");

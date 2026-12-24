@@ -2,6 +2,7 @@ import { after } from "next/server";
 import {
   replyEphemeral,
   rsvpFromSlack,
+  submitRsvpView,
   type InteractionPayload,
 } from "@/lib/slack-links";
 import {
@@ -35,6 +36,7 @@ import {
   publishHome,
 } from "@/lib/slack-home";
 import { FEEDBACK_ACTION_ID } from "@/lib/slack-sender";
+import { RSVP_CALLBACK_ID } from "@/lib/slack-rsvp-form";
 import { verifySlackRequest } from "@/lib/slack-verify";
 
 type BlockActions = InteractionPayload & {
@@ -87,6 +89,17 @@ export async function POST(request: Request) {
   }
 
   const slackUserId = payload.user?.id;
+
+  if (
+    payload.type === "view_submission" &&
+    payload.view?.callback_id === RSVP_CALLBACK_ID &&
+    slackUserId
+  ) {
+    const result = await submitRsvpView(slackUserId, payload.view);
+    return "errors" in result
+      ? Response.json({ response_action: "errors", errors: result.errors })
+      : Response.json({ response_action: "update", view: result.view });
+  }
 
   // Slack shows the returned errors in the modal; an empty 200 closes it.
   if (
@@ -254,8 +267,12 @@ export async function POST(request: Request) {
   if (payload.type === "block_actions" && action && slackUserId) {
     after(async () => {
       try {
-        const text = await rsvpFromSlack(slackUserId, action.value);
-        await replyEphemeral(payload, text);
+        const text = await rsvpFromSlack(
+          slackUserId,
+          action.value,
+          payload.trigger_id,
+        );
+        if (text) await replyEphemeral(payload, text);
       } catch (error) {
         console.error("slack rsvp failed:", errorMessage(error));
       }

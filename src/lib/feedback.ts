@@ -82,7 +82,7 @@ export type FeedbackSummary = {
     rating: number;
     comment: string;
     name: string | null;
-    email: string;
+    email: string | null;
     at: Date;
   }[];
 };
@@ -102,7 +102,7 @@ export async function getFeedbackSummary(
     rating: number;
     comment: string;
     name: string | null;
-    email: string;
+    email: string | null;
     updated_at: Date;
   }>(sql`
     SELECT f.rsvp_id, f.rating, f.comment, COALESCE(u.slack_name, u.name) AS name, u.email, f.updated_at

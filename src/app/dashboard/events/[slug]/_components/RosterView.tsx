@@ -54,6 +54,11 @@ function formatDate(
   }
 }
 
+// Someone who only ever used Slack has no email.
+function displayName(entry: RosterEntry): string {
+  return entry.name ?? entry.email ?? entry.slackId ?? "Someone";
+}
+
 function Avatar({ entry }: { entry: RosterEntry }) {
   return (
     <span className={styles.avatar} aria-hidden="true">
@@ -67,7 +72,7 @@ function Avatar({ entry }: { entry: RosterEntry }) {
           referrerPolicy="no-referrer"
         />
       ) : (
-        (entry.name ?? entry.email).trim().charAt(0).toUpperCase() || "?"
+        displayName(entry).trim().charAt(0).toUpperCase() || "?"
       )}
     </span>
   );
@@ -124,8 +129,10 @@ function RosterRow({
     >
       <Avatar entry={entry} />
       <div className={styles.person}>
-        <span className={styles.name}>{entry.name ?? entry.email}</span>
-        {entry.name && <span className={styles.email}>{entry.email}</span>}
+        <span className={styles.name}>{displayName(entry)}</span>
+        {entry.name && entry.email && (
+          <span className={styles.email}>{entry.email}</span>
+        )}
       </div>
       <span className={styles.slack}>
         {entry.slackId && <span className="sr-only">Slack ID </span>}
@@ -156,7 +163,7 @@ function RosterRow({
             label="Delete"
             confirmLabel="Delete forever"
             pendingLabel="Deleting…"
-            ariaLabel={`Delete ${entry.name ?? entry.email}'s RSVP`}
+            ariaLabel={`Delete ${displayName(entry)}'s RSVP`}
           />
         </form>
       )}

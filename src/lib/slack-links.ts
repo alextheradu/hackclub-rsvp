@@ -1,9 +1,17 @@
 import { q, sql } from "@/lib/db";
 import { rootDomain } from "@/lib/domain";
+import { checkEligibility } from "@/lib/eligibility";
+import { parseQuestions, type Question } from "@/lib/questions";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { rsvpWindow } from "@/lib/rsvp-window";
 import { createRsvp, RSVP_ERROR_MESSAGES } from "@/lib/rsvps";
-import { escapeSlack, slackApi, SlackError } from "@/lib/slack";
+import {
+  escapeSlack,
+  fetchSlackProfile,
+  slackApi,
+  SlackError,
+} from "@/lib/slack";
+import { readAnswers, rsvpDoneView, rsvpView } from "@/lib/slack-rsvp-form";
 import { eventPreviewUrl } from "@/lib/link-preview";
 import { logoUrl, parseEventKey, type EventKind } from "@/lib/slug";
 import { parseTheme } from "@/lib/theme";
@@ -13,6 +21,7 @@ import {
   type UnfurlEvent,
   type UnfurlPayload,
 } from "@/lib/unfurl";
+import { createSlackOnlyUser } from "@/lib/users";
 
 // Slack sends at most a handful of links per message; cap it anyway.
 const MAX_LINKS = 10;
@@ -216,11 +225,35 @@ export function parseEventId(value: unknown): number | null {
   return Number(value);
 }
 
-export async function rsvpFromSlack(
+export type SlackRsvpDeps = {
+  slackApi: (method: string, body: Record<string, unknown>) => Promise<unknown>;
+  fetchProfile: typeof fetchSlackProfile;
+  checkEligibility: typeof checkEligibility;
+};
+
+const REAL_RSVP: SlackRsvpDeps = {
+  slackApi,
+  fetchProfile: fetchSlackProfile,
+  checkEligibility,
+};
+
+type SlackRsvpResult =
+  | { text: string }
+  | {
+      eventId: number;
+      title: string;
+      questions: Question[];
+      errors: Record<string, string>;
+    };
+
+// No account needed: Slack's signature already proves who clicked.
+async function attemptRsvp(
   slackUserId: string,
   eventValue: unknown,
-  root: string = rootDomain(),
-): Promise<string> {
+  answers: Record<string, string>,
+  root: string,
+  deps: SlackRsvpDeps,
+): Promise<SlackRsvpResult> {
   const eventId = parseEventId(eventValue);
   const event =
     eventId === null
@@ -228,41 +261,129 @@ export async function rsvpFromSlack(
       : await q().maybe<{
           slug: string;
           title: string;
+          questions: unknown;
+          requires_verification: boolean;
           parent_slug: string | null;
         }>(sql`
-          SELECT e.slug, e.title, p.slug AS parent_slug FROM events e
+          SELECT e.slug, e.title, e.questions, e.requires_verification,
+                 p.slug AS parent_slug
+          FROM events e
           LEFT JOIN events p ON p.id = e.parent_id
           WHERE e.id = ${eventId}`);
   if (eventId === null || !event) {
-    return "Sorry, we couldn't find that event. It may have been deleted.";
+    return {
+      text: "Sorry, we couldn't find that event. It may have been deleted.",
+    };
   }
   // "my-ysws", or "my-ysws/kickoff" for a sub-RSVP.
   const path = event.parent_slug
     ? `${event.parent_slug}/${event.slug}`
     : event.slug;
 
-  const user = await q().maybe<{ id: string }>(sql`
-    SELECT id FROM users WHERE slack_id = ${slackUserId}
+  const user = await q().maybe<{
+    id: string;
+    email: string | null;
+    ysws_eligible: boolean | null;
+  }>(sql`
+    SELECT id, email, ysws_eligible FROM users WHERE slack_id = ${slackUserId}
     ORDER BY last_login_at DESC NULLS LAST, id DESC
     LIMIT 1`);
-  if (!user) {
-    const login = `https://${root}/login?returnTo=${encodeURIComponent(`/${path}`)}`;
-    return `You need to sign in to ${root} once before you can RSVP from Slack. <${login}|Sign in and RSVP>`;
-  }
+  const userId = user
+    ? Number(user.id)
+    : await createSlackOnlyUser(slackUserId, deps.fetchProfile);
+  const hasEmail = Boolean(user?.email);
 
-  const userId = Number(user.id);
   if (!(await hit(`rsvp:user:${userId}`, 10, 60)).allowed) {
-    return RATE_LIMIT_MESSAGE;
+    return { text: RATE_LIMIT_MESSAGE };
   }
 
-  const result = await createRsvp(eventId, userId);
-  if ("error" in result) return RSVP_ERROR_MESSAGES[result.error];
-  const title = escapeSlack(event.title);
-  const url = `https://${root}/${path}`;
-  if (result.status === "waitlisted") {
-    return `You're on the waitlist for *<${url}|${title}>*. We'll let you know if a spot opens up.`;
+  // A sign-in normally stores this; someone who never signed in is looked up
+  // by Slack ID instead.
+  if (event.requires_verification && !hasEmail && !user?.ysws_eligible) {
+    try {
+      const eligible =
+        (await deps.checkEligibility(slackUserId)) === "eligible";
+      await q().exec(sql`
+        UPDATE users SET ysws_eligible = ${eligible} WHERE id = ${userId}`);
+    } catch {
+      return {
+        text: "We couldn't reach Hack Club Auth to check you're verified. Try again in a minute.",
+      };
+    }
   }
-  return `You're going to *<${url}|${title}>*! Check your email for the details.`;
+
+  const result = await createRsvp(eventId, userId, answers);
+  if ("error" in result) {
+    return result.error === "invalid_answers"
+      ? {
+          eventId,
+          title: event.title,
+          questions: parseQuestions(event.questions),
+          errors: result.fieldErrors,
+        }
+      : { text: RSVP_ERROR_MESSAGES[result.error] };
+  }
+  const link = `*<https://${root}/${path}|${escapeSlack(event.title)}>*`;
+  if (result.status === "waitlisted") {
+    return {
+      text: `You're on the waitlist for ${link}. We'll let you know if a spot opens up.`,
+    };
+  }
+  return {
+    text: `You're going to ${link}! ${hasEmail ? "Check your email for the details." : "We'll DM you the details."}`,
+  };
+}
+
+// Returns the reply, or null when the event's questions opened as a form.
+export async function rsvpFromSlack(
+  slackUserId: string,
+  eventValue: unknown,
+  triggerId: string | undefined,
+  root: string = rootDomain(),
+  deps: SlackRsvpDeps = REAL_RSVP,
+): Promise<string | null> {
+  const result = await attemptRsvp(slackUserId, eventValue, {}, root, deps);
+  if ("text" in result) return result.text;
+  if (!triggerId) return RSVP_ERROR_MESSAGES.invalid_answers;
+  try {
+    await deps.slackApi("views.open", {
+      trigger_id: triggerId,
+      view: rsvpView(result.eventId, result.title, result.questions),
+    });
+    return null;
+  } catch (error) {
+    // Most likely the trigger_id ran out: it lasts 3 seconds.
+    if (!(error instanceof SlackError)) throw error;
+    console.error("slack rsvp form failed:", error.message);
+    return "Couldn't open the event's questions. Press RSVP again.";
+  }
+}
+
+// private_metadata is untrusted like a button value; createRsvp re-checks
+// everything about the event.
+export async function submitRsvpView(
+  slackUserId: string,
+  view: { private_metadata?: unknown; state?: unknown },
+  root: string = rootDomain(),
+  deps: SlackRsvpDeps = REAL_RSVP,
+): Promise<{ errors: Record<string, string> } | { view: unknown }> {
+  const answers = readAnswers(view.state);
+  const result = await attemptRsvp(
+    slackUserId,
+    view.private_metadata,
+    answers,
+    root,
+    deps,
+  );
+  if ("text" in result) return { view: rsvpDoneView(result.text) };
+  // Slack can only show an error under a question the form has.
+  return Object.keys(result.errors).every((id) => Object.hasOwn(answers, id))
+    ? { errors: result.errors }
+    : {
+        view: rsvpDoneView(
+          "The event's questions just changed. Press RSVP again.",
+        ),
+      };
 }
 
 export type InteractionPayload = {

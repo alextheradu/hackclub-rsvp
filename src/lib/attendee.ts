@@ -1,4 +1,5 @@
 import { q, sql } from "@/lib/db";
+import { claimSlackOnlyUser } from "@/lib/users";
 
 const USERINFO_URL = "https://auth.hackclub.com/oauth/userinfo";
 
@@ -35,12 +36,16 @@ export async function attendeeFromHcaToken(
   // an existing user keeps what a real login stored; only missing or
   // eligibility fields are refreshed.
   const email = text("email");
+  await claimSlackOnlyUser(sub, text("slack_id"));
   const existing = await q().maybe<{ id: string }>(sql`
     UPDATE users SET
       verification_status = COALESCE(${text("verification_status")}, verification_status),
       ysws_eligible = COALESCE(${flag("ysws_eligible")}::boolean, ysws_eligible),
       slack_id = COALESCE(slack_id, ${text("slack_id")}),
       name = COALESCE(name, ${text("name")}),
+      email_verified = CASE WHEN email IS NULL THEN ${flag("email_verified")}::boolean
+                            ELSE email_verified END,
+      email = COALESCE(email, ${email}),
       updated_at = now()
     WHERE hca_id = ${sub}
     RETURNING id`);

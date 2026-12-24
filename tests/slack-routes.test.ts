@@ -4,6 +4,8 @@ import { POST as events } from "@/app/api/slack/events/route";
 import { POST as interactivity } from "@/app/api/slack/interactivity/route";
 
 const {
+  rsvpClicks,
+  rsvpResult,
   homes,
   homeActions,
   createForms,
@@ -15,6 +17,11 @@ const {
   messageResult,
   organizerResult,
 } = vi.hoisted(() => ({
+  rsvpClicks: [] as unknown[][],
+  rsvpResult: {
+    value: { errors: {} } as
+      { errors: Record<string, string> } | { view: unknown },
+  },
   homes: [] as string[],
   homeActions: [] as unknown[][],
   createForms: [] as unknown[][],
@@ -57,6 +64,15 @@ vi.mock("@/lib/slack-home", async (original) => ({
   },
 }));
 
+vi.mock("@/lib/slack-links", async (original) => ({
+  ...(await original<typeof import("@/lib/slack-links")>()),
+  rsvpFromSlack: async (...args: unknown[]) => {
+    rsvpClicks.push(args);
+    return null;
+  },
+  submitRsvpView: async () => rsvpResult.value,
+}));
+
 vi.mock("@/lib/slack-event-forms", async (original) => ({
   ...(await original<typeof import("@/lib/slack-event-forms")>()),
   openCreateEventModal: async (...args: unknown[]) => {
@@ -83,6 +99,7 @@ let saved: string | undefined;
 beforeEach(() => {
   saved = process.env.SLACK_SIGNING_SECRET;
   process.env.SLACK_SIGNING_SECRET = SECRET;
+  rsvpClicks.length = 0;
   homes.length = 0;
   homeActions.length = 0;
   createForms.length = 0;
@@ -440,4 +457,42 @@ describe("POST /api/slack/interactivity", () => {
       expect(homeActions).toEqual([["U0ADA", actionId, "5", "T0TRIGGER"]]);
     },
   );
+});
+
+describe("the RSVP button and its question form", () => {
+  const send = (payload: unknown) =>
+    interactivity(
+      request(
+        "/api/slack/interactivity",
+        new URLSearchParams({ payload: JSON.stringify(payload) }).toString(),
+      ),
+    );
+
+  it("passes the click's trigger_id on, so the form can open", async () => {
+    await send({
+      type: "block_actions",
+      user: { id: "U0ADA" },
+      trigger_id: "t1",
+      actions: [{ action_id: "rsvp", value: "7" }],
+    });
+    expect(rsvpClicks).toEqual([["U0ADA", "7", "t1"]]);
+  });
+
+  it("answers a submitted form with its errors or the result", async () => {
+    const submitted = {
+      type: "view_submission",
+      user: { id: "U0ADA" },
+      view: { callback_id: "rsvp_answers", private_metadata: "7" },
+    };
+    rsvpResult.value = { errors: { gh: "This question is required." } };
+    expect(await (await send(submitted)).json()).toEqual({
+      response_action: "errors",
+      errors: { gh: "This question is required." },
+    });
+    rsvpResult.value = { view: { type: "modal" } };
+    expect(await (await send(submitted)).json()).toEqual({
+      response_action: "update",
+      view: { type: "modal" },
+    });
+  });
 });

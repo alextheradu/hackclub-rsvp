@@ -149,7 +149,7 @@ export function emailSender(transport: MailTransport, from: string): Sender {
     const row = await q().maybe<{
       status: string;
       notifications_enabled: boolean;
-      email: string;
+      email: string | null;
       name: string | null;
       slug: string;
       kind: EventKind;
@@ -183,6 +183,8 @@ export function emailSender(transport: MailTransport, from: string): Sender {
       WHERE r.id = ${job.payload.rsvpId}`);
     if (!row) return;
     if (!row.notifications_enabled) return;
+    // Slack-only: the DM for the same notice has everything.
+    if (!row.email) return;
     if (row.cancelled_at && job.kind !== "event_cancelled") return;
     if (!WANTED_STATUS[job.kind].includes(row.status)) return;
 

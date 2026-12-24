@@ -43,6 +43,9 @@ type SlackRow = {
   slack_channel_id: string | null;
   requires_verification: boolean;
   org_name: string;
+  email: string | null;
+  location_display: string | null;
+  online_url: string | null;
   parent_slug: string | null;
   has_subs: boolean;
 };
@@ -52,7 +55,8 @@ async function loadRsvp(rsvpId: unknown): Promise<SlackRow | undefined> {
     SELECT r.status, r.notifications_enabled, u.slack_id,
            e.slug, e.kind, e.title, e.starts_at, e.ends_at, e.timezone,
            e.cancelled_at, e.slack_channel_id, e.requires_verification,
-           o.name AS org_name, p.slug AS parent_slug,
+           o.name AS org_name, u.email, e.location_display, e.online_url,
+           p.slug AS parent_slug,
            EXISTS (SELECT 1 FROM events s WHERE s.parent_id = e.id) AS has_subs
     FROM rsvps r
     JOIN users u ON u.id = r.user_id
@@ -97,11 +101,12 @@ async function sendDm(
   // domain: Slack only unfurls links on our own domain, and the unfurl is
   // what carries the inline RSVP button.
   const url = eventUrl({ ...row, parentSlug: row.parent_slug }, rootDomain());
+  const when = formatEventWhen(row.starts_at, row.ends_at, row.timezone);
   const mail = renderEmail(kind, {
     name: null,
     eventTitle: escapeSlack(row.title),
     orgName: escapeSlack(row.org_name),
-    when: formatEventWhen(row.starts_at, row.ends_at, row.timezone),
+    when,
     url,
   });
   if (kind === "feedback_request") {
@@ -134,7 +139,19 @@ async function sendDm(
       ? SUBS_CANCELLED_NOTE
       : undefined);
   const body = message ? `${escapeSlack(message)}\n` : "";
-  await deps.postDm(row.slack_id, `*${mail.subject}*\n${body}${url}`);
+  // Without an email this DM is all they get, and the page may be blocked
+  // for them, so it says when and where. As in the email, the link is only
+  // for people who are going.
+  const online =
+    row.online_url && (row.status === "confirmed" ? row.online_url : "Online");
+  const details =
+    row.email || kind === "event_cancelled"
+      ? ""
+      : [when, row.location_display, online]
+          .filter((part) => part !== null)
+          .map((part) => `${escapeSlack(part)}\n`)
+          .join("");
+  await deps.postDm(row.slack_id, `*${mail.subject}*\n${body}${details}${url}`);
 }
 
 async function sendOrganizerInvite(

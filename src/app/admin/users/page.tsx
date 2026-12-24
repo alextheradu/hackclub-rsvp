@@ -34,12 +34,12 @@ async function UserRows({ searchParams }: Pick<Props, "searchParams">) {
         <button type="submit" className={`${buttons.btn} ${buttons.ghost}`}>
           Search
         </button>
-          <Hint>
-            Ban signs the person out everywhere, blocks sign-in and cancels
-            their RSVPs, so waitlists move up. Unban doesn&apos;t restore RSVPs.
-            Admins come from ADMIN_EMAILS and can&apos;t be banned here. Shows
-            the newest 200.
-          </Hint>
+        <Hint>
+          Ban signs the person out everywhere, blocks sign-in and cancels their
+          RSVPs, so waitlists move up. Unban doesn&apos;t restore RSVPs. Admins
+          come from ADMIN_EMAILS and can&apos;t be banned here. Shows the newest
+          200.
+        </Hint>
       </form>
 
       {users.length === 0 ? (
@@ -49,9 +49,11 @@ async function UserRows({ searchParams }: Pick<Props, "searchParams">) {
           {users.map((user) => (
             <li key={user.id} className={styles.row}>
               <div className={styles.main}>
-                <span className={styles.name}>{user.name ?? user.email}</span>
+                <span className={styles.name}>
+                  {user.name ?? user.email ?? user.slackId}
+                </span>
                 <span className={styles.meta}>
-                  {user.email}
+                  {user.email ?? "Slack only"}
                   {user.slackId && (
                     <>
                       {" "}
@@ -80,7 +82,7 @@ async function UserRows({ searchParams }: Pick<Props, "searchParams">) {
                   <button
                     type="submit"
                     className={`${buttons.btn} ${buttons.ghost}`}
-                    aria-label={`Unban ${user.name ?? user.email}`}
+                    aria-label={`Unban ${user.name ?? user.email ?? user.slackId}`}
                   >
                     Unban
                   </button>
@@ -93,7 +95,7 @@ async function UserRows({ searchParams }: Pick<Props, "searchParams">) {
                       label="Ban"
                       confirmLabel="Ban user"
                       pendingLabel="Banning…"
-                      ariaLabel={`Ban ${user.name ?? user.email}`}
+                      ariaLabel={`Ban ${user.name ?? user.email ?? user.slackId}`}
                     />
                   </form>
                 )

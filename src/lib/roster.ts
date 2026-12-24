@@ -11,7 +11,7 @@ import type { DayCount } from "@/lib/rsvp-timeline";
 export type RosterEntry = {
   rsvpId: number;
   name: string | null;
-  email: string;
+  email: string | null;
   slackId: string | null;
   avatarUrl: string | null;
   status: RosterStatus;
@@ -22,7 +22,7 @@ export type RosterEntry = {
 type EntryRow = {
   id: string;
   name: string | null;
-  email: string;
+  email: string | null;
   slack_id: string | null;
   avatar_url: string | null;
   status: RosterStatus;

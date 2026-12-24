@@ -139,7 +139,7 @@ export function OverviewView({
               {recent.map((entry) => (
                 <li key={entry.rsvpId} className={styles.recentRow}>
                   <span className={styles.recentName}>
-                    {entry.name ?? entry.email}
+                    {entry.name ?? entry.email ?? entry.slackId}
                   </span>
                   {entry.status === "waitlisted" && (
                     <Chip tone="yellow">Waitlist</Chip>
@@ -206,7 +206,7 @@ export function OverviewView({
               <li key={entry.rsvpId} className={styles.feedbackRow}>
                 <span className={styles.recentName}>
                   <Chip tone="green">{entry.rating}/5</Chip>{" "}
-                  {entry.name ?? entry.email}
+                  {entry.name ?? entry.email ?? "Someone"}
                   <time
                     className={styles.recentTime}
                     dateTime={entry.at.toISOString()}

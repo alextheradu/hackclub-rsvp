@@ -85,6 +85,18 @@ describe("emailSender", () => {
     expect(transport.sent[0].text).toContain("/hack-night");
   });
 
+  it("sends nothing to someone without an email, and doesn't retry", async () => {
+    const { ada, eventId } = await setup();
+    await getPool().query("UPDATE users SET email = NULL WHERE id = $1", [ada]);
+    await createRsvp(eventId, ada);
+    const transport = fakeTransport();
+    const result = await runOutboxOnce({
+      email: emailSender(transport, "a@b.c"),
+    });
+    expect(result.sent).toBe(1);
+    expect(transport.sent).toHaveLength(0);
+  });
+
   async function attachDomain(
     eventId: number,
     status: string,

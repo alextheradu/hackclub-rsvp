@@ -40,6 +40,9 @@ function toQuestion({ optionsText, ...rest }: Draft): Question {
   };
 }
 
+// A ready-made question, since nearly every event wants it.
+const NOTE_LABEL = "Anything the organizers should know?";
+
 function newId(): string {
   return crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 }
@@ -69,6 +72,13 @@ export function QuestionsEditor({
 
   function set<K extends keyof Draft>(index: number, key: K, value: Draft[K]) {
     update(drafts.map((d, i) => (i === index ? { ...d, [key]: value } : d)));
+  }
+
+  function add(question: Pick<Draft, "label" | "type">) {
+    update([
+      ...drafts,
+      { id: newId(), required: false, optionsText: "", ...question },
+    ]);
   }
 
   function move(index: number, by: -1 | 1) {
@@ -219,21 +229,20 @@ export function QuestionsEditor({
           type="button"
           className={form.addRow}
           disabled={drafts.length >= MAX_QUESTIONS}
-          onClick={() =>
-            update([
-              ...drafts,
-              {
-                id: newId(),
-                label: "",
-                type: "text",
-                required: false,
-                optionsText: "",
-              },
-            ])
-          }
+          onClick={() => add({ label: "", type: "text" })}
         >
           Add question
         </button>
+        {!drafts.some((draft) => draft.label === NOTE_LABEL) && (
+          <button
+            type="button"
+            className={form.addRow}
+            disabled={drafts.length >= MAX_QUESTIONS}
+            onClick={() => add({ label: NOTE_LABEL, type: "long_text" })}
+          >
+            {`Add “${NOTE_LABEL}”`}
+          </button>
+        )}
       </div>
 
       {state.error && (

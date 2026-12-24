@@ -203,6 +203,61 @@ export async function createRsvp(
   });
 }
 
+export type UpdateAnswersResult =
+  | { ok: true }
+  | { error: "closed" | "cancelled" | "not_going" }
+  | { error: "invalid_answers"; fieldErrors: Record<string, string> };
+
+// Changes the answers on the person's live RSVP and nothing else, so nobody
+// loses a seat or a waitlist place. values are as for createRsvp.
+export async function updateAnswers(
+  eventId: number,
+  userId: number,
+  values: Record<string, string | undefined>,
+): Promise<UpdateAnswersResult> {
+  return withTx(async (client) => {
+    const db = q(client);
+    const event = await db.maybe<{
+      cancelled_at: Date | null;
+      questions: unknown;
+      kind: EventKind;
+      parent_id: string | null;
+      starts_at: Date | null;
+      ends_at: Date | null;
+      rsvps_open_at: Date | null;
+      rsvps_close_at: Date | null;
+    }>(sql`
+      SELECT cancelled_at, questions, kind, parent_id, starts_at, ends_at,
+             rsvps_open_at, rsvps_close_at
+      FROM events WHERE id = ${eventId} FOR SHARE`);
+    if (!event) return { error: "not_going" };
+    if (event.cancelled_at) return { error: "cancelled" };
+    const dates = {
+      kind: event.kind,
+      parentId: event.parent_id === null ? null : Number(event.parent_id),
+      startsAt: event.starts_at,
+      endsAt: event.ends_at,
+      rsvpsOpenAt: event.rsvps_open_at,
+      rsvpsCloseAt: event.rsvps_close_at,
+    };
+    if (rsvpWindow(dates, new Date()) === "closed") return { error: "closed" };
+
+    const questions = parseQuestions(event.questions);
+    const checked = validateAnswers(questions, values);
+    if (!checked.ok) {
+      return { error: "invalid_answers", fieldErrors: checked.errors };
+    }
+    // Only today's questions are replaced: answers to ones the organizer has
+    // since removed are still in the API and webhooks.
+    const updated = await db.exec(sql`
+      UPDATE rsvps
+      SET answers = (answers - ${questions.map((question) => question.id)}::text[])
+                    || ${JSON.stringify(checked.answers)}::jsonb
+      WHERE event_id = ${eventId} AND user_id = ${userId} AND status <> 'cancelled'`);
+    return updated ? { ok: true } : { error: "not_going" };
+  });
+}
+
 type LockedEvent = { capacity: number | null; subs_require_parent: boolean };
 
 // Cancels the person's live RSVP and gives the seat to the waitlist. Returns
@@ -416,7 +471,7 @@ export type RsvpRecord = {
   createdAt: Date;
   statusChangedAt: Date;
   name: string | null;
-  email: string;
+  email: string | null;
   slackId: string | null;
   answers: Answers;
 };
@@ -427,7 +482,7 @@ type RsvpRecordRow = {
   created_at: Date;
   status_changed_at: Date;
   name: string | null;
-  email: string;
+  email: string | null;
   slack_id: string | null;
   answers: Answers;
 };

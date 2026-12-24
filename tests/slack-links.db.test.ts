@@ -14,6 +14,8 @@ import {
   replyEphemeral,
   type ChatUnfurl,
   rsvpFromSlack,
+  type SlackRsvpDeps,
+  submitRsvpView,
   unfurlLinks,
   type LinkSharedEvent,
 } from "@/lib/slack-links";
@@ -357,10 +359,25 @@ describe("unfurlLinks", () => {
   });
 });
 
+function fakeRsvpDeps() {
+  const deps = {
+    slackApi: vi.fn<SlackRsvpDeps["slackApi"]>(async () => ({})),
+    fetchProfile: vi.fn<SlackRsvpDeps["fetchProfile"]>(async () => ({
+      slackName: "Nobody",
+      avatarUrl: null,
+      timeZone: null,
+    })),
+    checkEligibility: vi.fn<SlackRsvpDeps["checkEligibility"]>(
+      async () => "eligible",
+    ),
+  };
+  return { deps };
+}
+
 describe("rsvpFromSlack", () => {
   it("RSVPs the HCA user linked to the Slack user", async () => {
     const { ada, eventId } = await setup();
-    const text = await rsvpFromSlack("U0ADA", String(eventId), ROOT);
+    const text = await rsvpFromSlack("U0ADA", String(eventId), undefined, ROOT);
     expect(text).toContain("You're going to");
     expect(text).toContain("Hack Night");
     const { rows } = await getPool().query("SELECT user_id, status FROM rsvps");
@@ -369,7 +386,7 @@ describe("rsvpFromSlack", () => {
 
   it("queues the same confirmation notices as the web RSVP", async () => {
     const { eventId } = await setup();
-    await rsvpFromSlack("U0ADA", String(eventId), ROOT);
+    await rsvpFromSlack("U0ADA", String(eventId), undefined, ROOT);
     const { rows } = await getPool().query(
       "SELECT channel, kind FROM outbox ORDER BY id",
     );
@@ -382,9 +399,9 @@ describe("rsvpFromSlack", () => {
       "INSERT INTO rsvps (event_id, user_id, status) VALUES ($1, $2, 'confirmed')",
       [eventId, grace],
     );
-    expect(await rsvpFromSlack("U0ADA", String(eventId), ROOT)).toContain(
-      "waitlist",
-    );
+    expect(
+      await rsvpFromSlack("U0ADA", String(eventId), undefined, ROOT),
+    ).toContain("waitlist");
   });
 
   it("RSVPs to a sub-RSVP and links back to its own page", async () => {
@@ -396,46 +413,178 @@ describe("rsvpFromSlack", () => {
       [eventId],
     );
     const subId = String(rows[0].id);
-    const text = await rsvpFromSlack("U0ADA", subId, ROOT);
+    const text = await rsvpFromSlack("U0ADA", subId, undefined, ROOT);
     expect(text).toContain("You're going to");
     expect(text).toContain("<https://hackclub.rsvp/hack-night/kickoff|");
-    expect(await rsvpFromSlack("U0NOBODY", subId, ROOT)).toContain(
-      "returnTo=%2Fhack-night%2Fkickoff",
-    );
   });
 
-  it("asks an unknown Slack user to sign in first, with a link back to the event", async () => {
+  it("RSVPs someone who has never signed in, once however often they click", async () => {
     const { eventId } = await setup();
-    const text = await rsvpFromSlack("U0NOBODY", String(eventId), ROOT);
-    expect(text).toContain("sign in");
-    expect(text).toContain(
-      "https://hackclub.rsvp/login?returnTo=%2Fhack-night",
+    const { deps } = fakeRsvpDeps();
+    const click = () =>
+      rsvpFromSlack("U0NOBODY", String(eventId), "t1", ROOT, deps);
+    const text = await click();
+    expect(text).toContain("You're going to");
+    expect(text).toContain("DM you");
+    await click();
+    const { rows } = await getPool().query(
+      `SELECT u.hca_id, u.slack_id, u.slack_name, u.email, r.status
+       FROM rsvps r JOIN users u ON u.id = r.user_id`,
     );
+    expect(rows).toEqual([
+      {
+        hca_id: "slack:U0NOBODY",
+        slack_id: "U0NOBODY",
+        slack_name: "Nobody",
+        email: null,
+        status: "confirmed",
+      },
+    ]);
+    expect(deps.checkEligibility).not.toHaveBeenCalled();
+  });
+
+  it("asks Hack Club Auth about someone who never signed in when the event is verified only", async () => {
+    const { eventId } = await setup({ requiresVerification: true });
+    const { deps } = fakeRsvpDeps();
+    const click = () =>
+      rsvpFromSlack("U0NOBODY", String(eventId), "t1", ROOT, deps);
+    deps.checkEligibility.mockRejectedValueOnce(new Error("down"));
+    expect(await click()).toContain("Try again");
+    deps.checkEligibility.mockResolvedValueOnce("unknown");
+    expect(await click()).toContain("verified");
     expect((await getPool().query("SELECT 1 FROM rsvps")).rowCount).toBe(0);
+    deps.checkEligibility.mockResolvedValueOnce("eligible");
+    expect(await click()).toContain("You're going to");
+  });
+
+  it("keeps a banned Slack-only person out", async () => {
+    const { eventId } = await setup();
+    const { deps } = fakeRsvpDeps();
+    const click = () =>
+      rsvpFromSlack("U0NOBODY", String(eventId), "t1", ROOT, deps);
+    await click();
+    await getPool().query("DELETE FROM rsvps");
+    await getPool().query(
+      "UPDATE users SET banned_at = now() WHERE slack_id = 'U0NOBODY'",
+    );
+    expect(await click()).toContain("suspended");
+  });
+
+  describe("an event with questions", () => {
+    async function withQuestions() {
+      const { eventId } = await setup();
+      await getPool().query("UPDATE events SET questions = $1::jsonb", [
+        JSON.stringify([
+          { id: "gh", label: "GitHub", type: "text", required: true },
+          { id: "size", label: "Shirt", type: "select", options: ["S", "M"] },
+          { id: "ok", label: "I agree", type: "checkbox", required: true },
+        ]),
+      ]);
+      return String(eventId);
+    }
+
+    const state = (gh: string | null, ticked = true) => ({
+      values: {
+        gh: { value: { value: gh } },
+        size: { value: { selected_option: { value: "M" } } },
+        ok: { value: { selected_options: ticked ? [{ value: "on" }] : [] } },
+      },
+    });
+
+    it("opens them as a form, and the form RSVPs", async () => {
+      const eventId = await withQuestions();
+      const { deps } = fakeRsvpDeps();
+      expect(
+        await rsvpFromSlack("U0NOBODY", eventId, "t1", ROOT, deps),
+      ).toBeNull();
+      const [method, body] = deps.slackApi.mock.calls[0];
+      expect(method).toBe("views.open");
+      expect(body).toMatchObject({
+        trigger_id: "t1",
+        view: {
+          private_metadata: eventId,
+          blocks: [
+            { type: "section" },
+            { block_id: "gh", optional: false },
+            { block_id: "size", optional: true },
+            { block_id: "ok", optional: false },
+          ],
+        },
+      });
+
+      const done = await submitRsvpView(
+        "U0NOBODY",
+        { private_metadata: eventId, state: state("nobody") },
+        ROOT,
+        deps,
+      );
+      expect(JSON.stringify(done)).toContain("You're going to");
+      const { rows } = await getPool().query("SELECT answers FROM rsvps");
+      expect(rows).toEqual([
+        { answers: { gh: "nobody", size: "M", ok: true } },
+      ]);
+    });
+
+    it("puts each error under its question", async () => {
+      const eventId = await withQuestions();
+      const { deps } = fakeRsvpDeps();
+      const result = await submitRsvpView(
+        "U0ADA",
+        { private_metadata: eventId, state: state(null, false) },
+        ROOT,
+        deps,
+      );
+      expect(result).toEqual({
+        errors: { gh: expect.any(String), ok: expect.any(String) },
+      });
+    });
+
+    it("doesn't send Slack an error for a question the form never had", async () => {
+      const eventId = await withQuestions();
+      const { deps } = fakeRsvpDeps();
+      const result = await submitRsvpView(
+        "U0ADA",
+        { private_metadata: eventId, state: { values: {} } },
+        ROOT,
+        deps,
+      );
+      expect(JSON.stringify(result)).toContain("just changed");
+    });
+
+    it("says to press again when the form couldn't open", async () => {
+      const eventId = await withQuestions();
+      const { deps } = fakeRsvpDeps();
+      deps.slackApi.mockRejectedValueOnce(
+        new SlackError("expired_trigger_id", false),
+      );
+      expect(await rsvpFromSlack("U0ADA", eventId, "t1", ROOT, deps)).toContain(
+        "Press RSVP again",
+      );
+    });
   });
 
   it("explains why when the RSVP is refused", async () => {
     const { eventId } = await setup({ requiresVerification: true });
-    expect(await rsvpFromSlack("U0GRACE", String(eventId), ROOT)).toContain(
-      "verified",
-    );
-    expect(await rsvpFromSlack("U0OLIVE", String(eventId), ROOT)).toContain(
-      "your own event",
-    );
+    expect(
+      await rsvpFromSlack("U0GRACE", String(eventId), undefined, ROOT),
+    ).toContain("verified");
+    expect(
+      await rsvpFromSlack("U0OLIVE", String(eventId), undefined, ROOT),
+    ).toContain("your own event");
   });
 
   it("says RSVPs are closed for an event that already ended", async () => {
     const { eventId } = await setup({ startsIn: "-2 days" });
-    expect(await rsvpFromSlack("U0ADA", String(eventId), ROOT)).toContain(
-      "closed",
-    );
+    expect(
+      await rsvpFromSlack("U0ADA", String(eventId), undefined, ROOT),
+    ).toContain("closed");
   });
 
   it.each(["999999", "abc", "", "1.5", "-1"])(
     "handles a bad or unknown event id %j",
     async (value) => {
       await setup();
-      expect(await rsvpFromSlack("U0ADA", value, ROOT)).toContain(
+      expect(await rsvpFromSlack("U0ADA", value, undefined, ROOT)).toContain(
         "couldn't find",
       );
     },
@@ -443,9 +592,9 @@ describe("rsvpFromSlack", () => {
 
   it("rate-limits repeated clicks", async () => {
     const { eventId } = await setup();
-    let last = "";
+    let last: string | null = "";
     for (let i = 0; i < 11; i++) {
-      last = await rsvpFromSlack("U0ADA", String(eventId), ROOT);
+      last = await rsvpFromSlack("U0ADA", String(eventId), undefined, ROOT);
     }
     expect(last).toContain("rate-limited");
   });

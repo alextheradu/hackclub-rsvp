@@ -9,6 +9,7 @@ import {
   getRsvpSummary,
   listMyRsvps,
   setNotifications,
+  updateAnswers,
 } from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
@@ -795,5 +796,100 @@ describe("listMyRsvps", () => {
       cancelled: false,
     });
     expect(mine[0].startsAt).toBeInstanceOf(Date);
+  });
+});
+
+describe("updateAnswers", () => {
+  const questions = [
+    { id: "gh", label: "GitHub", type: "text", required: true },
+    { id: "diet", label: "Diet", type: "text", required: false },
+  ];
+
+  async function rowOf(eventId: number, userId: number) {
+    const { rows } = await getPool().query(
+      `SELECT answers, status, created_at, status_changed_at FROM rsvps
+       WHERE event_id = $1 AND user_id = $2`,
+      [eventId, userId],
+    );
+    return rows[0];
+  }
+
+  it("replaces the answers and keeps a waitlisted person's place", async () => {
+    const { eventId } = await makeEvent({ capacity: 1, questions });
+    const [ada, bob] = await makeUsers(2);
+    await createRsvp(eventId, ada, { gh: "ada" });
+    await createRsvp(eventId, bob, { gh: "bob", diet: "vegan" });
+    const adaBefore = await rowOf(eventId, ada);
+    const before = await rowOf(eventId, bob);
+    expect(before.status).toBe("waitlisted");
+
+    // diet is left empty, so its old answer goes away.
+    expect(await updateAnswers(eventId, bob, { gh: " bobby " })).toEqual({
+      ok: true,
+    });
+    expect(await rowOf(eventId, bob)).toEqual({
+      ...before,
+      answers: { gh: "bobby" },
+    });
+    expect(await rowOf(eventId, ada)).toEqual(adaBefore);
+  });
+
+  it("rejects bad answers and changes nothing", async () => {
+    const { eventId } = await makeEvent({ questions });
+    const [ada] = await makeUsers(1);
+    await createRsvp(eventId, ada, { gh: "ada" });
+    expect(await updateAnswers(eventId, ada, { diet: "vegan" })).toEqual({
+      error: "invalid_answers",
+      fieldErrors: { gh: "This question is required." },
+    });
+    expect((await rowOf(eventId, ada)).answers).toEqual({ gh: "ada" });
+  });
+
+  it("keeps answers to questions the organizer has since removed", async () => {
+    const { eventId } = await makeEvent({ questions });
+    const [ada] = await makeUsers(1);
+    await createRsvp(eventId, ada, { gh: "ada", diet: "vegan" });
+    await getPool().query("UPDATE events SET questions = $1 WHERE id = $2", [
+      JSON.stringify([questions[0]]),
+      eventId,
+    ]);
+    await updateAnswers(eventId, ada, { gh: "lovelace" });
+    expect((await rowOf(eventId, ada)).answers).toEqual({
+      gh: "lovelace",
+      diet: "vegan",
+    });
+  });
+
+  it("needs a live RSVP", async () => {
+    const { eventId } = await makeEvent({ questions });
+    const [ada, bob] = await makeUsers(2);
+    await createRsvp(eventId, ada, { gh: "ada" });
+    await cancelRsvp(eventId, ada);
+    for (const user of [ada, bob]) {
+      expect(await updateAnswers(eventId, user, { gh: "new" })).toEqual({
+        error: "not_going",
+      });
+    }
+    expect((await rowOf(eventId, ada)).answers).toEqual({ gh: "ada" });
+  });
+
+  it("stops once RSVPs close or the event is cancelled", async () => {
+    const { eventId } = await makeEvent({ questions });
+    const [ada] = await makeUsers(1);
+    await createRsvp(eventId, ada, { gh: "ada" });
+    const set = (column: "rsvps_close_at" | "cancelled_at") =>
+      getPool().query(
+        `UPDATE events SET ${column} = now() - interval '1 hour' WHERE id = $1`,
+        [eventId],
+      );
+    await set("rsvps_close_at");
+    expect(await updateAnswers(eventId, ada, { gh: "new" })).toEqual({
+      error: "closed",
+    });
+    await set("cancelled_at");
+    expect(await updateAnswers(eventId, ada, { gh: "new" })).toEqual({
+      error: "cancelled",
+    });
+    expect((await rowOf(eventId, ada)).answers).toEqual({ gh: "ada" });
   });
 });

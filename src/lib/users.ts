@@ -1,13 +1,89 @@
 import { q, sql } from "@/lib/db";
 import { HcaProfile } from "./hca";
+import { cancelRsvp } from "./rsvps";
 import { fetchSlackProfile } from "./slack";
+
+// Stands in for hca_id until a Slack-only person signs in. Hack Club Auth's
+// own ids look like "ident!abc", so the two never collide.
+function slackOnlyId(slackId: string): string {
+  return `slack:${slackId}`;
+}
+
+// For someone RSVPing from Slack who has never signed in. slackId must come
+// from a signed Slack request. They can RSVP and get DMs, nothing else.
+export async function createSlackOnlyUser(
+  slackId: string,
+  fetchProfile = fetchSlackProfile,
+): Promise<number> {
+  const { slackName, avatarUrl } = await fetchProfile(slackId);
+  const row = await q().one<{ id: string }>(sql`
+    INSERT INTO users (hca_id, slack_id, slack_name, avatar_url)
+    VALUES (${slackOnlyId(slackId)}, ${slackId}, ${slackName}, ${avatarUrl})
+    ON CONFLICT (hca_id) DO UPDATE SET updated_at = now()
+    RETURNING id`);
+  return Number(row.id);
+}
+
+// Hands a Slack-only person's RSVPs (and any ban) to their real account. Both
+// ids must come from Hack Club Auth. Every step can be repeated, so a failure
+// halfway is finished by the next sign-in.
+export async function claimSlackOnlyUser(
+  hcaId: string,
+  slackId: string | null | undefined,
+): Promise<void> {
+  if (!slackId) return;
+  const db = q();
+  const claimed = await db.exec(sql`
+    UPDATE users SET hca_id = ${hcaId}, updated_at = now()
+    WHERE hca_id = ${slackOnlyId(slackId)}
+      AND NOT EXISTS (SELECT 1 FROM users WHERE hca_id = ${hcaId})`);
+  if (claimed) return;
+
+  // They already had an account, just not one linked to this Slack ID.
+  const pair = await db.maybe<{ from: string; to: string }>(sql`
+    SELECT s.id AS "from", u.id AS "to" FROM users s
+    JOIN users u ON u.hca_id = ${hcaId}
+    WHERE s.hca_id = ${slackOnlyId(slackId)}`);
+  if (!pair) return;
+  const { from, to } = pair;
+
+  // RSVPed to one event as both: a confirmed seat beats a waitlist place.
+  await db.exec(sql`
+    UPDATE rsvps r SET status = 'cancelled', status_changed_at = now()
+    WHERE r.user_id = ${to} AND r.status = 'waitlisted'
+      AND EXISTS (SELECT 1 FROM rsvps s
+                  WHERE s.event_id = r.event_id AND s.user_id = ${from}
+                    AND s.status = 'confirmed')`);
+  await db.exec(sql`
+    UPDATE rsvps r SET user_id = ${to}
+    WHERE r.user_id = ${from}
+      AND NOT EXISTS (SELECT 1 FROM rsvps o
+                      WHERE o.event_id = r.event_id AND o.user_id = ${to}
+                        AND o.status <> 'cancelled')`);
+  const doubled = await db.many<{ event_id: string }>(sql`
+    SELECT event_id FROM rsvps
+    WHERE user_id = ${from} AND status <> 'cancelled'`);
+  for (const row of doubled) {
+    await cancelRsvp(Number(row.event_id), Number(from));
+  }
+  await db.exec(sql`UPDATE rsvps SET user_id = ${to} WHERE user_id = ${from}`);
+  await db.exec(sql`
+    UPDATE users u SET banned_at = COALESCE(u.banned_at, s.banned_at)
+    FROM users s WHERE u.id = ${to} AND s.id = ${from}`);
+  await db.exec(sql`DELETE FROM users WHERE id = ${from}`);
+}
 
 export async function upsertUser(
   profile: HcaProfile,
   avatarUrl: string | null = null,
   slackName: string | null = null,
 ): Promise<{ id: number; isNew: boolean; banned: boolean }> {
-  const row = await q().one<{ id: string; is_new: boolean; banned: boolean }>(sql`
+  await claimSlackOnlyUser(profile.sub, profile.slack_id);
+  const row = await q().one<{
+    id: string;
+    is_new: boolean;
+    banned: boolean;
+  }>(sql`
     INSERT INTO users
         (hca_id, email, email_verified, name, given_name, family_name, nickname, slack_id, avatar_url, slack_name, verification_status, ysws_eligible, last_login_at)
         VALUES (${profile.sub}, ${profile.email}, ${profile.email_verified}, ${profile.name},

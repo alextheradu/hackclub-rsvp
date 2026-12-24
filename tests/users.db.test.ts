@@ -2,7 +2,13 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import type { HcaProfile } from "@/lib/hca";
-import { backfillSlackNames, upsertUser } from "@/lib/users";
+import { attendeeFromHcaToken } from "@/lib/attendee";
+import { cancelRsvp, createRsvp } from "@/lib/rsvps";
+import {
+  backfillSlackNames,
+  createSlackOnlyUser,
+  upsertUser,
+} from "@/lib/users";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -223,5 +229,106 @@ describe("backfillSlackNames", () => {
       timeZone: null,
     }));
     expect(filled).toBe(0);
+  });
+});
+
+describe("signing in after RSVPing from Slack", () => {
+  const noProfile = async () => ({
+    slackName: "ada",
+    avatarUrl: null,
+    timeZone: null,
+  });
+
+  async function makeEvent(slug: string, capacity: number | null = null) {
+    const { rows } = await getPool().query(
+      `WITH org AS (
+         INSERT INTO orgs (name, slug) VALUES ($1, $1) RETURNING id)
+       INSERT INTO events (published_at, org_id, slug, title, starts_at, kind, capacity)
+       SELECT now(), id, $1, $1, now() + interval '7 days', 'irl', $2 FROM org
+       RETURNING id`,
+      [slug, capacity],
+    );
+    return Number(rows[0].id);
+  }
+
+  async function liveRsvps() {
+    const { rows } = await getPool().query(
+      `SELECT event_id::int AS event, user_id::int AS "user", status
+       FROM rsvps WHERE status <> 'cancelled' ORDER BY event_id, user_id`,
+    );
+    return rows;
+  }
+
+  it("turns the Slack-only person into the real account", async () => {
+    const event = await makeEvent("one");
+    const slackOnly = await createSlackOnlyUser("U0ADA", noProfile);
+    await createRsvp(event, slackOnly);
+    const { id } = await upsertUser(profile);
+    expect(id).toBe(slackOnly);
+    const { rows } = await getPool().query("SELECT hca_id, email FROM users");
+    expect(rows).toEqual([
+      { hca_id: "ident!abc123", email: "ada@example.com" },
+    ]);
+    expect(await liveRsvps()).toEqual([
+      { event, user: id, status: "confirmed" },
+    ]);
+  });
+
+  it("does the same for a sign-in through the API", async () => {
+    const slackOnly = await createSlackOnlyUser("U0ADA", noProfile);
+    const result = await attendeeFromHcaToken("t", async () =>
+      Response.json(profile),
+    );
+    expect(result).toEqual({ ok: true, userId: slackOnly });
+    const { rows } = await getPool().query(
+      "SELECT email, email_verified FROM users",
+    );
+    expect(rows).toEqual([{ email: "ada@example.com", email_verified: true }]);
+  });
+
+  it("merges into an account that wasn't linked to Slack yet", async () => {
+    const { id: real } = await upsertUser({ ...profile, slack_id: undefined });
+    const { id: other } = await upsertUser({ sub: "ident!o", email: "o@x.co" });
+    const slackOnly = await createSlackOnlyUser("U0ADA", noProfile);
+    const [moved, both, better, left] = [
+      await makeEvent("moved"),
+      await makeEvent("both", 2),
+      await makeEvent("better", 1),
+      await makeEvent("left"),
+    ];
+    await createRsvp(moved, slackOnly);
+    // Both seats are theirs, so someone else is waiting for one.
+    await createRsvp(both, real);
+    await createRsvp(both, slackOnly);
+    await createRsvp(both, other);
+    await createRsvp(better, slackOnly);
+    await createRsvp(better, real);
+    await createRsvp(left, slackOnly);
+    await cancelRsvp(left, slackOnly);
+
+    expect((await upsertUser(profile)).id).toBe(real);
+    expect(await liveRsvps()).toEqual([
+      { event: moved, user: real, status: "confirmed" },
+      { event: both, user: real, status: "confirmed" },
+      { event: both, user: other, status: "confirmed" },
+      { event: better, user: real, status: "confirmed" },
+    ]);
+    const { rows } = await getPool().query(
+      "SELECT 1 FROM users WHERE id = $1",
+      [slackOnly],
+    );
+    expect(rows).toHaveLength(0);
+  });
+
+  it("carries a ban over, whichever way they sign in", async () => {
+    const ban = (id: number) =>
+      getPool().query("UPDATE users SET banned_at = now() WHERE id = $1", [id]);
+    await upsertUser({ ...profile, slack_id: undefined });
+    await ban(await createSlackOnlyUser("U0ADA", noProfile));
+    expect((await upsertUser(profile)).banned).toBe(true);
+
+    await ban(await createSlackOnlyUser("U0NEW", noProfile));
+    const fresh = { sub: "ident!n", email: "n@x.co", slack_id: "U0NEW" };
+    expect((await upsertUser(fresh)).banned).toBe(true);
   });
 });

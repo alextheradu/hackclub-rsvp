@@ -133,6 +133,8 @@ make an app at [api.slack.com/apps](https://api.slack.com/apps) and install it i
 5. **app home:** turn on the home tab. organizers see and manage their events there
 6. install it, then copy the **bot user oauth token** into `SLACK_BOT_TOKEN` and the **signing secret** (under basic information) into `SLACK_SIGNING_SECRET`
 
+people can rsvp from slack without ever opening the website: the first click makes them a slack-only user (slack id and name, no email), and they get their details by dm. if they sign in later, that becomes their real account. making and managing events still needs a sign-in.
+
 for an event's channel invites to work, the bot has to be in that channel. it joins public channels by itself; a private one needs `/invite @your-bot`.
 
 ## custom domains

@@ -10,10 +10,10 @@ import type { OutboxChannel } from "@/lib/outbox";
 const LIMIT = 200;
 
 export function isAdminEmail(
-  email: string,
+  email: string | null,
   list: string | undefined = process.env.ADMIN_EMAILS,
 ): boolean {
-  const wanted = email.trim().toLowerCase();
+  const wanted = (email ?? "").trim().toLowerCase();
   if (!wanted || !list) return false;
   return list
     .split(",")
@@ -152,7 +152,7 @@ export async function listAllEvents(
 export type AdminUser = {
   id: number;
   name: string | null;
-  email: string;
+  email: string | null;
   slackId: string | null;
   createdAt: Date;
   lastLoginAt: Date | null;
@@ -166,7 +166,7 @@ export async function listUsers(search = ""): Promise<AdminUser[]> {
   const rows = await q().many<{
     id: string;
     name: string | null;
-    email: string;
+    email: string | null;
     slack_id: string | null;
     created_at: Date;
     last_login_at: Date | null;

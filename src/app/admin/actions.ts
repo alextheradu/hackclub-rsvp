@@ -92,7 +92,7 @@ async function banTarget(formData: FormData): Promise<number | null> {
   const userId = Number(formData.get("userId"));
   if (!Number.isSafeInteger(userId) || userId <= 0 || userId === admin.id)
     return null;
-  const target = await q().maybe<{ email: string }>(sql`
+  const target = await q().maybe<{ email: string | null }>(sql`
     SELECT email FROM users WHERE id = ${userId}`);
   // Admins come from ADMIN_EMAILS; one can't lock another out from here.
   if (!target || isAdminEmail(target.email)) return null;

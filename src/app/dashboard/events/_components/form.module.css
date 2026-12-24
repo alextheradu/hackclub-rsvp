@@ -177,6 +177,19 @@
   border-radius: var(--radius-card);
 }
 
+/* Two add rows: only the last one has the group's bottom corners. */
+.addRow:not(:last-child) {
+  border-radius: 0;
+}
+
+.addRow:first-child:not(:last-child) {
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+
+.addRow + .addRow {
+  border-top: 1px solid var(--border);
+}
+
 @media (hover: hover) and (pointer: fine) {
   .addRow:hover:not(:disabled) {
     background: var(--raised);

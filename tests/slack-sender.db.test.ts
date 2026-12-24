@@ -97,6 +97,31 @@ async function rsvp(eventId: number, userId: number): Promise<number> {
 }
 
 describe("slackSender DMs", () => {
+  it("says when and where only to someone without an email", async () => {
+    const { ada, grace, eventId } = await setup({ capacity: 1 });
+    await getPool().query(
+      "UPDATE events SET location_display = 'HQ <1>', online_url = 'https://meet.example/x'",
+    );
+    await getPool().query("UPDATE users SET email = NULL WHERE id = ANY($1)", [
+      [ada, grace],
+    ]);
+    const going = await rsvp(eventId, ada);
+    const waiting = await rsvp(eventId, grace);
+    const slack = fakeSlack();
+    await slackSender(slack.deps)(job("rsvp_confirmed", going));
+    await slackSender(slack.deps)(job("rsvp_waitlisted", waiting));
+    expect(slack.dms[0].text).toContain("HQ &lt;1&gt;");
+    expect(slack.dms[0].text).toContain("https://meet.example/x");
+    expect(slack.dms[1].text).toContain("Online");
+    expect(slack.dms[1].text).not.toContain("meet.example");
+
+    await getPool().query("UPDATE users SET email = 'a@x.co' WHERE id = $1", [
+      ada,
+    ]);
+    await slackSender(slack.deps)(job("rsvp_confirmed", going));
+    expect(slack.dms[2].text).not.toContain("HQ");
+  });
+
   it("DMs the attendee's Slack ID with the event title and link", async () => {
     const { ada, eventId } = await setup();
     const rsvpId = await rsvp(eventId, ada);

@@ -36,12 +36,14 @@ const REAL: SlackHomeDeps = { slackApi };
 // slack_id isn't unique, so take the account signed in to most recently, as
 // rsvpFromSlack does. A banned newest account doesn't fall back to an older
 // one, or a ban could be dodged by keeping a second account around.
+// Someone who only RSVPed from Slack (createSlackOnlyUser) doesn't count:
+// organizing needs a real sign-in.
 export async function findSlackUser(
   slackUserId: string,
 ): Promise<number | null> {
   const row = await q().maybe<{ id: string; banned: boolean }>(sql`
     SELECT id, banned_at IS NOT NULL AS banned FROM users
-    WHERE slack_id = ${slackUserId}
+    WHERE slack_id = ${slackUserId} AND hca_id NOT LIKE 'slack:%'
     ORDER BY last_login_at DESC NULLS LAST, id DESC
     LIMIT 1`);
   return row && !row.banned ? Number(row.id) : null;
