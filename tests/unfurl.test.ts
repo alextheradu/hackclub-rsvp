@@ -171,6 +171,13 @@ describe("buildUnfurl, what the event is", () => {
     );
   });
 
+  it("drops the stars around bold text, which Slack writes differently", () => {
+    const description = "Win **a hoodie**.";
+    expect(section(buildUnfurl(event({ description }), URL_)).text.text).toBe(
+      "*Hack Night*\nWin a hoodie.",
+    );
+  });
+
   it("cuts a long description at 200 characters", () => {
     const text = section(
       buildUnfurl(event({ description: "a".repeat(500) }), URL_),

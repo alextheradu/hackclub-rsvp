@@ -1,3 +1,5 @@
+import { withoutBold } from "@/lib/rich-text";
+
 export function formatIcsUtc(date: Date): string {
   return date.toISOString().slice(0, 19).replace(/[-:]/g, "") + "Z";
 }
@@ -51,7 +53,7 @@ export function buildEventIcs(
   options: { url: string; host: string; now: Date },
 ): string {
   const end = event.endsAt ?? new Date(event.startsAt.getTime() + HOUR_MS);
-  const description = [event.description, options.url]
+  const description = [withoutBold(event.description ?? ""), options.url]
     .filter(Boolean)
     .join("\n\n");
   // Anyone can download this file, and the online link is only for people who

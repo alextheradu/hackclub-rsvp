@@ -154,6 +154,12 @@ describe("buildEventIcs", () => {
     expect(ics).toContain("LOCATION:Room 12\\, Main St\r\n");
   });
 
+  it("drops the stars around bold text", () => {
+    expect(build({ description: "Win **a hoodie**." })).toContain(
+      "DESCRIPTION:Win a hoodie.",
+    );
+  });
+
   it("puts the event link in the description and in URL", () => {
     const ics = build().replace(/\r\n /g, "");
     expect(ics).toContain("URL:https://hackclub.rsvp/hack-night\r\n");

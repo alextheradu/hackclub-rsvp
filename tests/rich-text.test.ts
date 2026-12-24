@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { splitLinks } from "@/lib/rich-text";
+import {
+  splitBlocks,
+  splitInline,
+  splitLinks,
+  withoutBold,
+} from "@/lib/rich-text";
 
 const hrefs = (line: string) =>
   splitLinks(line).flatMap((part) => part.href ?? []);
@@ -56,5 +61,59 @@ describe("splitLinks", () => {
     ]) {
       expect(splitLinks(line)).toEqual([{ text: line }]);
     }
+  });
+});
+
+describe("splitInline", () => {
+  it("marks **text** as bold, links inside it included", () => {
+    expect(splitInline("Win **a hoodie**, see **https://a.com/x**!")).toEqual([
+      { text: "Win " },
+      { text: "a hoodie", bold: true },
+      { text: ", see " },
+      { text: "https://a.com/x", href: "https://a.com/x", bold: true },
+      { text: "!" },
+    ]);
+  });
+
+  it("leaves stars that aren't a pair around text alone", () => {
+    for (const line of [
+      "**open",
+      "2 ** 3 ** 4",
+      "****",
+      "*one*",
+      "**two\nlines**",
+    ]) {
+      expect(splitInline(line)).toEqual([{ text: line }]);
+    }
+  });
+});
+
+it("withoutBold drops only the stars that would have made bold", () => {
+  expect(withoutBold("**Free** food, **2 ** 3")).toBe("Free food, **2 ** 3");
+});
+
+describe("splitBlocks", () => {
+  it("gathers lines starting with a dash into lists", () => {
+    expect(
+      splitBlocks("Bring:\n\n- a laptop\n-  a charger\n\nSee you\n\nthere"),
+    ).toEqual([
+      { text: "Bring:" },
+      { items: ["a laptop", "a charger"] },
+      { text: "See you\n\nthere" },
+    ]);
+  });
+
+  it("reads the line endings a browser form sends", () => {
+    expect(splitBlocks("Bring:\r\n- a laptop\r\n- **snacks**\r\nBye")).toEqual([
+      { text: "Bring:" },
+      { items: ["a laptop", "**snacks**"] },
+      { text: "Bye" },
+    ]);
+  });
+
+  it("leaves other dashes alone", () => {
+    const text = "-5 degrees\n--\n- \n9 - 5\n-no space";
+    expect(splitBlocks(text)).toEqual([{ text }]);
+    expect(splitBlocks("")).toEqual([]);
   });
 });

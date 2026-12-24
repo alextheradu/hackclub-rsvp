@@ -15,6 +15,7 @@ import {
 import { eventCountdown, formatEventWhen } from "@/lib/format";
 import { eventPreviewUrl } from "@/lib/link-preview";
 import { answersToForm } from "@/lib/questions";
+import { withoutBold } from "@/lib/rich-text";
 import { rsvpButtonState } from "@/lib/rsvp-state";
 import { rsvpWindow } from "@/lib/rsvp-window";
 import { getMyStatuses, getRsvpSummary } from "@/lib/rsvps";
@@ -29,6 +30,7 @@ import {
 import { themeCss } from "@/lib/theme";
 import { fontFamily } from "@/lib/theme-fonts";
 import { isBot, recordView, viewDay, visitorKey } from "@/lib/views";
+import { Description } from "./Description";
 import { ExternalLink } from "./ExternalLink";
 import { OnlineFact } from "./OnlineFact";
 import styles from "./page.module.css";
@@ -70,7 +72,8 @@ export async function eventMetadata(
   const { event, parent, published, url } = loaded;
   const when = formatEventWhen(event.startsAt, event.endsAt, event.timezone);
   const description =
-    event.description?.slice(0, 200) || `${event.orgName} · ${when}`;
+    withoutBold(event.description ?? "").slice(0, 200) ||
+    `${event.orgName} · ${when}`;
   // A draft's title must not leak through its preview image.
   // A sub-RSVP wears its program's design, so its card does too.
   const image = published
@@ -412,7 +415,7 @@ export async function EventView({
                 <h2 id="about-heading" className="sr-only">
                   About
                 </h2>
-                <p className={styles.description}>{event.description}</p>
+                <Description text={event.description} />
               </section>
             )}
             {subs.length > 0 && (

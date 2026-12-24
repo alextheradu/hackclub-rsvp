@@ -409,14 +409,16 @@ textarea.questionInput {
   font-variant-numeric: tabular-nums;
 }
 
-.facts a {
+.facts a,
+.description a {
   text-decoration: underline;
   text-decoration-color: var(--line-strong);
   text-underline-offset: 4px;
   transition: text-decoration-color 150ms var(--ease-out);
 }
 
-.facts a:hover {
+.facts a:hover,
+.description a:hover {
   text-decoration-color: var(--foreground);
 }
 
@@ -471,6 +473,18 @@ textarea.questionInput {
   overflow-wrap: anywhere;
 }
 
+.description > * + * {
+  margin-top: 14px;
+}
+
+.description ul {
+  padding-left: 22px;
+}
+
+.description li + li {
+  margin-top: 4px;
+}
+
 .footer {
   position: relative;
   padding: 0 24px 28px;
@@ -514,6 +528,13 @@ textarea.questionInput {
 
 .shell[data-layout="center"] .description {
   margin-inline: auto;
+}
+
+/* Centered text would leave the bullets behind. */
+.shell[data-layout="center"] .description ul {
+  width: fit-content;
+  margin-inline: auto;
+  text-align: left;
 }
 
 .shell[data-layout="center"] .panel {

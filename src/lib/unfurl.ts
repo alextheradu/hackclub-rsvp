@@ -1,5 +1,6 @@
 import { rootDomain } from "@/lib/domain";
 import { formatEventWhen } from "@/lib/format";
+import { withoutBold } from "@/lib/rich-text";
 import { escapeSlack } from "@/lib/slack";
 import { parseEventKey } from "@/lib/slug";
 import type { EventTheme } from "@/lib/theme";
@@ -103,7 +104,7 @@ const BUTTON_STYLE = {
 // unfurl says what the event is.
 function about(event: UnfurlEvent): string | null {
   if (event.theme.slackBlurb) return event.theme.slackBlurb;
-  const lines = (event.description ?? "")
+  const lines = withoutBold(event.description ?? "")
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean)
