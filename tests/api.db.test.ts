@@ -10,6 +10,9 @@ import {
   vi,
 } from "vitest";
 import { GET as getEvent } from "@/app/api/v1/events/[slug]/route";
+import { GET as getChanges } from "@/app/api/v1/events/[slug]/changes/route";
+import { GET as getFeed } from "@/app/api/v1/events/[slug]/feed.xml/route";
+import { GET as lookupRsvp } from "@/app/api/v1/events/[slug]/rsvps/lookup/route";
 import {
   DELETE as deleteRsvp,
   GET as getRsvp,
@@ -19,17 +22,13 @@ import {
   POST as postRsvp,
 } from "@/app/api/v1/events/[slug]/rsvps/route";
 import { IP_LIMIT_PER_MINUTE } from "@/lib/api/http";
-import {
-  authenticateApiKey,
-  createApiKey,
-  listApiKeys,
-  MAX_KEYS_PER_EVENT,
-  revokeApiKey,
-} from "@/lib/api-keys";
+import { openApiDocument } from "@/lib/api/openapi";
+import { authenticateApiKey, listApiKeys, revokeApiKey } from "@/lib/api-keys";
 import { closePool, getPool } from "@/lib/db";
-import { createRsvp } from "@/lib/rsvps";
+import { cancelRsvp, createRsvp, updateAnswers } from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
+import { makeEventKey } from "./helpers/event-key";
 
 beforeAll(async () => {
   await wipeSchema();
@@ -81,9 +80,8 @@ async function setup(capacity: number | null = null) {
     [orgId, organizer],
   );
   const eventId = await makeEvent(orgId, "my-event", capacity);
-  const created = await createApiKey(organizer, eventId, "Server");
-  if (!created.ok) throw new Error("could not create key");
-  return { organizer, outsider, orgId, eventId, key: created.key };
+  const { key } = await makeEventKey(eventId, organizer);
+  return { organizer, outsider, orgId, eventId, key };
 }
 
 function req(
@@ -144,37 +142,6 @@ describe("api keys", () => {
     await setup();
     expect(await authenticateApiKey("rsvp_" + "a".repeat(43))).toBeNull();
     expect(await authenticateApiKey("nope")).toBeNull();
-  });
-
-  it("won't create a key for someone outside the org", async () => {
-    const { outsider, eventId } = await setup();
-    expect(await createApiKey(outsider, eventId, "Mine")).toEqual({
-      ok: false,
-      reason: "not_member",
-    });
-    expect(await listApiKeys(outsider, eventId)).toBeNull();
-  });
-
-  it("requires a name", async () => {
-    const { organizer, eventId } = await setup();
-    expect(await createApiKey(organizer, eventId, "  ")).toEqual({
-      ok: false,
-      reason: "name",
-    });
-  });
-
-  it("caps live keys per event, and revoking frees a slot", async () => {
-    const { organizer, eventId } = await setup();
-    for (let i = 1; i < MAX_KEYS_PER_EVENT; i++) {
-      expect((await createApiKey(organizer, eventId, `k${i}`)).ok).toBe(true);
-    }
-    expect(await createApiKey(organizer, eventId, "extra")).toEqual({
-      ok: false,
-      reason: "limit",
-    });
-    const keys = await listApiKeys(organizer, eventId);
-    expect(await revokeApiKey(organizer, eventId, keys![0].id)).toBe(true);
-    expect((await createApiKey(organizer, eventId, "extra")).ok).toBe(true);
   });
 
   it("revoking stops the key working and hides it from the list", async () => {
@@ -448,6 +415,279 @@ describe("GET /events/:slug/rsvps", () => {
   });
 });
 
+describe("GET /events/:slug/rsvps/lookup", () => {
+  const lookup = async (key: string | undefined, query: string) => {
+    const res = await lookupRsvp(
+      req(`/events/my-event/rsvps/lookup?${query}`, { key }),
+      EVENT,
+    );
+    return { status: res.status, body: await res.json() };
+  };
+
+  it("tells registered, cancelled and never registered apart", async () => {
+    const { key, eventId } = await setup();
+    const ada = await makeUser("ada");
+    await getPool().query("UPDATE users SET slack_id = 'U0ADA' WHERE id = $1", [
+      ada,
+    ]);
+    const never = { registered: false, rsvp: null };
+    expect(await lookup(key, "slack_id=U0ADA")).toEqual({
+      status: 200,
+      body: never,
+    });
+
+    await createRsvp(eventId, ada);
+    for (const query of [
+      "slack_id=U0ADA",
+      "email=ada@example.com",
+      "email=ADA@Example.com",
+    ]) {
+      expect((await lookup(key, query)).body, query).toMatchObject({
+        registered: true,
+        rsvp: { status: "confirmed", attendee: { slack_id: "U0ADA" } },
+      });
+    }
+
+    await cancelRsvp(eventId, ada);
+    const left = (await lookup(key, "slack_id=U0ADA")).body;
+    expect(left).toMatchObject({
+      registered: false,
+      rsvp: { status: "cancelled" },
+    });
+
+    // Back again: the live RSVP wins over the old cancelled one.
+    await createRsvp(eventId, ada);
+    const back = (await lookup(key, "slack_id=U0ADA")).body;
+    expect(back.registered).toBe(true);
+    expect(back.rsvp.id).not.toBe(left.rsvp.id);
+    expect((await lookup(key, "slack_id=U0BOB")).body).toEqual(never);
+  });
+
+  it("counts the waitlist as registered", async () => {
+    const { key, eventId } = await setup(1);
+    await createRsvp(eventId, await makeUser("first"));
+    await createRsvp(eventId, await makeUser("second"));
+    expect((await lookup(key, "email=second@example.com")).body).toMatchObject({
+      registered: true,
+      rsvp: { status: "waitlisted" },
+    });
+  });
+
+  it("doesn't tell about other events, or without a key", async () => {
+    const { key, orgId } = await setup();
+    const otherId = await makeEvent(orgId, "other-event");
+    await createRsvp(otherId, await makeUser("ada"));
+    expect((await lookup(key, "email=ada@example.com")).body).toEqual({
+      registered: false,
+      rsvp: null,
+    });
+    expect((await lookup(undefined, "email=ada@example.com")).status).toBe(401);
+    const other = await lookupRsvp(
+      req("/events/other-event/rsvps/lookup?email=ada@example.com", { key }),
+      params({ slug: "other-event" }),
+    );
+    expect(other.status).toBe(403);
+  });
+
+  it("400s on bad questions", async () => {
+    const { key } = await setup();
+    for (const query of [
+      "",
+      "slack_id=",
+      "slack_id=U0ADA&email=ada@example.com",
+      "slack_id=ada",
+      "email=ada",
+      // An unescaped + is a space.
+      "email=ada+1@example.com",
+    ]) {
+      const { status, body } = await lookup(key, query);
+      expect(status, query).toBe(400);
+      expect(body.error.code).toBe("invalid_request");
+    }
+    expect((await lookup(key, "email=ada%2B1@example.com")).status).toBe(200);
+  });
+});
+
+describe("GET /events/:slug/changes", () => {
+  type Change = {
+    type: string;
+    rsvp: { status: string; attendee: { name: string } };
+  };
+  async function changes(key: string, cursor?: string | null, limit?: number) {
+    const query = new URLSearchParams();
+    if (cursor) query.set("cursor", cursor);
+    if (limit) query.set("limit", String(limit));
+    const res = await getChanges(
+      req(`/events/my-event/changes?${query}`, { key }),
+      EVENT,
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    return {
+      seen: (body.changes as Change[]).map(
+        (change) => `${change.type} ${change.rsvp.attendee.name}`,
+      ),
+      cursor: body.next_cursor as string,
+      more: body.has_more as boolean,
+    };
+  }
+
+  it("reports who registered, cancelled and was promoted since the cursor", async () => {
+    const { key, eventId } = await setup(1);
+    const empty = await changes(key);
+    expect(empty).toMatchObject({ seen: [], more: false });
+
+    const ada = await makeUser("ada");
+    const bob = await makeUser("bob");
+    await createRsvp(eventId, ada);
+    await createRsvp(eventId, bob);
+    const joined = await changes(key, empty.cursor);
+    expect(joined.seen).toEqual(["rsvp.created ada", "rsvp.created bob"]);
+
+    const quiet = await changes(key, joined.cursor);
+    expect(quiet).toEqual({ seen: [], cursor: joined.cursor, more: false });
+
+    await updateAnswers(eventId, bob, {});
+    expect((await changes(key, joined.cursor)).seen).toEqual([]);
+
+    // Both change in one transaction, so at the very same time.
+    await cancelRsvp(eventId, ada);
+    const left = await changes(key, joined.cursor);
+    expect(left.seen).toEqual(["rsvp.cancelled ada", "rsvp.promoted bob"]);
+
+    await createRsvp(eventId, ada);
+    expect((await changes(key, left.cursor)).seen).toEqual([
+      "rsvp.created ada",
+    ]);
+  });
+
+  it("pages without gaps or repeats, even within one moment", async () => {
+    const { key, eventId } = await setup();
+    const names = ["a", "b", "c", "d", "e"];
+    for (const name of names) await createRsvp(eventId, await makeUser(name));
+    await getPool().query(
+      "UPDATE rsvps SET created_at = '2026-01-01T00:00:00.123456Z', status_changed_at = '2026-01-01T00:00:00.123456Z'",
+    );
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let more = true;
+    for (let i = 0; more && i < 10; i++) {
+      const page = await changes(key, cursor, 2);
+      seen.push(...page.seen);
+      ({ cursor, more } = page);
+    }
+    expect(seen).toEqual(names.map((name) => `rsvp.created ${name}`));
+  });
+
+  it("holds back changes a slower transaction could still land before", async () => {
+    const { key, eventId } = await setup();
+    const slow = await getPool().connect();
+    try {
+      await slow.query("BEGIN");
+      await slow.query("SELECT now()");
+      const ada = await makeUser("ada");
+      const bob = await makeUser("bob");
+      await createRsvp(eventId, bob);
+      const during = await changes(key);
+      expect(during.seen).toEqual([]);
+
+      await slow.query(
+        "INSERT INTO rsvps (event_id, user_id, status) VALUES ($1, $2, 'confirmed')",
+        [eventId, ada],
+      );
+      await slow.query("COMMIT");
+      expect((await changes(key, during.cursor)).seen).toEqual([
+        "rsvp.created ada",
+        "rsvp.created bob",
+      ]);
+    } finally {
+      slow.release();
+    }
+  });
+
+  it("400s on bad parameters", async () => {
+    const { key } = await setup();
+    for (const query of [
+      "cursor=5",
+      "cursor=1_2;drop",
+      "limit=0",
+      "limit=101",
+    ]) {
+      const res = await getChanges(
+        req(`/events/my-event/changes?${query}`, { key }),
+        EVENT,
+      );
+      expect(res.status, query).toBe(400);
+    }
+  });
+});
+
+describe("GET /events/:slug/feed.xml", () => {
+  const feed = (slug = "my-event") =>
+    getFeed(req(`/events/${slug}/feed.xml`), {
+      params: Promise.resolve({ slug }),
+    });
+
+  it("lists changes newest first, without a key and without saying who", async () => {
+    const { eventId } = await setup(1);
+    await getPool().query("UPDATE events SET title = $1 WHERE id = $2", [
+      "<My> & \u0007Event",
+      eventId,
+    ]);
+    const ada = await makeUser("ada");
+    await getPool().query(
+      "UPDATE users SET slack_name = 'adalace', slack_id = 'U0ADA' WHERE id = $1",
+      [ada],
+    );
+    await createRsvp(eventId, ada);
+    await createRsvp(eventId, await makeUser("bob"));
+    await cancelRsvp(eventId, ada);
+    await createRsvp(eventId, await makeUser("cy"));
+
+    const res = await feed();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/rss+xml");
+    const xml = await res.text();
+    expect(
+      [...xml.matchAll(/<item>\s*<title>(.*?)<\/title>/g)].map((m) => m[1]),
+    ).toEqual([
+      "Someone joined the waitlist for &lt;My&gt; &amp; Event",
+      "Someone got off the waitlist for &lt;My&gt; &amp; Event",
+      "Someone cancelled for &lt;My&gt; &amp; Event",
+    ]);
+    expect(xml).toContain("<link>https://hackclub.rsvp/my-event</link>");
+    expect(xml).not.toMatch(/adalace|U0ADA|\bbob\b|\bcy\b|@example\.com/);
+  });
+
+  it("hides drafts", async () => {
+    const { eventId } = await setup();
+    await getPool().query(
+      "UPDATE events SET published_at = NULL WHERE id = $1",
+      [eventId],
+    );
+    expect((await feed()).status).toBe(404);
+    expect((await feed("nope")).status).toBe(404);
+  });
+});
+
+describe("the OpenAPI document", () => {
+  it("lists exactly the fields the API returns", async () => {
+    const { key, eventId } = await setup();
+    await createRsvp(eventId, await makeUser("ada"));
+    const { Event, Rsvp } = openApiDocument.components.schemas;
+    const fields = (value: object) => Object.keys(value).sort();
+
+    const { event } = await (
+      await getEvent(req("/events/my-event"), EVENT)
+    ).json();
+    expect(fields(event)).toEqual(fields(Event.properties));
+    const { rsvps } = await (
+      await listRsvps(req("/events/my-event/rsvps", { key }), EVENT)
+    ).json();
+    expect(fields(rsvps[0])).toEqual(fields(Rsvp.properties));
+  });
+});
+
 describe("POST /events/:slug/rsvps", () => {
   const post = (key: string, body: unknown) =>
     postRsvp(
@@ -699,6 +939,7 @@ describe("sub-events", () => {
         starts_at: expect.any(String),
         ends_at: null,
         cancelled: false,
+        published: true,
         url: expect.stringMatching(/\/my-event\/kickoff$/),
       },
     ]);
@@ -780,8 +1021,7 @@ describe("sub-events", () => {
   it("refuses a key from another event, and needs a key at all", async () => {
     const { organizer, orgId } = await setupSub();
     const otherId = await makeEvent(orgId, "other-event");
-    const other = await createApiKey(organizer, otherId, "Other");
-    if (!other.ok) throw new Error("could not create key");
+    const other = await makeEventKey(otherId, organizer);
     const wrong = await listRsvps(
       req("/events/my-event.kickoff/rsvps", { key: other.key }),
       SUB,
@@ -803,8 +1043,7 @@ describe("sub-events", () => {
       "SELECT user_id FROM org_members WHERE org_id = $1",
       [orgId],
     );
-    const made = await createApiKey(Number(rows[0].user_id), subId, "Sub");
-    if (!made.ok) throw new Error("could not create key");
+    const made = await makeEventKey(subId, Number(rows[0].user_id));
     for (const slug of ["my-event", "my-event.workshop"]) {
       const res = await listRsvps(
         req(`/events/${slug}/rsvps`, { key: made.key }),

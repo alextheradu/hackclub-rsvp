@@ -1,0 +1,53 @@
+.try {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tryForm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tryField {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.tryField:focus-within {
+  border-color: var(--line-strong);
+}
+
+.tryField > span:first-child {
+  color: var(--faint);
+}
+
+.tryField input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+}
+
+@media (max-width: 640px) {
+  /* Under 16px, iOS zooms the page in on focus. */
+  .tryField input {
+    font-size: 16px;
+  }
+
+  .tryField > span:first-child {
+    display: none;
+  }
+}

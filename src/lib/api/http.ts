@@ -1,6 +1,11 @@
 import { authenticateApiKey, type ApiKeyAuth } from "@/lib/api-keys";
 import { rootDomain } from "@/lib/domain";
-import { getPublishedEventBySlug, type PublicEvent } from "@/lib/events";
+import {
+  canManageEvent,
+  getEventByKey,
+  getPublishedEventBySlug,
+  type PublicEvent,
+} from "@/lib/events";
 import { clientIp, hit } from "@/lib/ratelimit";
 import { rsvpWindow } from "@/lib/rsvp-window";
 import type { RsvpSummary } from "@/lib/rsvps";
@@ -15,6 +20,7 @@ export type ApiErrorCode =
   | "invalid_request"
   | "unauthorized"
   | "forbidden"
+  | "read_only_key"
   | "not_found"
   | "rate_limited"
   | "invalid_attendee_token"
@@ -23,6 +29,7 @@ export type ApiErrorCode =
   | "attendee_banned"
   | "parent_rsvp_required"
   | "invalid_answers"
+  | "invalid_event"
   | "own_event"
   | "event_cancelled"
   | "rsvps_closed"
@@ -48,7 +55,7 @@ export function apiError(
   return json({ error: { code, message } }, status, headers);
 }
 
-function rateLimited(): Response {
+export function rateLimited(): Response {
   return apiError(
     429,
     "rate_limited",
@@ -79,24 +86,25 @@ export async function findEvent(slug: string): Promise<PublicEvent | null> {
 export const EVENT_NOT_FOUND = () =>
   apiError(404, "not_found", "No event has that slug.");
 
-type Authorized = { ok: true; event: PublicEvent; auth: ApiKeyAuth };
 type Rejected = { ok: false; response: Response };
+type KeyOptions = {
+  // The request changes something, so a read-only key won't do.
+  write?: boolean;
+};
 
-// Rate limits, checks the bearer key, and checks the key belongs to the event.
-// A program's key also works for its sub-events: they share its organizers
-// and have no keys of their own.
-export async function authorizeEvent(
+const reject = (response: Response): Rejected => ({ ok: false, response });
+
+// Rate limits and checks the API key.
+export async function authorizeKey(
   request: Request,
-  slug: string,
-): Promise<Authorized | Rejected> {
-  const reject = (response: Response): Rejected => ({ ok: false, response });
-
+  { write = false }: KeyOptions = {},
+): Promise<{ ok: true; auth: ApiKeyAuth } | Rejected> {
   const limited = await limitByIp(request);
   if (limited) return reject(limited);
 
   const header = request.headers.get("authorization") ?? "";
-  const match = /^Bearer\s+(\S+)$/i.exec(header);
-  const auth = match ? await authenticateApiKey(match[1]) : null;
+  const key = /^Bearer\s+(\S+)$/i.exec(header)?.[1];
+  const auth = key ? await authenticateApiKey(key) : null;
   if (!auth) {
     return reject(
       apiError(
@@ -109,6 +117,54 @@ export async function authorizeEvent(
   }
   if (!(await hit(`api:key:${auth.keyId}`, KEY_LIMIT_PER_MINUTE, 60)).allowed) {
     return reject(rateLimited());
+  }
+  if (write && auth.readOnly) {
+    return reject(
+      apiError(403, "read_only_key", "This API key can only read."),
+    );
+  }
+  return { ok: true, auth };
+}
+
+// For what isn't about one event: only a person's key will do.
+export async function authorizeAccount(
+  request: Request,
+  options: KeyOptions = {},
+): Promise<{ ok: true; user: NonNullable<ApiKeyAuth["user"]> } | Rejected> {
+  const access = await authorizeKey(request, options);
+  if (!access.ok) return access;
+  if (!access.auth.user) {
+    return reject(
+      apiError(
+        403,
+        "forbidden",
+        `This API key belongs to one event. Make a new one at https://${rootDomain()}/dashboard/api.`,
+      ),
+    );
+  }
+  return { ok: true, user: access.auth.user };
+}
+
+// Checks the key may work with this event. A person's key can do so for every
+// event they manage, drafts included. An event's own key works for that event
+// and its sub-events, once published.
+export async function authorizeEvent(
+  request: Request,
+  slug: string,
+  options: KeyOptions = {},
+): Promise<{ ok: true; event: PublicEvent; auth: ApiKeyAuth } | Rejected> {
+  const access = await authorizeKey(request, options);
+  if (!access.ok) return access;
+  const { auth } = access;
+
+  if (auth.user) {
+    const event = await getEventByKey(slug);
+    if (event && (await canManageEvent(auth.user.id, event.id))) {
+      return { ok: true, event, auth };
+    }
+    // Someone else's draft looks the same as no event at all.
+    if (!(await findEvent(slug))) return reject(EVENT_NOT_FOUND());
+    return reject(apiError(403, "forbidden", "You don't organize this event."));
   }
 
   const event = await findEvent(slug);
@@ -149,6 +205,8 @@ export function serializeEvent(
     parent: event.parentSlug,
     title: event.title,
     kind: event.kind,
+    // False only for a draft, which only its organizers' keys can read.
+    published: event.published,
     description: event.description,
     starts_at: event.startsAt?.toISOString() ?? null,
     ends_at: event.endsAt?.toISOString() ?? null,
@@ -188,6 +246,28 @@ export function serializeEvent(
           : Math.max(event.capacity - summary.confirmedCount, 0),
     },
   };
+}
+
+const DEFAULT_PAGE_LIMIT = 50;
+const MAX_PAGE_LIMIT = 100;
+
+// The limit parameter every paginated endpoint takes.
+export function parsePageLimit(
+  params: URLSearchParams,
+): { ok: true; value: number } | Rejected {
+  if (!params.has("limit")) return { ok: true, value: DEFAULT_PAGE_LIMIT };
+  const value = parseId(params.get("limit"));
+  if (value === null || value > MAX_PAGE_LIMIT) {
+    return {
+      ok: false,
+      response: apiError(
+        400,
+        "invalid_request",
+        `limit must be a whole number from 1 to ${MAX_PAGE_LIMIT}.`,
+      ),
+    };
+  }
+  return { ok: true, value };
 }
 
 // Postgres bigint ids; anything else can't name a row.

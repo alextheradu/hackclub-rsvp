@@ -526,7 +526,7 @@ export type RsvpRecord = {
   answers: Answers;
 };
 
-type RsvpRecordRow = {
+export type RsvpRecordRow = {
   id: string;
   status: RsvpStatus;
   created_at: Date;
@@ -537,7 +537,7 @@ type RsvpRecordRow = {
   answers: Answers;
 };
 
-function toRecord(row: RsvpRecordRow): RsvpRecord {
+export function toRecord(row: RsvpRecordRow): RsvpRecord {
   return {
     id: Number(row.id),
     status: row.status,
@@ -560,6 +560,25 @@ export async function getRsvpRecord(
     FROM rsvps r
     JOIN users u ON u.id = r.user_id
     WHERE r.id = ${rsvpId} AND r.event_id = ${eventId}`);
+  return row ? toRecord(row) : null;
+}
+
+// The person's RSVP to this event: the live one if they have one, otherwise
+// their latest cancelled one, otherwise null.
+export async function findRsvpByPerson(
+  eventId: number,
+  person: { slackId: string } | { email: string },
+): Promise<RsvpRecord | null> {
+  const slackId = "slackId" in person ? person.slackId : null;
+  const email = "email" in person ? person.email : null;
+  const row = await q().maybe<RsvpRecordRow>(sql`
+    SELECT r.id, r.status, r.created_at, r.status_changed_at, COALESCE(u.slack_name, u.name) AS name, u.email, u.slack_id, r.answers
+    FROM rsvps r
+    JOIN users u ON u.id = r.user_id
+    WHERE r.event_id = ${eventId}
+      AND (u.slack_id = ${slackId}::text OR lower(u.email) = lower(${email}::text))
+    ORDER BY (r.status = 'cancelled'), r.id DESC
+    LIMIT 1`);
   return row ? toRecord(row) : null;
 }
 

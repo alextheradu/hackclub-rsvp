@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { authenticateApiKey, createApiKey } from "@/lib/api-keys";
+import { authenticateApiKey } from "@/lib/api-keys";
 import { closePool, getPool } from "@/lib/db";
 import {
   acceptInvites,
@@ -13,6 +13,7 @@ import {
 import { createWebhook } from "@/lib/webhooks";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
+import { makeEventKey } from "./helpers/event-key";
 
 beforeAll(async () => {
   await wipeSchema();
@@ -422,10 +423,10 @@ describe("removeOrganizer", () => {
 
 describe("removeOrganizer and what they made", () => {
   async function made(userId: number, eventId: number) {
-    const key = await createApiKey(userId, eventId, "Site");
+    const { key } = await makeEventKey(eventId, userId);
     const hook = await createWebhook(userId, eventId, "https://example.com/h");
-    if (!key.ok || !hook.ok) throw new Error("setup failed");
-    return key.key;
+    if (!hook.ok) throw new Error("setup failed");
+    return key;
   }
 
   async function live(eventId: number) {
@@ -498,22 +499,17 @@ describe("removeOrganizer and what they made", () => {
     }
   }
 
-  it("won't create a key or webhook that was waiting on the removal", async () => {
+  it("won't create a webhook that was waiting on the removal", async () => {
     const { out, other } = await seed();
-    for (const create of [
-      () => createApiKey(out, other, "Late"),
-      () => createWebhook(out, other, "https://example.com/h"),
-    ]) {
-      await addTo(other, out);
-      expect(
-        await during(
-          other,
-          "DELETE FROM event_organizers WHERE event_id = $1 AND user_id = $2",
-          [other, out],
-          create,
-        ),
-      ).toEqual({ ok: false, reason: "not_member" });
-    }
+    await addTo(other, out);
+    expect(
+      await during(
+        other,
+        "DELETE FROM event_organizers WHERE event_id = $1 AND user_id = $2",
+        [other, out],
+        () => createWebhook(out, other, "https://example.com/h"),
+      ),
+    ).toEqual({ ok: false, reason: "not_member" });
   });
 
   it("turns off a key that was being created during the removal", async () => {

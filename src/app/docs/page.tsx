@@ -1,39 +1,74 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { ReactNode } from "react";
+import { Code, EndpointTable, MethodTag } from "@/components/api/parts";
+import { SiteHeader } from "@/components/api/SiteHeader";
+import {
+  API_BASE as BASE,
+  ERRORS,
+  MCP_URL,
+  mcpCommand,
+  mcpConfig,
+  type Method,
+} from "@/lib/api/endpoints";
+import { TOOLS } from "@/lib/api/mcp";
+import { Sidebar } from "./Sidebar";
+import { TryIt } from "./TryIt";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = {
   title: "API docs · hackclub.rsvp",
   description:
-    "Use hackclub.rsvp as the RSVP backend for your own site: embed an RSVP card, read an event, list attendees, create and cancel RSVPs, get webhooks.",
+    "Use hackclub.rsvp from your own code or AI app: create events, check who registered or cancelled, embed an RSVP card, and get webhooks or an RSS feed.",
+  alternates: { types: { "application/rss+xml": "/api/v1/feed.xml" } },
 };
 
-const BASE = "https://hackclub.rsvp/api/v1";
-
-const SECTIONS = [
-  ["start", "Quick start"],
-  ["widget", "Embed widget"],
-  ["keys", "API keys"],
-  ["read-event", "Read an event"],
-  ["list", "List attendees"],
-  ["create", "Create an RSVP"],
-  ["cancel", "Cancel an RSVP"],
-  ["sub-events", "Sub-events"],
-  ["webhooks", "Webhooks"],
-  ["errors", "Errors"],
-  ["limits", "Rate limits"],
+const GROUPS = [
+  {
+    label: "Get started",
+    items: [
+      ["start", "Quick start"],
+      ["widget", "Embed widget"],
+      ["keys", "API keys"],
+      ["mcp", "MCP server"],
+      ["/api/v1/openapi.json", "OpenAPI file"],
+    ],
+  },
+  {
+    label: "Events",
+    items: [
+      ["your-events", "List your events"],
+      ["read-event", "Read an event"],
+      ["create-event", "Create an event"],
+      ["edit-event", "Edit an event"],
+      ["publish-event", "Publish an event"],
+      ["sub-events", "Sub-events"],
+    ],
+  },
+  {
+    label: "RSVPs",
+    items: [
+      ["list", "List attendees"],
+      ["lookup", "Check one person"],
+      ["create", "Create an RSVP"],
+      ["cancel", "Cancel an RSVP"],
+    ],
+  },
+  {
+    label: "Hear about changes",
+    items: [
+      ["changes", "Get changes"],
+      ["feed", "RSS feed"],
+      ["webhooks", "Webhooks"],
+    ],
+  },
+  {
+    label: "Reference",
+    items: [
+      ["errors", "Errors"],
+      ["limits", "Rate limits"],
+    ],
+  },
 ] as const;
-
-type Method = "GET" | "POST" | "DELETE";
-
-const ENDPOINTS: [Method, string, string, string][] = [
-  ["GET", "/events/{slug}", "None", "Event details and availability"],
-  ["GET", "/events/{slug}/rsvps", "API key", "List attendees, paginated"],
-  ["POST", "/events/{slug}/rsvps", "API key", "RSVP a signed-in attendee"],
-  ["GET", "/events/{slug}/rsvps/{id}", "API key", "Read one RSVP"],
-  ["DELETE", "/events/{slug}/rsvps/{id}", "API key", "Cancel an RSVP"],
-];
 
 const WEBHOOK_TYPES: [string, string][] = [
   ["rsvp.created", "Someone RSVPed. status says confirmed or waitlisted."],
@@ -43,79 +78,12 @@ const WEBHOOK_TYPES: [string, string][] = [
   ["webhook.test", "You pressed Send test. data holds only the event."],
 ];
 
-const ERRORS: [number, string, string][] = [
-  [
-    400,
-    "invalid_request",
-    "A parameter or the body is wrong. The message says which.",
-  ],
-  [401, "unauthorized", "The API key is missing, wrong or revoked."],
-  [401, "invalid_attendee_token", "Hack Club Auth rejected hca_access_token."],
-  [403, "forbidden", "The API key belongs to a different event."],
-  [
-    403,
-    "not_eligible",
-    "The event needs Hack Club verification and the attendee lacks it.",
-  ],
-  [403, "own_event", "Organizers can't RSVP to their own event."],
-  [403, "attendee_banned", "The attendee's account is suspended."],
-  [
-    403,
-    "parent_rsvp_required",
-    "A sub-event whose program wants an RSVP to the program first.",
-  ],
-  [
-    404,
-    "not_found",
-    "No such event, the event is still a draft, or the event has no RSVP with that id.",
-  ],
-  [409, "event_cancelled", "The event was cancelled."],
-  [409, "rsvps_closed", "The event is over, or its RSVPs closed."],
-  [409, "rsvps_not_open", "RSVPs open later, at rsvps_open_at."],
-  [
-    422,
-    "attendee_email_missing",
-    "A first-time attendee's token lacks the email scope.",
-  ],
-  [
-    422,
-    "invalid_answers",
-    "Answers to the event's questions are missing or invalid. error.fields says which.",
-  ],
-  [429, "rate_limited", "Too many requests. Wait for Retry-After seconds."],
-  [
-    503,
-    "auth_unavailable",
-    "Hack Club Auth couldn't be reached. Nothing was created, so retry.",
-  ],
-];
-
-function MethodTag({ method }: { method: Method }) {
-  return (
-    <span className={`${styles.method} ${styles[method.toLowerCase()]}`}>
-      {method}
-    </span>
-  );
-}
-
-function Code({ label, children }: { label: string; children: string }) {
-  return (
-    <figure className={styles.code}>
-      <figcaption className={styles.codeLabel}>{label}</figcaption>
-      {/* Focusable so keyboard users can scroll long lines. */}
-      <pre tabIndex={0}>
-        <code>{children}</code>
-      </pre>
-    </figure>
-  );
-}
-
 function Section({
   id,
   title,
   children,
 }: {
-  id: (typeof SECTIONS)[number][0];
+  id: (typeof GROUPS)[number]["items"][number][0];
   title: ReactNode;
   children: ReactNode;
 }) {
@@ -141,127 +109,186 @@ function Endpoint({ method, path }: { method: Method; path: string }) {
 export default function ApiDocs() {
   return (
     <div className={styles.page}>
-      <header className={styles.top}>
-        <div className={styles.topInner}>
-          <Link href="/" className={styles.brand}>
-            hackclub<span>.rsvp</span>
-          </Link>
-          <a href="/dashboard" className={styles.topLink}>
-            Dashboard
-          </a>
-        </div>
-      </header>
+      {/* How tools find the API description from the docs (RFC 8631). */}
+      <link
+        rel="service-desc"
+        type="application/json"
+        href="/api/v1/openapi.json"
+      />
+      <SiteHeader />
 
-      <main className={styles.main}>
-        <h1 className={styles.title}>Bring your own signup page.</h1>
-        <p className={styles.lede}>
-          Your YSWS already has a site. Keep it, and let hackclub.rsvp handle
-          capacity, the waitlist and confirmations behind it. Everything you
-          create through the API shows up in the same dashboard as a hosted
-          event.
-        </p>
-
-        <nav className={styles.toc} aria-label="On this page">
-          {SECTIONS.map(([id, label]) => (
-            <a key={id} href={`#${id}`}>
-              {label}
-            </a>
-          ))}
-        </nav>
-
-        <Section id="start" title="Quick start">
-          <ol className={styles.steps}>
-            <li>
-              Create your event in the <a href="/dashboard">dashboard</a> and
-              press <strong>Publish</strong>. Until then it is a private draft
-              and the API can&apos;t see it.
-            </li>
-            <li>
-              Open the event&apos;s <strong>Settings</strong> and create an API
-              key. Copy it then; it is shown once.
-            </li>
-            <li>
-              Call the API from your server with the key as a bearer token.
-            </li>
-          </ol>
-          <Code label="Base URL">{BASE}</Code>
-          <p>
-            Requests and responses are JSON. Times are ISO 8601 in UTC. Events
-            are named by their slug and RSVPs by a numeric <code>id</code>; both
-            are stable. The API lives on <code>hackclub.rsvp</code> only, not on
-            event subdomains or custom domains.
+      <div className={styles.layout}>
+        <Sidebar groups={GROUPS} />
+        <main className={`${styles.main} ${styles.withSidebar}`}>
+          <h1 className={styles.title}>Bring your own signup page.</h1>
+          <p className={styles.lede}>
+            Your YSWS already has a site. Keep it, and let hackclub.rsvp handle
+            capacity, the waitlist and confirmations behind it. Everything you
+            create through the API shows up in the same dashboard as a hosted
+            event.
           </p>
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th scope="col">Endpoint</th>
-                  <th scope="col">Auth</th>
-                  <th scope="col">What it does</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ENDPOINTS.map(([method, path, auth, what]) => (
-                  <tr key={method + path}>
-                    <td className={styles.nowrap}>
-                      <MethodTag method={method} /> <code>{path}</code>
-                    </td>
-                    <td className={styles.nowrap}>{auth}</td>
-                    <td>{what}</td>
+
+          <Section id="start" title="Quick start">
+            <ol className={styles.steps}>
+              <li>
+                Open <a href="/dashboard/api">Developer</a> in your dashboard
+                and create a key. Copy it then; it is shown once.
+              </li>
+              <li>
+                Create an event in the <a href="/dashboard">dashboard</a> or{" "}
+                <a href="#create-event">with the API</a>, then publish it.
+              </li>
+              <li>
+                Call the API from your server with the key as a bearer token.
+              </li>
+            </ol>
+            <Code label="Base URL">{BASE}</Code>
+            <p>
+              Requests and responses are JSON. Times are ISO 8601 in UTC. Events
+              are named by their slug and RSVPs by a numeric <code>id</code>;
+              both are stable. The API lives on <code>hackclub.rsvp</code> only,
+              not on event subdomains or custom domains.
+            </p>
+            <EndpointTable />
+            <p>
+              All of this is also in one{" "}
+              <a href="/api/v1/openapi.json">OpenAPI file</a>. Give it to an AI
+              app, or import it into Postman or a client generator.
+            </p>
+            <Code label="OpenAPI">{`${BASE}/openapi.json`}</Code>
+          </Section>
+
+          <Section id="widget" title="Embed widget">
+            <p>
+              No code and no key: paste one tag where the card should appear. It
+              shows the event&apos;s title, date, spots left and an RSVP button
+              that opens the event page, where people sign in and answer your
+              questions. Copy it ready-made from the event&apos;s{" "}
+              <strong>Settings</strong>.
+            </p>
+            <Code label="HTML">{`<script src="https://hackclub.rsvp/widget.js" data-event="my-ysws" async></script>`}</Code>
+            <p>
+              The card renders right after the tag, in its own Shadow DOM, so
+              your page&apos;s CSS won&apos;t change it. It reads the public{" "}
+              <a href="#read-event">event endpoint</a>, so it counts toward the
+              per-IP rate limit like any other request. Full events show{" "}
+              <em>Join the waitlist</em>; cancelled and finished events show a
+              note instead of a button.
+            </p>
+          </Section>
+
+          <Section id="keys" title="API keys">
+            <p>
+              A key acts as you. It works on every event you organize, including
+              ones you make later, and stops working on an event when you stop
+              organizing it. Create and revoke keys in{" "}
+              <a href="/dashboard/api">Developer</a>; you can have up to 10.
+            </p>
+            <p>
+              Each key either only reads, or reads and changes. Pick the first
+              unless you need more: sending a change with it gets{" "}
+              <code>403 read_only_key</code>. Keys are stored as hashes, so a
+              lost key can&apos;t be recovered. Revoke it and create another.
+            </p>
+            <Code label="Header">{`Authorization: Bearer rsvp_...`}</Code>
+            <p className={styles.warning}>
+              <strong>Keep keys on your server.</strong> A key in browser code
+              is a key anyone can copy. The keyed endpoints send no CORS
+              headers, so browsers on other sites can&apos;t call them anyway.
+            </p>
+            <p>
+              Older keys were made in one event&apos;s Settings and work for
+              that event and its sub-events only. They keep working for
+              everything except listing, creating, editing and publishing
+              events.
+            </p>
+          </Section>
+
+          <Section id="mcp" title="MCP server">
+            <p>
+              MCP lets an AI app use hackclub.rsvp directly, without writing
+              code first. Add this address with your API key as a bearer token.
+            </p>
+            <Code label="Address">{MCP_URL}</Code>
+            <Code label="Claude Code">{mcpCommand}</Code>
+            <Code label="Cursor, in mcp.json">{mcpConfig}</Code>
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th scope="col">Tool</th>
+                    <th scope="col">What it does</th>
+                    <th scope="col">Key</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Section>
+                </thead>
+                <tbody>
+                  {TOOLS.map(({ name, title, needs }) => (
+                    <tr key={name}>
+                      <td className={styles.nowrap}>
+                        <code>{name}</code>
+                      </td>
+                      <td>{title}</td>
+                      <td className={styles.nowrap}>
+                        {needs?.write ? "Read and change" : "Any"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p>
+              An app only sees the tools its key can use, so start with a key
+              that only reads. The server speaks Streamable HTTP and has no
+              sign-in of its own, so apps that can only connect by signing in
+              don&apos;t work yet.
+            </p>
+          </Section>
 
-        <Section id="widget" title="Embed widget">
-          <p>
-            No code and no key: paste one tag where the card should appear. It
-            shows the event&apos;s title, date, spots left and an RSVP button
-            that opens the event page, where people sign in and answer your
-            questions. Copy it ready-made from the event&apos;s{" "}
-            <strong>Settings</strong>.
-          </p>
-          <Code label="HTML">{`<script src="https://hackclub.rsvp/widget.js" data-event="my-ysws" async></script>`}</Code>
-          <p>
-            The card renders right after the tag, in its own Shadow DOM, so your
-            page&apos;s CSS won&apos;t change it. It reads the public{" "}
-            <a href="#read-event">event endpoint</a>, so it counts toward the
-            per-IP rate limit like any other request. Full events show{" "}
-            <em>Join the waitlist</em>; cancelled and finished events show a
-            note instead of a button.
-          </p>
-        </Section>
+          <Section id="your-events" title="List your events">
+            <Endpoint method="GET" path="/events" />
+            <p>
+              Every event you organize, with drafts and cancelled ones. Use{" "}
+              <code>key</code> wherever these endpoints take{" "}
+              <code>{"{slug}"}</code>.
+            </p>
+            <Code label="Request">{`curl -H "Authorization: Bearer $RSVP_KEY" ${BASE}/events`}</Code>
+            <Code label="Response · 200">{`{
+  "events": [
+    {
+      "key": "my-ysws",
+      "title": "My YSWS",
+      "kind": "ysws",
+      "organizer": "My Club",
+      "published": true,
+      "cancelled": false,
+      "starts_at": "2026-12-06T02:00:00.000Z",
+      "ends_at": null,
+      "timezone": "America/New_York",
+      "capacity": 50,
+      "confirmed_count": 12,
+      "waitlisted_count": 0,
+      "url": "https://hackclub.rsvp/my-ysws"
+    }
+  ]
+}`}</Code>
+          </Section>
 
-        <Section id="keys" title="API keys">
-          <p>
-            A key works for one event. Create and revoke keys in that
-            event&apos;s Settings; an event can have up to 10. Keys are stored
-            as hashes, so a lost key can&apos;t be recovered. Revoke it and
-            create another.
-          </p>
-          <Code label="Header">{`Authorization: Bearer rsvp_...`}</Code>
-          <p className={styles.warning}>
-            <strong>Keep keys on your server.</strong> A key in browser code is
-            a key anyone can copy. The keyed endpoints send no CORS headers, so
-            browsers on other sites can&apos;t call them anyway.
-          </p>
-        </Section>
-
-        <Section id="read-event" title="Read an event">
-          <Endpoint method="GET" path="/events/{slug}" />
-          <p>
-            Public, no key needed, and callable straight from a browser on any
-            site. Use it to show spots left on your own page.
-          </p>
-          <Code label="Request">{`curl ${BASE}/events/my-ysws`}</Code>
-          <Code label="Response · 200">{`{
+          <Section id="read-event" title="Read an event">
+            <Endpoint method="GET" path="/events/{slug}" />
+            <p>
+              Public, no key needed, and callable straight from a browser on any
+              site. Use it to show spots left on your own page. Try it with the
+              last part of any event&apos;s link:
+            </p>
+            <TryIt />
+            <Code label="Request">{`curl ${BASE}/events/my-ysws`}</Code>
+            <Code label="Response · 200">{`{
   "event": {
     "slug": "my-ysws",
     "parent": null,
     "title": "My YSWS",
     "kind": "ysws",
+    "published": true,
     "description": null,
     "starts_at": "2026-12-06T02:00:00.000Z",
     "ends_at": null,
@@ -300,90 +327,286 @@ export default function ApiDocs() {
         "starts_at": "2026-12-01T23:00:00.000Z",
         "ends_at": null,
         "cancelled": false,
+        "published": true,
         "url": "https://hackclub.rsvp/my-ysws/kickoff"
       }
     ]
   }
 }`}</Code>
-          <dl className={styles.fields}>
-            <dt>
-              <code>kind</code>
-            </dt>
-            <dd>
-              <code>ysws</code> or <code>irl</code>.
-            </dd>
-            <dt>
-              <code>availability.status</code>
-            </dt>
-            <dd>
-              <code>open</code>, <code>full</code> (new RSVPs join the
-              waitlist), <code>not_open</code> (RSVPs open later),{" "}
-              <code>closed</code> (the event is over or its RSVPs closed) or{" "}
-              <code>cancelled</code>.
-            </dd>
-            <dt>
-              <code>rsvps_open_at</code>, <code>rsvps_close_at</code>
-            </dt>
-            <dd>
-              When the organizer set RSVPs to open and close, or{" "}
-              <code>null</code>.
-            </dd>
-            <dt>
-              <code>has_online_url</code>
-            </dt>
-            <dd>
-              Whether there is an online link. Only people who are going see it,
-              on the event page, so <code>online_url</code> is always{" "}
-              <code>null</code>.
-            </dd>
-            <dt>
-              <code>capacity</code>, <code>spots_left</code>
-            </dt>
-            <dd>
-              <code>null</code> when the event has no limit.
-            </dd>
-            <dt>
-              <code>starts_at</code>
-            </dt>
-            <dd>
-              <code>null</code> for a YSWS program with no start date yet.
-            </dd>
-            <dt>
-              <code>logo_url</code>
-            </dt>
-            <dd>
-              The event&apos;s logo image (PNG, JPEG or WebP), or{" "}
-              <code>null</code> when the organizer hasn&apos;t uploaded one. The
-              address changes whenever the logo is replaced, so read it from
-              this response instead of saving it.
-            </dd>
-            <dt>
-              <code>parent</code>, <code>sub_events</code>
-            </dt>
-            <dd>
-              See <a href="#sub-events">sub-events</a>.
-            </dd>
-            <dt>
-              <code>questions</code>
-            </dt>
-            <dd>
-              The organizer&apos;s custom RSVP questions. <code>type</code> is{" "}
-              <code>text</code>, <code>long_text</code>, <code>select</code> or{" "}
-              <code>checkbox</code>; <code>options</code> is only filled for{" "}
-              <code>select</code>.
-            </dd>
-          </dl>
-          <p>
-            Availability is a snapshot. Whether someone actually gets a seat is
-            decided when you create their RSVP.
-          </p>
-        </Section>
+            <dl className={styles.fields}>
+              <dt>
+                <code>kind</code>
+              </dt>
+              <dd>
+                <code>ysws</code> or <code>irl</code>.
+              </dd>
+              <dt>
+                <code>published</code>
+              </dt>
+              <dd>
+                <code>false</code> only for a draft, which you can read by
+                sending your API key.
+              </dd>
+              <dt>
+                <code>availability.status</code>
+              </dt>
+              <dd>
+                <code>open</code>, <code>full</code> (new RSVPs join the
+                waitlist), <code>not_open</code> (RSVPs open later),{" "}
+                <code>closed</code> (the event is over or its RSVPs closed) or{" "}
+                <code>cancelled</code>.
+              </dd>
+              <dt>
+                <code>rsvps_open_at</code>, <code>rsvps_close_at</code>
+              </dt>
+              <dd>
+                When the organizer set RSVPs to open and close, or{" "}
+                <code>null</code>.
+              </dd>
+              <dt>
+                <code>has_online_url</code>
+              </dt>
+              <dd>
+                Whether there is an online link. Only people who are going see
+                it, on the event page, so <code>online_url</code> is always{" "}
+                <code>null</code>.
+              </dd>
+              <dt>
+                <code>capacity</code>, <code>spots_left</code>
+              </dt>
+              <dd>
+                <code>null</code> when the event has no limit.
+              </dd>
+              <dt>
+                <code>starts_at</code>
+              </dt>
+              <dd>
+                <code>null</code> for a YSWS program with no start date yet.
+              </dd>
+              <dt>
+                <code>logo_url</code>
+              </dt>
+              <dd>
+                The event&apos;s logo image (PNG, JPEG or WebP), or{" "}
+                <code>null</code> when the organizer hasn&apos;t uploaded one.
+                The address changes whenever the logo is replaced, so read it
+                from this response instead of saving it.
+              </dd>
+              <dt>
+                <code>parent</code>, <code>sub_events</code>
+              </dt>
+              <dd>
+                See <a href="#sub-events">sub-events</a>.
+              </dd>
+              <dt>
+                <code>questions</code>
+              </dt>
+              <dd>
+                The organizer&apos;s custom RSVP questions. <code>type</code> is{" "}
+                <code>text</code>, <code>long_text</code>, <code>select</code>{" "}
+                or <code>checkbox</code>; <code>options</code> is only filled
+                for <code>select</code>.
+              </dd>
+            </dl>
+            <p>
+              Availability is a snapshot. Whether someone actually gets a seat
+              is decided when you create their RSVP.
+            </p>
+          </Section>
 
-        <Section id="list" title="List attendees">
-          <Endpoint method="GET" path="/events/{slug}/rsvps" />
-          <Code label="Request">{`curl -H "Authorization: Bearer $RSVP_KEY" \\
+          <Section id="create-event" title="Create an event">
+            <Endpoint method="POST" path="/events" />
+            <p>
+              Makes a draft that only its organizers can see.{" "}
+              <a href="#publish-event">Publish it</a> when it is ready.
+            </p>
+            <Code label="Request">{`curl -X POST \\
+  -H "Authorization: Bearer $RSVP_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "title": "Winter Hack Night",
+    "kind": "irl",
+    "starts_at": "2027-01-15T18:00:00-05:00",
+    "timezone": "America/New_York",
+    "location": "Burlington, VT",
+    "capacity": 40
+  }' \\
+  ${BASE}/events`}</Code>
+            <p>
+              Returns <code>201</code> with the event, in the same shape as{" "}
+              <a href="#read-event">reading one</a>. Only <code>title</code> and{" "}
+              <code>kind</code> are always required.
+            </p>
+            <dl className={styles.fields}>
+              <dt>
+                <code>kind</code>
+              </dt>
+              <dd>
+                <code>ysws</code> for an online program or <code>irl</code> for
+                an in-person event, which also needs <code>starts_at</code>.
+              </dd>
+              <dt>
+                <code>slug</code>
+              </dt>
+              <dd>
+                The event&apos;s address. Made from the title if you leave it
+                out.
+              </dd>
+              <dt>
+                <code>starts_at</code>, <code>ends_at</code>
+              </dt>
+              <dd>
+                Times with an offset, like{" "}
+                <code>2027-01-15T18:00:00-05:00</code>.
+              </dd>
+              <dt>
+                <code>timezone</code>
+              </dt>
+              <dd>
+                The one shown to attendees. <code>UTC</code> if you leave it
+                out.
+              </dd>
+              <dt>
+                <code>capacity</code>
+              </dt>
+              <dd>
+                Leave out for no limit. Past it, people join the waitlist.
+              </dd>
+              <dt>
+                <code>description</code>
+              </dt>
+              <dd>Text for the event page.</dd>
+              <dt>
+                <code>website</code>
+              </dt>
+              <dd>
+                For <code>ysws</code> only.
+              </dd>
+              <dt>
+                <code>location</code>, <code>online_url</code>
+              </dt>
+              <dd>
+                For <code>irl</code> only. Only people who are going see{" "}
+                <code>online_url</code>.
+              </dd>
+              <dt>
+                <code>rsvps_open_at</code>, <code>rsvps_close_at</code>
+              </dt>
+              <dd>When people can start and stop RSVPing.</dd>
+              <dt>
+                <code>requires_verification</code>
+              </dt>
+              <dd>
+                <code>true</code> to only let in people verified by Hack Club.
+              </dd>
+              <dt>
+                <code>parent</code>
+              </dt>
+              <dd>
+                The slug of your YSWS, to make this a{" "}
+                <a href="#sub-events">sub-event</a> of it.
+              </dd>
+              <dt>
+                <code>organizer</code>
+              </dt>
+              <dd>
+                The slug of the organization running it. Only needed if you have
+                more than one; the error lists them.
+              </dd>
+            </dl>
+            <p>
+              Anything wrong gets <code>422 invalid_event</code>, with{" "}
+              <code>error.field</code> naming the field. You can create 10
+              events an hour.
+            </p>
+          </Section>
+
+          <Section id="edit-event" title="Edit an event">
+            <Endpoint method="PATCH" path="/events/{slug}" />
+            <Code label="Request">{`curl -X PATCH \\
+  -H "Authorization: Bearer $RSVP_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"capacity": 60, "ends_at": null}' \\
+  ${BASE}/events/winter-hack-night`}</Code>
+            <p>
+              Send only what should change. <code>null</code> clears a field.{" "}
+              <code>kind</code>, <code>slug</code>, <code>parent</code> and{" "}
+              <code>organizer</code> can&apos;t change. This does what saving in
+              the dashboard does: people who RSVPed hear about a new time or
+              place, and raising <code>capacity</code> lets people in from the
+              waitlist.
+            </p>
+            <p>
+              Questions, design, co-organizers and cancelling an event are only
+              in the dashboard.
+            </p>
+          </Section>
+
+          <Section id="publish-event" title="Publish an event">
+            <Endpoint method="POST" path="/events/{slug}/publish" />
+            <Code label="Request">{`curl -X POST -H "Authorization: Bearer $RSVP_KEY" \\
+  ${BASE}/events/winter-hack-night/publish`}</Code>
+            <p>
+              Opens a draft to everyone and returns the event. This can&apos;t
+              be undone. Publishing twice changes nothing.
+            </p>
+          </Section>
+
+          <Section id="sub-events" title="Sub-events">
+            <p>
+              A YSWS can have events of its own under it, such as a kickoff call
+              or a workshop. Each has its own page, capacity, waitlist and
+              questions. <a href="#read-event">Reading the YSWS</a> lists the
+              published ones in <code>sub_events</code>.
+            </p>
+            <p>
+              To work with one, use its <code>key</code> wherever these
+              endpoints take <code>{"{slug}"}</code>:
+            </p>
+            <Code label="Request">{`curl -H "Authorization: Bearer $RSVP_KEY" \\
+  ${BASE}/events/my-ysws.kickoff/rsvps`}</Code>
+            <dl className={styles.fields}>
+              <dt>API key</dt>
+              <dd>Yours works for sub-events too.</dd>
+              <dt>
+                <code>parent</code>
+              </dt>
+              <dd>
+                On a sub-event, the slug of its YSWS. <code>null</code> on any
+                other event.
+              </dd>
+              <dt>
+                <code>parent_rsvp_required</code>
+              </dt>
+              <dd>
+                The organizer can require an RSVP to the YSWS first. Creating an
+                RSVP for a sub-event then returns this <code>403</code> until
+                the attendee is confirmed for the YSWS. Being on its waitlist is
+                not enough.
+              </dd>
+              <dt>
+                <code>logo_url</code>
+              </dt>
+              <dd>
+                On a sub-event, its YSWS&apos;s logo. A sub-event uses its
+                YSWS&apos;s design and has no logo of its own.
+              </dd>
+              <dt>Webhooks</dt>
+              <dd>
+                The YSWS&apos;s <a href="#webhooks">webhooks</a> also fire for
+                RSVPs to its sub-events. <code>data.event.slug</code> is then
+                the sub-event&apos;s slug and <code>data.event.parent</code> the
+                YSWS&apos;s. On the YSWS&apos;s own RSVPs <code>parent</code> is{" "}
+                <code>null</code>.
+              </dd>
+            </dl>
+          </Section>
+
+          <Section id="list" title="List attendees">
+            <Endpoint method="GET" path="/events/{slug}/rsvps" />
+            <Code label="Request">{`curl -H "Authorization: Bearer $RSVP_KEY" \\
   "${BASE}/events/my-ysws/rsvps?status=confirmed&limit=100"`}</Code>
-          <Code label="Response · 200">{`{
+            <Code label="Response · 200">{`{
   "rsvps": [
     {
       "id": 41,
@@ -400,58 +623,109 @@ export default function ApiDocs() {
   ],
   "next_cursor": "41"
 }`}</Code>
-          <dl className={styles.fields}>
-            <dt>
-              <code>status</code>
-            </dt>
-            <dd>
-              Optional. <code>confirmed</code>, <code>waitlisted</code> or{" "}
-              <code>cancelled</code>. Leave it out for all three.
-            </dd>
-            <dt>
-              <code>limit</code>
-            </dt>
-            <dd>Optional. 1 to 100, default 50.</dd>
-            <dt>
-              <code>cursor</code>
-            </dt>
-            <dd>
-              Optional. The <code>next_cursor</code> from the previous page.
-            </dd>
-          </dl>
-          <p>
-            RSVPs come oldest first. Keep requesting with <code>cursor</code>{" "}
-            until <code>next_cursor</code> is <code>null</code>. An
-            attendee&apos;s <code>name</code>, <code>email</code> and{" "}
-            <code>slack_id</code> can be <code>null</code>. <code>name</code> is
-            their Slack name when they have one. <code>email</code> is{" "}
-            <code>null</code> for someone who RSVPed from Slack and has never
-            signed in.
-          </p>
-        </Section>
+            <dl className={styles.fields}>
+              <dt>
+                <code>status</code>
+              </dt>
+              <dd>
+                Optional. <code>confirmed</code>, <code>waitlisted</code> or{" "}
+                <code>cancelled</code>. Leave it out for all three.
+              </dd>
+              <dt>
+                <code>limit</code>
+              </dt>
+              <dd>Optional. 1 to 100, default 50.</dd>
+              <dt>
+                <code>cursor</code>
+              </dt>
+              <dd>
+                Optional. The <code>next_cursor</code> from the previous page.
+              </dd>
+            </dl>
+            <p>
+              RSVPs come oldest first. Keep requesting with <code>cursor</code>{" "}
+              until <code>next_cursor</code> is <code>null</code>. An
+              attendee&apos;s <code>name</code>, <code>email</code> and{" "}
+              <code>slack_id</code> can be <code>null</code>. <code>name</code>{" "}
+              is their Slack name when they have one. <code>email</code> is{" "}
+              <code>null</code> for someone who RSVPed from Slack and has never
+              signed in.
+            </p>
+          </Section>
 
-        <Section id="create" title="Create an RSVP">
-          <Endpoint method="POST" path="/events/{slug}/rsvps" />
-          <p>
-            The attendee has to prove who they are, and an email address you
-            send us proves nothing. So they sign in with{" "}
-            <a href="https://auth.hackclub.com">Hack Club Auth</a> on your site,
-            through your own Hack Club Auth app, and your server passes along
-            the access token it got back. We ask Hack Club Auth who owns the
-            token and RSVP that person. The token is not stored.
-          </p>
-          <p>
-            Request the <code>openid email</code> scopes at least. Add{" "}
-            <code>name</code>, <code>slack_id</code> and{" "}
-            <code>verification_status</code> so confirmations and eligibility
-            checks work for people who have never used hackclub.rsvp.
-          </p>
-          <Code label="Request">{`curl -X POST \\
+          <Section id="lookup" title="Check one person">
+            <Endpoint method="GET" path="/events/{slug}/rsvps/lookup" />
+            <p>
+              Is this person registered? Ask with their <code>slack_id</code> or
+              their <code>email</code>, one or the other.
+            </p>
+            <Code label="Request">{`curl -H "Authorization: Bearer $RSVP_KEY" \\
+  "${BASE}/events/my-ysws/rsvps/lookup?slack_id=U0123ABC"`}</Code>
+            <Code label="Response · 200">{`{
+  "registered": true,
+  "rsvp": {
+    "id": 41,
+    "status": "confirmed",
+    "created_at": "2026-12-01T18:22:10.000Z",
+    "status_changed_at": "2026-12-01T18:22:10.000Z",
+    "attendee": {
+      "name": "Ada",
+      "email": "ada@example.com",
+      "slack_id": "U0123ABC"
+    },
+    "answers": { "gh": "ada" }
+  }
+}`}</Code>
+            <dl className={styles.fields}>
+              <dt>Registered</dt>
+              <dd>
+                <code>registered</code> is <code>true</code>. Check{" "}
+                <code>rsvp.status</code> if the waitlist matters to you: it is{" "}
+                <code>confirmed</code> or <code>waitlisted</code>.
+              </dd>
+              <dt>Cancelled</dt>
+              <dd>
+                <code>registered</code> is <code>false</code> and{" "}
+                <code>rsvp</code> is the one they cancelled.{" "}
+                <code>status_changed_at</code> says when.
+              </dd>
+              <dt>Never registered</dt>
+              <dd>
+                <code>registered</code> is <code>false</code> and{" "}
+                <code>rsvp</code> is <code>null</code>. This is still a{" "}
+                <code>200</code>.
+              </dd>
+            </dl>
+            <p>
+              Prefer <code>slack_id</code> when you have it. Someone who RSVPed
+              from Slack and has never signed in has no email here, and people
+              sign up with a different address than you expect. URL-encode
+              emails: a <code>+</code> has to be sent as <code>%2B</code>.
+            </p>
+          </Section>
+
+          <Section id="create" title="Create an RSVP">
+            <Endpoint method="POST" path="/events/{slug}/rsvps" />
+            <p>
+              The attendee has to prove who they are, and an email address you
+              send us proves nothing. So they sign in with{" "}
+              <a href="https://auth.hackclub.com">Hack Club Auth</a> on your
+              site, through your own Hack Club Auth app, and your server passes
+              along the access token it got back. We ask Hack Club Auth who owns
+              the token and RSVP that person. The token is not stored.
+            </p>
+            <p>
+              Request the <code>openid email</code> scopes at least. Add{" "}
+              <code>name</code>, <code>slack_id</code> and{" "}
+              <code>verification_status</code> so confirmations and eligibility
+              checks work for people who have never used hackclub.rsvp.
+            </p>
+            <Code label="Request">{`curl -X POST \\
   -H "Authorization: Bearer $RSVP_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"hca_access_token": "ATTENDEE_ACCESS_TOKEN", "answers": {"gh": "ada"}}' \\
   ${BASE}/events/my-ysws/rsvps`}</Code>
-          <Code label="Response · 200">{`{
+            <Code label="Response · 200">{`{
   "rsvp": {
     "id": 42,
     "status": "waitlisted",
@@ -465,127 +739,180 @@ export default function ApiDocs() {
     "answers": { "gh": "ada" }
   }
 }`}</Code>
-          <p>
-            <code>status</code> is <code>confirmed</code> or{" "}
-            <code>waitlisted</code>. The attendee gets the same confirmation
-            email and Slack message as on a hosted page, and the event&apos;s
-            verification requirement still applies.
-          </p>
-          <p>
-            Send <code>answers</code> keyed by question id from the event&apos;s{" "}
-            <code>questions</code>: a string for <code>text</code>,{" "}
-            <code>long_text</code> and <code>select</code> (one of its{" "}
-            <code>options</code>), <code>true</code> or <code>false</code> for{" "}
-            <code>checkbox</code>. Unknown ids are ignored, and you can leave{" "}
-            <code>answers</code> out when no question is required. Missing or
-            invalid answers get <code>422 invalid_answers</code>, with{" "}
-            <code>error.fields</code> mapping each bad question id to a reason.
-          </p>
-          <p>
-            Safe to retry: if the person already has an RSVP for the event, you
-            get that RSVP back and nothing changes.
-          </p>
-        </Section>
+            <p>
+              <code>status</code> is <code>confirmed</code> or{" "}
+              <code>waitlisted</code>. The attendee gets the same confirmation
+              email and Slack message as on a hosted page, and the event&apos;s
+              verification requirement still applies.
+            </p>
+            <p>
+              Send <code>answers</code> keyed by question id from the
+              event&apos;s <code>questions</code>: a string for{" "}
+              <code>text</code>, <code>long_text</code> and <code>select</code>{" "}
+              (one of its <code>options</code>), <code>true</code> or{" "}
+              <code>false</code> for <code>checkbox</code>. Unknown ids are
+              ignored, and you can leave <code>answers</code> out when no
+              question is required. Missing or invalid answers get{" "}
+              <code>422 invalid_answers</code>, with <code>error.fields</code>{" "}
+              mapping each bad question id to a reason.
+            </p>
+            <p>
+              Safe to retry: if the person already has an RSVP for the event,
+              you get that RSVP back and nothing changes.
+            </p>
+          </Section>
 
-        <Section id="cancel" title="Cancel an RSVP">
-          <Endpoint method="DELETE" path="/events/{slug}/rsvps/{id}" />
-          <Code label="Request">{`curl -X DELETE -H "Authorization: Bearer $RSVP_KEY" \\
+          <Section id="cancel" title="Cancel an RSVP">
+            <Endpoint method="DELETE" path="/events/{slug}/rsvps/{id}" />
+            <Code label="Request">{`curl -X DELETE -H "Authorization: Bearer $RSVP_KEY" \\
   ${BASE}/events/my-ysws/rsvps/42`}</Code>
-          <p>
-            Returns the RSVP with{" "}
-            <code>&quot;status&quot;: &quot;cancelled&quot;</code>. If that
-            frees a seat, the next person on the waitlist is confirmed and told.
-            Cancelling twice returns the same RSVP unchanged, so this is safe to
-            retry too.
-          </p>
-          <p>
-            To read one RSVP without changing it, send <code>GET</code> to the
-            same path.
-          </p>
-        </Section>
+            <p>
+              Returns the RSVP with{" "}
+              <code>&quot;status&quot;: &quot;cancelled&quot;</code>. If that
+              frees a seat, the next person on the waitlist is confirmed and
+              told. Cancelling twice returns the same RSVP unchanged, so this is
+              safe to retry too.
+            </p>
+            <p>
+              To read one RSVP without changing it, send <code>GET</code> to the
+              same path.
+            </p>
+          </Section>
 
-        <Section id="sub-events" title="Sub-events">
-          <p>
-            A YSWS can have events of its own under it, such as a kickoff call
-            or a workshop. Each has its own page, capacity, waitlist and
-            questions. <a href="#read-event">Reading the YSWS</a> lists the
-            published ones in <code>sub_events</code>.
-          </p>
-          <p>
-            To work with one, use its <code>key</code> wherever these endpoints
-            take <code>{"{slug}"}</code>:
-          </p>
-          <Code label="Request">{`curl -H "Authorization: Bearer $RSVP_KEY" \\
-  ${BASE}/events/my-ysws.kickoff/rsvps`}</Code>
-          <dl className={styles.fields}>
-            <dt>API key</dt>
-            <dd>
-              The YSWS&apos;s key works for all its sub-events. They have no
-              keys of their own.
-            </dd>
-            <dt>
-              <code>parent</code>
-            </dt>
-            <dd>
-              On a sub-event, the slug of its YSWS. <code>null</code> on any
-              other event.
-            </dd>
-            <dt>
-              <code>parent_rsvp_required</code>
-            </dt>
-            <dd>
-              The organizer can require an RSVP to the YSWS first. Creating an
-              RSVP for a sub-event then returns this <code>403</code> until the
-              attendee is confirmed for the YSWS. Being on its waitlist is not
-              enough.
-            </dd>
-            <dt>
-              <code>logo_url</code>
-            </dt>
-            <dd>
-              On a sub-event, its YSWS&apos;s logo. A sub-event uses its
-              YSWS&apos;s design and has no logo of its own.
-            </dd>
-            <dt>Webhooks</dt>
-            <dd>
-              The YSWS&apos;s <a href="#webhooks">webhooks</a> also fire for
-              RSVPs to its sub-events. <code>data.event.slug</code> is then the
-              sub-event&apos;s slug and <code>data.event.parent</code> the
-              YSWS&apos;s. On the YSWS&apos;s own RSVPs <code>parent</code> is{" "}
-              <code>null</code>.
-            </dd>
-          </dl>
-        </Section>
+          <Section id="changes" title="Get changes">
+            <Endpoint method="GET" path="/events/{slug}/changes" />
+            <p>
+              Everyone who registered, cancelled or got off the waitlist since
+              you last asked, oldest first. Use it from a script or a cron job.
+              If you run a server, <a href="#webhooks">webhooks</a> reach you
+              sooner.
+            </p>
+            <Code label="Request">{`curl -H "Authorization: Bearer $RSVP_KEY" \\
+  "${BASE}/events/my-ysws/changes?cursor=1796149330000000_41"`}</Code>
+            <Code label="Response · 200">{`{
+  "changes": [
+    {
+      "type": "rsvp.cancelled",
+      "rsvp": {
+        "id": 38,
+        "status": "cancelled",
+        "created_at": "2026-11-30T15:04:00.000Z",
+        "status_changed_at": "2026-12-02T09:12:44.000Z",
+        "attendee": {
+          "name": "Grace",
+          "email": "grace@example.com",
+          "slack_id": "U0456DEF"
+        },
+        "answers": { "gh": "grace" }
+      }
+    }
+  ],
+  "next_cursor": "1796202764000000_38",
+  "has_more": false
+}`}</Code>
+            <dl className={styles.fields}>
+              <dt>
+                <code>type</code>
+              </dt>
+              <dd>
+                <code>rsvp.created</code>, <code>rsvp.cancelled</code> or{" "}
+                <code>rsvp.promoted</code>, meaning the same as in{" "}
+                <a href="#webhooks">webhooks</a>. Edited answers aren&apos;t
+                listed.
+              </dd>
+              <dt>
+                <code>cursor</code>
+              </dt>
+              <dd>
+                Optional. The <code>next_cursor</code> from your last call.
+                Leave it out the first time to start from the beginning.
+              </dd>
+              <dt>
+                <code>limit</code>
+              </dt>
+              <dd>Optional. 1 to 100, default 50.</dd>
+              <dt>
+                <code>has_more</code>
+              </dt>
+              <dd>
+                <code>true</code> when another page is ready now.
+              </dd>
+            </dl>
+            <Code label="Node.js">{`// load and save are yours: a file or a database row will do.
+let cursor = await load();
+let page;
+do {
+  const url = new URL("${BASE}/events/my-ysws/changes");
+  if (cursor) url.searchParams.set("cursor", cursor);
+  const res = await fetch(url, {
+    headers: { Authorization: \`Bearer \${process.env.RSVP_KEY}\` },
+  });
+  if (!res.ok) throw new Error(\`changes: \${res.status}\`);
+  page = await res.json();
 
-        <Section id="webhooks" title="Webhooks">
-          <p>
-            Instead of polling the attendee list, let us tell you when it
-            changes. Add an endpoint URL in the event&apos;s{" "}
-            <strong>Settings</strong>, up to 3 per event, and we send it a{" "}
-            <code>POST</code> for each change. The URL must be{" "}
-            <code>https</code> on a public hostname.
-          </p>
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th scope="col">Type</th>
-                  <th scope="col">Sent when</th>
-                </tr>
-              </thead>
-              <tbody>
-                {WEBHOOK_TYPES.map(([type, when]) => (
-                  <tr key={type}>
-                    <td className={styles.nowrap}>
-                      <code>{type}</code>
-                    </td>
-                    <td>{when}</td>
+  for (const { type, rsvp } of page.changes) {
+    if (type === "rsvp.created") console.log("registered", rsvp.attendee.name);
+    if (type === "rsvp.cancelled") console.log("cancelled", rsvp.attendee.name);
+  }
+  cursor = page.next_cursor;
+  await save(cursor);
+} while (page.has_more);`}</Code>
+            <p>
+              Always save <code>next_cursor</code>, even when{" "}
+              <code>changes</code> is empty. You get each RSVP&apos;s latest
+              change, not every step: someone who registers and cancels between
+              two calls shows up once, as <code>rsvp.cancelled</code>. If they
+              register again, that is a new RSVP with a new <code>id</code>.
+            </p>
+          </Section>
+
+          <Section id="feed" title="RSS feed">
+            <Endpoint method="GET" path="/feed.xml" />
+            <p>
+              The latest 50 changes, newest first, for a feed reader or
+              Slack&apos;s <code>/feed</code>. Public, no key needed. Follow
+              every published event, or just one.
+            </p>
+            <Code label="Every event">{`${BASE}/feed.xml`}</Code>
+            <Code label="One event">{`${BASE}/events/my-ysws/feed.xml`}</Code>
+            <p>
+              Anyone can read these, so they say that someone registered or
+              cancelled, never who. To see who,{" "}
+              <a href="#changes">get changes</a> with your key. Drafts are left
+              out.
+            </p>
+          </Section>
+
+          <Section id="webhooks" title="Webhooks">
+            <p>
+              Let us tell you when someone registers or cancels. If your code
+              can&apos;t receive requests, <a href="#changes">get changes</a>{" "}
+              instead. Add an endpoint URL in the event&apos;s{" "}
+              <strong>Settings</strong>, up to 3 per event, and we send it a{" "}
+              <code>POST</code> for each change. The URL must be{" "}
+              <code>https</code> on a public hostname.
+            </p>
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th scope="col">Type</th>
+                    <th scope="col">Sent when</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Code label="Request body">{`{
+                </thead>
+                <tbody>
+                  {WEBHOOK_TYPES.map(([type, when]) => (
+                    <tr key={type}>
+                      <td className={styles.nowrap}>
+                        <code>{type}</code>
+                      </td>
+                      <td>{when}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Code label="Request body">{`{
   "id": "whd_1042",
   "type": "rsvp.created",
   "sent_at": "2026-12-02T09:00:01.000Z",
@@ -605,23 +932,24 @@ export default function ApiDocs() {
     }
   }
 }`}</Code>
-          <p>
-            <code>data.rsvp</code> has the same shape as the API&apos;s RSVPs,
-            captured at the moment of the change. <code>sent_at</code> is when
-            this attempt left our server; <code>status_changed_at</code> is when
-            the status last changed, so editing answers doesn&apos;t move it.
-          </p>
-          <h3 className={styles.h3}>Check the signature</h3>
-          <p>
-            Anyone can POST to your URL, so verify every request. Adding an
-            endpoint shows its signing secret once. Each request carries{" "}
-            <code>Rsvp-Signature: t=&lt;unix seconds&gt;,v1=&lt;hex&gt;</code>,
-            where <code>v1</code> is the HMAC-SHA256 of <code>t</code>, a dot
-            and the raw body, keyed with your secret. Reject a request whose
-            signature doesn&apos;t match or whose <code>t</code> is more than 5
-            minutes old.
-          </p>
-          <Code label="Node.js">{`import { createHmac, timingSafeEqual } from "node:crypto";
+            <p>
+              <code>data.rsvp</code> has the same shape as the API&apos;s RSVPs,
+              captured at the moment of the change. <code>sent_at</code> is when
+              this attempt left our server; <code>status_changed_at</code> is
+              when the status last changed, so editing answers doesn&apos;t move
+              it.
+            </p>
+            <h3 className={styles.h3}>Check the signature</h3>
+            <p>
+              Anyone can POST to your URL, so verify every request. Adding an
+              endpoint shows its signing secret once. Each request carries{" "}
+              <code>Rsvp-Signature: t=&lt;unix seconds&gt;,v1=&lt;hex&gt;</code>
+              , where <code>v1</code> is the HMAC-SHA256 of <code>t</code>, a
+              dot and the raw body, keyed with your secret. Reject a request
+              whose signature doesn&apos;t match or whose <code>t</code> is more
+              than 5 minutes old.
+            </p>
+            <Code label="Node.js">{`import { createHmac, timingSafeEqual } from "node:crypto";
 
 // rawBody: the request body exactly as received, before JSON parsing.
 function verify(rawBody, header, secret) {
@@ -638,70 +966,70 @@ function verify(rawBody, header, secret) {
     timingSafeEqual(Buffer.from(v1), Buffer.from(expected))
   );
 }`}</Code>
-          <h3 className={styles.h3}>Delivery</h3>
-          <p>
-            Answer with any <code>2xx</code> within 10 seconds. Anything else, a
-            redirect included, counts as a failure and is retried with growing
-            gaps: 8 attempts over about an hour, then we give up. A delivery can
-            arrive more than once or out of order, so de-duplicate on{" "}
-            <code>id</code>, which stays the same across retries. If two{" "}
-            <code>rsvp.updated</code> deliveries for one RSVP swap places, the
-            higher number in <code>id</code> has the newer answers. Removing an
-            endpoint stops its pending deliveries.
-          </p>
-        </Section>
+            <h3 className={styles.h3}>Delivery</h3>
+            <p>
+              Answer with any <code>2xx</code> within 10 seconds. Anything else,
+              a redirect included, counts as a failure and is retried with
+              growing gaps: 8 attempts over about an hour, then we give up. A
+              delivery can arrive more than once or out of order, so
+              de-duplicate on <code>id</code>, which stays the same across
+              retries. If two <code>rsvp.updated</code> deliveries for one RSVP
+              swap places, the higher number in <code>id</code> has the newer
+              answers. Removing an endpoint stops its pending deliveries.
+            </p>
+          </Section>
 
-        <Section id="errors" title="Errors">
-          <p>
-            Errors come with a matching HTTP status and this body. Branch on{" "}
-            <code>code</code>; <code>message</code> is written for people and
-            may change.
-          </p>
-          <Code label="Response · 404">{`{
+          <Section id="errors" title="Errors">
+            <p>
+              Errors come with a matching HTTP status and this body. Branch on{" "}
+              <code>code</code>; <code>message</code> is written for people and
+              may change.
+            </p>
+            <Code label="Response · 404">{`{
   "error": {
     "code": "not_found",
     "message": "No event has that slug."
   }
 }`}</Code>
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th scope="col">Status</th>
-                  <th scope="col">Code</th>
-                  <th scope="col">Meaning</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ERRORS.map(([status, code, meaning]) => (
-                  <tr key={code}>
-                    <td className={styles.mono}>{status}</td>
-                    <td className={styles.nowrap}>
-                      <code>{code}</code>
-                    </td>
-                    <td>{meaning}</td>
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th scope="col">Status</th>
+                    <th scope="col">Code</th>
+                    <th scope="col">Meaning</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p>
-            New events start as private drafts. Until an organizer presses{" "}
-            <strong>Publish</strong> in the event&apos;s dashboard, every
-            endpoint answers <code>404 not_found</code> for it, with or without
-            an API key, and the embed widget finds no event. Publishing
-            can&apos;t be undone.
-          </p>
-        </Section>
+                </thead>
+                <tbody>
+                  {ERRORS.map(([status, code, meaning]) => (
+                    <tr key={code}>
+                      <td className={styles.mono}>{status}</td>
+                      <td className={styles.nowrap}>
+                        <code>{code}</code>
+                      </td>
+                      <td>{meaning}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p>
+              New events start as private drafts. Until one is{" "}
+              <a href="#publish-event">published</a>, only its organizers&apos;
+              keys can reach it. Everyone else gets <code>404 not_found</code>,
+              and the embed widget finds no event.
+            </p>
+          </Section>
 
-        <Section id="limits" title="Rate limits">
-          <p>
-            300 requests a minute per IP address, and 300 a minute per API key.
-            Past either you get <code>429</code> with a <code>Retry-After</code>{" "}
-            header saying how many seconds to wait.
-          </p>
-        </Section>
-      </main>
+          <Section id="limits" title="Rate limits">
+            <p>
+              300 requests a minute per IP address, and 300 a minute per API
+              key. Past either you get <code>429</code> with a{" "}
+              <code>Retry-After</code> header saying how many seconds to wait.
+            </p>
+          </Section>
+        </main>
+      </div>
     </div>
   );
 }
