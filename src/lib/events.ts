@@ -36,6 +36,9 @@ export type NewEvent = {
   website?: string | null;
   onlineUrl?: string | null;
   locationDisplay?: string | null;
+  requiresVerification?: boolean;
+  rsvpsOpenAt?: Date | null;
+  rsvpsCloseAt?: Date | null;
 };
 
 export type CreateEventResult =
@@ -188,11 +191,14 @@ export async function createEvent(
       const row = await db.one<{ id: string }>(sql`
         INSERT INTO events
           (org_id, parent_id, slug, title, description, kind, starts_at, ends_at,
-           timezone, capacity, website, online_url, location_display)
+           timezone, capacity, website, online_url, location_display,
+           requires_verification, rsvps_open_at, rsvps_close_at)
         VALUES (${event.orgId}, ${parentId}, ${event.slug}, ${title}, ${event.description ?? null},
                 ${event.kind}, ${event.startsAt}, ${event.endsAt ?? null},
                 ${event.timezone ?? "UTC"}, ${event.capacity ?? null}, ${event.website ?? null},
-                ${event.onlineUrl ?? null}, ${event.locationDisplay ?? null})
+                ${event.onlineUrl ?? null}, ${event.locationDisplay ?? null},
+                ${event.requiresVerification ?? false}, ${event.rsvpsOpenAt ?? null},
+                ${event.rsvpsCloseAt ?? null})
         RETURNING id`);
       return { ok: true as const, id: Number(row.id), slug: event.slug };
     });

@@ -33,13 +33,6 @@ const CREATE_FIELDS: Record<string, Field> = {
   organizer: { form: "organizer", type: "string" },
 };
 
-// createEvent has no place for these, so they are saved right after.
-export const SAVED_AFTER_CREATE = [
-  "rsvps_open_at",
-  "rsvps_close_at",
-  "requires_verification",
-];
-
 // The dashboard drops these for the other kind without a word. Someone sending
 // JSON would never find out, so say it.
 const ONLY_FOR: Record<string, "ysws" | "irl"> = {
@@ -51,8 +44,27 @@ const ONLY_FOR: Record<string, "ysws" | "irl"> = {
 const ISO_TIME =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
+function parseInstant(value: unknown): Date | null {
+  if (typeof value !== "string" || !ISO_TIME.test(value)) return null;
+  const at = new Date(value);
+  if (Number.isNaN(at.getTime())) return null;
+  // new Date reads February 30 as March 2.
+  const day = value.slice(0, 10);
+  return new Date(day).toISOString().startsWith(day) ? at : null;
+}
+
+// The form works in local minutes. Once a year an hour happens twice, and the
+// second one can't be written that way, so it gives null.
+export function toFormTime(at: Date, timezone: string): string | null {
+  const local = toLocalDateTime(at, timezone);
+  const minute = Math.floor(at.getTime() / 60_000) * 60_000;
+  return parseLocalDateTime(local, timezone)?.getTime() === minute
+    ? local
+    : null;
+}
+
 export type EventInputResult =
-  | { ok: true; values: EventFormValues; sent: string[] }
+  | { ok: true; values: EventFormValues }
   | { ok: false; field?: string; message: string };
 
 export function apiField(formField: string | undefined): string | undefined {
@@ -79,7 +91,9 @@ export function parseEventInput(
   });
 
   const kind = creating ? input.kind : saved.kind;
-  const timezone = input.timezone ?? saved.timezone;
+  // Not ??: null isn't a timezone, and the form would read it as UTC.
+  const timezone =
+    input.timezone === undefined ? saved.timezone : input.timezone;
   if (typeof timezone !== "string" || !isValidTimeZone(timezone)) {
     return fail(
       "timezone",
@@ -117,21 +131,15 @@ export function parseEventInput(
         return fail(name, `${name} must be a number, or null for no limit.`);
       values[form] = String(value);
     } else {
-      const at =
-        typeof value === "string" && ISO_TIME.test(value)
-          ? new Date(value)
-          : null;
-      if (!at || Number.isNaN(at.getTime())) {
+      const at = parseInstant(value);
+      if (!at) {
         return fail(
           name,
           `${name} must be a time with an offset, like 2027-01-15T18:00:00-05:00.`,
         );
       }
-      const local = toLocalDateTime(at, timezone);
-      // The form works in local minutes. Once a year an hour happens twice,
-      // and the second one can't be written that way.
-      const minute = Math.floor(at.getTime() / 60_000) * 60_000;
-      if (parseLocalDateTime(local, timezone)?.getTime() !== minute) {
+      const local = toFormTime(at, timezone);
+      if (local === null) {
         return fail(
           name,
           `${name} falls in the hour ${timezone} repeats when clocks change. Pick another time.`,
@@ -140,5 +148,5 @@ export function parseEventInput(
       values[form] = local;
     }
   }
-  return { ok: true, values, sent: Object.keys(input) };
+  return { ok: true, values };
 }

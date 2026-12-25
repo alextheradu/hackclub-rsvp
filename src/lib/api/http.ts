@@ -55,13 +55,14 @@ export function apiError(
   return json({ error: { code, message } }, status, headers);
 }
 
-export function rateLimited(): Response {
+export function rateLimited(retryAfterSeconds = 60): Response {
+  const minutes = Math.ceil(retryAfterSeconds / 60);
   return apiError(
     429,
     "rate_limited",
-    "Too many requests. Retry in a minute.",
+    `Too many requests. Retry in ${minutes === 1 ? "a minute" : `${minutes} minutes`}.`,
     {
-      "Retry-After": "60",
+      "Retry-After": String(retryAfterSeconds),
     },
   );
 }

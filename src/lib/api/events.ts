@@ -1,12 +1,8 @@
 import { apiError, json, rateLimited, serializeEvent } from "@/lib/api/http";
-import {
-  apiField,
-  parseEventInput,
-  SAVED_AFTER_CREATE,
-} from "@/lib/api/event-input";
+import { apiField, parseEventInput, toFormTime } from "@/lib/api/event-input";
 import { rootDomain } from "@/lib/domain";
 import { createEventFromValues } from "@/lib/event-create";
-import { eventFormValues, type EventFormValues } from "@/lib/event-form";
+import { eventFormValues } from "@/lib/event-form";
 import { updateEventFromValues } from "@/lib/event-update";
 import {
   getEventById,
@@ -83,22 +79,6 @@ async function readJson(request: Request): Promise<unknown> {
 const NOT_JSON = () =>
   apiError(400, "invalid_request", "The body must be JSON.");
 
-// Saves only what was sent; everything else keeps its value.
-async function save(
-  userId: number,
-  event: PublicEvent,
-  values: EventFormValues,
-): Promise<Response | null> {
-  // The saved times are written out in the timezone about to be saved, so
-  // changing only the timezone doesn't move the event.
-  const current = eventFormValues({ ...event, timezone: values.timezone });
-  const result = await updateEventFromValues(userId, event, {
-    ...current,
-    ...values,
-  });
-  return result.ok ? null : invalidEvent(result.error, apiField(result.field));
-}
-
 export async function createEventFromApi(
   request: Request,
   user: { id: number; name: string | null; email: string },
@@ -129,17 +109,19 @@ export async function createEventFromApi(
   }
 
   const created = await createEventFromValues(user, values);
-  if (!created.ok) return invalidEvent(created.error, apiField(created.field));
+  if (!created.ok) {
+    // This limit is per clock hour, not per minute like the others.
+    return created.error === RATE_LIMIT_MESSAGE
+      ? rateLimited(3600 - (Math.floor(Date.now() / 1000) % 3600))
+      : invalidEvent(created.error, apiField(created.field));
+  }
 
   const event = await getEventByKey(created.key);
   if (!event) throw new Error("event vanished after create");
-  if (input.sent.some((name) => SAVED_AFTER_CREATE.includes(name))) {
-    const failed = await save(user.id, event, values);
-    if (failed) return failed;
-  }
-  return json(await currentBody(event), 201);
+  return json(await eventBody(event, { drafts: true }), 201);
 }
 
+// Saves only what was sent; everything else keeps its value.
 export async function updateEventFromApi(
   request: Request,
   user: { id: number },
@@ -149,8 +131,34 @@ export async function updateEventFromApi(
   if (body === undefined) return NOT_JSON();
   const input = parseEventInput(body, event);
   if (!input.ok) return invalidEvent(input.message, input.field);
-  const failed = await save(user.id, event, input.values);
-  return failed ?? json(await currentBody(event));
+  const { values } = input;
+
+  // The saved times are written out in the timezone about to be saved, so
+  // changing only the timezone doesn't move the event.
+  const current = eventFormValues({ ...event, timezone: values.timezone });
+  const savedTimes = {
+    startsLocal: event.startsAt,
+    endsLocal: event.endsAt,
+    rsvpsOpenLocal: event.rsvpsOpenAt,
+    rsvpsCloseLocal: event.rsvpsCloseAt,
+  };
+  for (const [form, at] of Object.entries(savedTimes)) {
+    if (at && !(form in values) && toFormTime(at, values.timezone) === null) {
+      const name = apiField(form);
+      return invalidEvent(
+        `${name} falls in the hour ${values.timezone} repeats when clocks change. Send a new ${name} too.`,
+        "timezone",
+      );
+    }
+  }
+
+  const result = await updateEventFromValues(user.id, event, {
+    ...current,
+    ...values,
+  });
+  return result.ok
+    ? json(await currentBody(event))
+    : invalidEvent(result.error, apiField(result.field));
 }
 
 export async function currentBody(event: PublicEvent) {

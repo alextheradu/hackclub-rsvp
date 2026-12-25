@@ -22,6 +22,7 @@ import {
   revokeAccountKey,
 } from "@/lib/api-keys";
 import { closePool, getPool } from "@/lib/db";
+import { hit } from "@/lib/ratelimit";
 import { createRsvp } from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
@@ -276,7 +277,9 @@ describe("creating, editing and publishing", () => {
       [{ title: "T", kind: "irl" }, "starts_at"],
       [{ ...base, starts_at: "2027-01-15T18:00" }, "starts_at"],
       [{ ...base, starts_at: "2027-13-45T18:00:00Z" }, "starts_at"],
+      [{ ...base, starts_at: "2027-02-30T18:00:00Z" }, "starts_at"],
       [{ ...base, timezone: "Mars" }, "timezone"],
+      [{ ...base, timezone: null }, "timezone"],
       [{ ...base, capacity: "40" }, "capacity"],
       [{ ...base, capacity: 0 }, "capacity"],
       [{ ...base, location: "Here" }, "location"],
@@ -304,6 +307,89 @@ describe("creating, editing and publishing", () => {
     }
     const { rows } = await getPool().query("SELECT count(*)::int FROM events");
     expect(rows[0].count).toBe(3);
+  });
+
+  it("saves every field at once, so no draft is left half-made", async () => {
+    const { ada, key } = await setup();
+    // Out of edits for this minute, which creating must not depend on.
+    for (let i = 0; i < 30; i++) await hit(`update-event:user:${ada}`, 30, 60);
+    const made = await read(
+      postEvent(
+        req(key, "POST", {
+          title: "All at once",
+          kind: "ysws",
+          rsvps_open_at: "2027-01-10T12:00:00Z",
+          rsvps_close_at: "2027-01-14T12:00:00Z",
+          requires_verification: true,
+        }),
+      ),
+    );
+    expect(made.status).toBe(201);
+    expect(made.body.event).toMatchObject({
+      rsvps_open_at: "2027-01-10T12:00:00.000Z",
+      rsvps_close_at: "2027-01-14T12:00:00.000Z",
+      requires_verification: true,
+    });
+  });
+
+  it("says how long the hourly limit on creating lasts", async () => {
+    const { ada, key } = await setup();
+    for (let i = 0; i < 10; i++)
+      await hit(`create-event:user:${ada}`, 10, 3600);
+    const res = await postEvent(
+      req(key, "POST", { title: "Eleventh", kind: "ysws" }),
+    );
+    expect(res.status).toBe(429);
+    const wait = Number(res.headers.get("retry-after"));
+    const left = 3600 - (Math.floor(Date.now() / 1000) % 3600);
+    expect(Math.abs(wait - left)).toBeLessThanOrEqual(5);
+  });
+
+  it("never moves an event when its timezone changes", async () => {
+    const { key } = await setup();
+    // 1:30 happens twice in New York that night; this is the second one.
+    const starts_at = "2027-11-07T06:30:00.000Z";
+    await postEvent(req(key, "POST", { title: "Late", kind: "irl", starts_at }));
+    const patch = (body: object) =>
+      read(patchEvent(req(key, "PATCH", body), at("late")));
+
+    const refused = await patch({ timezone: "America/New_York" });
+    expect(refused.status).toBe(422);
+    expect(refused.body.error).toMatchObject({ field: "timezone" });
+    expect(refused.body.error.message).toContain("starts_at");
+    const { body } = await read(getEvent(req(key), at("late")));
+    expect(body.event).toMatchObject({ starts_at, timezone: "UTC" });
+
+    // Fine once the start moves out of that hour too.
+    const moved = await patch({
+      timezone: "America/New_York",
+      starts_at: "2027-11-07T07:30:00Z",
+    });
+    expect(moved.body.event).toMatchObject({
+      starts_at: "2027-11-07T07:30:00.000Z",
+      timezone: "America/New_York",
+    });
+
+    // Read as UTC, this would land five hours off.
+    const cleared = await patch({
+      timezone: null,
+      starts_at: "2027-12-01T18:00:00-05:00",
+    });
+    expect(cleared.status).toBe(422);
+    expect(cleared.body.error.field).toBe("timezone");
+  });
+
+  it("doesn't show draft sub-events to a key made for one event", async () => {
+    const { ada, adaOrg, mine, key } = await setup();
+    const draft = await makeEvent(adaOrg, "hidden", false);
+    await getPool().query("UPDATE events SET parent_id = $1 WHERE id = $2", [
+      mine,
+      draft,
+    ]);
+    const subs = async (k: string) =>
+      (await read(publish(req(k, "POST"), at("mine")))).body.event.sub_events;
+    expect(await subs(key)).toHaveLength(1);
+    expect(await subs((await makeEventKey(mine, ada)).key)).toEqual([]);
   });
 
   it("asks which organization when there are several", async () => {

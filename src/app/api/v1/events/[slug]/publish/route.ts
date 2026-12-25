@@ -1,4 +1,4 @@
-import { currentBody } from "@/lib/api/events";
+import { currentBody, eventBody } from "@/lib/api/events";
 import { apiError, authorizeEvent, json } from "@/lib/api/http";
 import { publishEvent } from "@/lib/events";
 
@@ -11,8 +11,9 @@ export async function POST(
   const access = await authorizeEvent(request, slug, { write: true });
   if (!access.ok) return access.response;
   const { auth, event } = access;
-  // An event's own key only ever sees events that are already published.
-  if (auth.user && !event.published) {
+  // An event's own key only ever sees what is already published.
+  if (!auth.user) return json(await eventBody(event));
+  if (!event.published) {
     if (event.cancelled) {
       return apiError(409, "event_cancelled", "This event was cancelled.");
     }
