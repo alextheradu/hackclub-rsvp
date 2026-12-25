@@ -11,7 +11,7 @@
 the one Hack Club rsvp platform to rule them all!
 
 <img  alt="image" src="https://github.com/user-attachments/assets/df2a8f4f-c32b-4a95-ab76-6091ab8a73ee" />
-[try it out at hackclub.rsvp](https://hackclub.rsvp)
+try it out at [hackclub.rsvp](https://hackclub.rsvp/)
 
 ## what is this for?
 
