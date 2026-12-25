@@ -1,5 +1,5 @@
+
 # hackclub.rsvp
-<img width="4224" height="2484" alt="image" src="https://github.com/user-attachments/assets/df2a8f4f-c32b-4a95-ab76-6091ab8a73ee" />
 
 ![hackatime](https://hackatime.hackclub.com/api/v1/badge/U0AFWJX9CP2/project/hackclub-rsvp,rsvp)
 [![ci](https://github.com/alextheradu/hackclub-rsvp/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/alextheradu/hackclub-rsvp/actions/workflows/ci.yml)
@@ -10,6 +10,7 @@
 
 the one Hack Club rsvp platform to rule them all!
 
+<img  alt="image" src="https://github.com/user-attachments/assets/df2a8f4f-c32b-4a95-ab76-6091ab8a73ee" />
 [try it out at hackclub.rsvp](https://hackclub.rsvp)
 
 ## what is this for?
