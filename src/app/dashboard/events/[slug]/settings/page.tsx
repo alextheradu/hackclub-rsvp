@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import buttons from "@/components/buttons.module.css";
 import { listApiKeys } from "@/lib/api-keys";
 import { rootDomain } from "@/lib/domain";
 import { getEventDomain } from "@/lib/domains";
@@ -143,26 +144,32 @@ async function Settings({ params }: Pick<Props, "params">) {
             )}
 
             <FormRow
-              label="API keys"
-              hint={
-                <>
-                  Let your own server read and add RSVPs. Never put a key in
-                  browser code. <Link href="/docs">API docs</Link>
-                </>
-              }
+              label="Developer"
+              hint="Read and manage this event from your own code, or let an AI app do it."
             >
-              <ApiKeys
-                slug={key}
-                keys={(apiKeys ?? []).map((apiKey) => ({
-                  id: apiKey.id,
-                  name: apiKey.name,
-                  prefix: apiKey.prefix,
-                  lastUsed: apiKey.lastUsedAt
-                    ? apiKey.lastUsedAt.toISOString().slice(0, 10)
-                    : null,
-                }))}
-              />
+              <Link href="/dashboard/api" className={buttons.btn}>
+                Get a key
+              </Link>
             </FormRow>
+
+            {(apiKeys ?? []).length > 0 && (
+              <FormRow
+                label="Older API keys"
+                hint="These work for this event only. New keys work on all your events."
+              >
+                <ApiKeys
+                  slug={key}
+                  keys={(apiKeys ?? []).map((apiKey) => ({
+                    id: apiKey.id,
+                    name: apiKey.name,
+                    prefix: apiKey.prefix,
+                    lastUsed: apiKey.lastUsedAt
+                      ? apiKey.lastUsedAt.toISOString().slice(0, 10)
+                      : null,
+                  }))}
+                />
+              </FormRow>
+            )}
 
             <FormRow
               label="Webhooks"

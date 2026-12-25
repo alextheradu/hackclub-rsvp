@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { expireAndWarn } from "@/jobs/expire-domains";
-import { createApiKey, listApiKeys, revokeApiKey } from "@/lib/api-keys";
+import { listApiKeys, revokeApiKey } from "@/lib/api-keys";
 import { closePool, getPool } from "@/lib/db";
 import {
   canManageEvent,
@@ -31,6 +31,7 @@ import {
 } from "@/lib/webhooks";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
+import { makeEventKey } from "./helpers/event-key";
 
 beforeAll(async () => {
   await wipeSchema();
@@ -113,9 +114,7 @@ const changes = {
 };
 
 async function ownerKey(w: World, eventId: number) {
-  const made = await createApiKey(w.owner, eventId, "owner's key");
-  if (!made.ok) throw new Error("setup failed");
-  return made.id;
+  return (await makeEventKey(eventId, w.owner)).id;
 }
 
 async function ownerHook(w: World, eventId: number) {
@@ -145,7 +144,6 @@ const checks: [
   ],
   ["getRsvpDays", async (_w, u, e) => (await getRsvpDays(u, e)).length > 0],
   ["listApiKeys", async (_w, u, e) => (await listApiKeys(u, e)) !== null],
-  ["createApiKey", async (_w, u, e) => (await createApiKey(u, e, "k")).ok],
   ["revokeApiKey", async (w, u, e) => revokeApiKey(u, e, await ownerKey(w, e))],
   ["listWebhooks", async (_w, u, e) => (await listWebhooks(u, e)) !== null],
   [

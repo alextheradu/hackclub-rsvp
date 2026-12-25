@@ -20,6 +20,12 @@ describe("TopBar account menu", () => {
     expect(out).toContain("Your RSVPs");
   });
 
+  it("links to the docs and API keys", () => {
+    const out = renderToStaticMarkup(createElement(TopBar, { user }));
+    expect(out).toContain('href="/docs"');
+    expect(out).toContain('href="/dashboard/api"');
+  });
+
   it("has no menu when signed out", () => {
     const out = renderToStaticMarkup(createElement(TopBar, {}));
     expect(out).not.toContain("Your RSVPs");

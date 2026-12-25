@@ -2,12 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import {
-  createApiKey,
-  KEY_NAME_MAX_LENGTH,
-  MAX_KEYS_PER_EVENT,
-  revokeApiKey,
-} from "@/lib/api-keys";
+import { revokeApiKey } from "@/lib/api-keys";
 import { isAdminEmail } from "@/lib/admin";
 import { getCurrentUser } from "@/lib/auth";
 import { reinviteEvent } from "@/lib/channel-invites";
@@ -352,55 +347,6 @@ export async function updateQuestionsAction(
   revalidatePath(`/dashboard/events/${slug}`, "layout");
   revalidatePath(publicPath(slug));
   return { error: null, saved: "Saved." };
-}
-
-export type CreateApiKeyState = {
-  error: string | null;
-  // Shown once. It can't be read back after this response.
-  created: { name: string; key: string } | null;
-};
-
-export async function createApiKeyAction(
-  slug: string,
-  _prev: CreateApiKeyState,
-  formData: FormData,
-): Promise<CreateApiKeyState> {
-  const user = await getCurrentUser();
-  if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
-  const fail = (error: string): CreateApiKeyState => ({ error, created: null });
-  if (!(await hit(`api-key:user:${user.id}`, 10, 60)).allowed) {
-    return fail(RATE_LIMIT_MESSAGE);
-  }
-
-  const event = await getTopLevelEventByKey(slug);
-  if (!event) return fail("Event not found.");
-
-  const name = formData.get("name");
-  const result = await createApiKey(
-    user.id,
-    event.id,
-    typeof name === "string" ? name : "",
-  );
-  if (!result.ok) {
-    switch (result.reason) {
-      case "name":
-        return fail(
-          `Name the key, in ${KEY_NAME_MAX_LENGTH} characters or fewer.`,
-        );
-      case "limit":
-        return fail(
-          `An event can have ${MAX_KEYS_PER_EVENT} keys. Revoke one first.`,
-        );
-      case "not_member":
-        return fail("Event not found.");
-    }
-  }
-
-  revalidatePath(`/dashboard/events/${slug}/settings`);
-  return {
-    error: null,
-    created: { name: (name as string).trim(), key: result.key },
-  };
 }
 
 export async function revokeApiKeyAction(

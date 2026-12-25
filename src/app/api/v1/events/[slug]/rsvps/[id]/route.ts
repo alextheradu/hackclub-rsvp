@@ -26,7 +26,7 @@ export async function GET(request: Request, ctx: Ctx) {
 // Cancels the RSVP and promotes the waitlist. Safe to repeat.
 export async function DELETE(request: Request, ctx: Ctx) {
   const { slug, id } = await ctx.params;
-  const access = await authorizeEvent(request, slug);
+  const access = await authorizeEvent(request, slug, { write: true });
   if (!access.ok) return access.response;
 
   const rsvpId = parseId(id);

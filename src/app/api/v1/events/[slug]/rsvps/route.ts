@@ -3,6 +3,7 @@ import {
   authorizeEvent,
   json,
   parseId,
+  parsePageLimit,
   serializeRsvp,
 } from "@/lib/api/http";
 import { attendeeFromHcaToken } from "@/lib/attendee";
@@ -14,9 +15,6 @@ import {
   listRsvpsPage,
   RSVP_ERROR_MESSAGES,
 } from "@/lib/rsvps";
-
-const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 100;
 
 type Ctx = RouteContext<"/api/v1/events/[slug]/rsvps">;
 
@@ -36,18 +34,8 @@ export async function GET(request: Request, ctx: Ctx) {
     );
   }
 
-  let limit = DEFAULT_LIMIT;
-  if (params.has("limit")) {
-    const parsed = parseId(params.get("limit"));
-    if (parsed === null || parsed > MAX_LIMIT) {
-      return apiError(
-        400,
-        "invalid_request",
-        `limit must be a whole number from 1 to ${MAX_LIMIT}.`,
-      );
-    }
-    limit = parsed;
-  }
+  const limit = parsePageLimit(params);
+  if (!limit.ok) return limit.response;
 
   let afterId: number | undefined;
   if (params.has("cursor")) {
@@ -65,7 +53,7 @@ export async function GET(request: Request, ctx: Ctx) {
   const page = await listRsvpsPage(access.event.id, {
     status: (status as RosterStatus | null) ?? undefined,
     afterId,
-    limit,
+    limit: limit.value,
   });
   return json({
     rsvps: page.rsvps.map(serializeRsvp),
@@ -85,7 +73,7 @@ const CREATE_ERRORS = {
 
 export async function POST(request: Request, ctx: Ctx) {
   const { slug } = await ctx.params;
-  const access = await authorizeEvent(request, slug);
+  const access = await authorizeEvent(request, slug, { write: true });
   if (!access.ok) return access.response;
 
   let body: unknown;

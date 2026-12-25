@@ -196,7 +196,7 @@ export async function removeOrganizer(
   if (!(await canManageEvent(userId, eventId))) return "not_member";
   return withTx(async (client) => {
     const db = q(client);
-    // The lock createApiKey and createWebhook take, so none is made meanwhile.
+    // The lock createWebhook takes, so none is made meanwhile.
     await db.exec(sql`SELECT 1 FROM events WHERE id = ${eventId} FOR UPDATE`);
     const removed = await db.exec(sql`
       DELETE FROM event_organizers
