@@ -237,8 +237,8 @@ type Props = {
   filter: RosterFilter;
   roster: RosterEntry[];
   counts: RosterCounts;
-  // Everyone going or waitlisted, or null when the event can't be messaged.
-  recipients: number | null;
+  // How many are going and waitlisted, or null when the event can't be messaged.
+  recipients: { confirmed: number; waitlisted: number } | null;
   // False once the event is cancelled or over.
   canChange: boolean;
   // Site admins only.
@@ -284,9 +284,7 @@ export function RosterView({
             <summary className={buttons.btn}>Message guests</summary>
             <div className={styles.composePanel}>
               <div className={styles.composeHead}>
-                <p className={styles.composeTitle}>
-                  Message everyone going or waitlisted
-                </p>
+                <p className={styles.composeTitle}>New message</p>
                 <Hint>
                   Sent by email and Slack DM, skipping anyone who muted this
                   event. Up to 3 a day.

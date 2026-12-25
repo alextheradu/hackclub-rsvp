@@ -247,11 +247,17 @@ export async function broadcastAction(
   const event = await getEventByKey(slug);
   if (!event) return { error: "Event not found.", done: null };
 
+  // Missing or empty is everyone. Anything unknown must not become everyone.
+  const to = formData.get("to") || null;
+  if (to !== null && to !== "confirmed" && to !== "waitlisted")
+    return { error: "Pick who gets the message.", done: null };
+
   const message = formData.get("message");
   const result = await broadcastToAttendees(
     user.id,
     event.id,
     typeof message === "string" ? message : "",
+    to ? [to] : undefined,
   );
   return result.ok
     ? { error: null, done: result.done }

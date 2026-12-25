@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import {
+  broadcastAction,
   letInAction,
   removeGuestAction,
 } from "@/app/dashboard/events/[slug]/actions";
@@ -86,4 +87,35 @@ it("sends signed-out people to sign in", async () => {
     "NEXT_REDIRECT",
   );
   expect(await statuses()).toEqual(["confirmed", "waitlisted"]);
+});
+
+async function messaged(to?: string) {
+  const data = new FormData();
+  data.set("message", "Hi");
+  if (to !== undefined) data.set("to", to);
+  const state = await broadcastAction(
+    "party",
+    { error: null, done: null },
+    data,
+  );
+  const { rows } = await getPool().query(
+    `SELECT (payload->>'rsvpId')::int AS id FROM outbox
+     WHERE channel = 'email' ORDER BY id`,
+  );
+  return { state, ids: rows.map((row) => row.id) };
+}
+
+it("messages the group that was picked, or everyone", async () => {
+  expect((await messaged("waitlisted")).ids).toEqual([2]);
+  await getPool().query("DELETE FROM outbox");
+  expect((await messaged("confirmed")).ids).toEqual([1]);
+  await getPool().query("DELETE FROM outbox");
+  expect((await messaged("")).ids).toEqual([1, 2]);
+});
+
+it("messages nobody when the group makes no sense", async () => {
+  expect(await messaged("cancelled")).toEqual({
+    state: { error: "Pick who gets the message.", done: null },
+    ids: [],
+  });
 });

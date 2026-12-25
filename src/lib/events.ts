@@ -488,6 +488,8 @@ export async function canManageEvent(
 export const BROADCAST_MAX_LENGTH = 2000;
 export const BROADCASTS_PER_DAY = 3;
 
+export type BroadcastStatus = "confirmed" | "waitlisted";
+
 export type BroadcastResult =
   | { ok: true; recipients: number }
   | {
@@ -501,12 +503,13 @@ export type BroadcastResult =
         | "rate_limited";
     };
 
-// Queues the organizer's message to everyone confirmed or waitlisted. The text
+// Queues the organizer's message to everyone with one of statuses. The text
 // rides in each job's payload, so there is no broadcasts table.
 export async function queueBroadcast(
   userId: number,
   eventId: number,
   rawMessage: string,
+  statuses: BroadcastStatus[] = ["confirmed", "waitlisted"],
 ): Promise<BroadcastResult> {
   const message = rawMessage.trim();
   if (!message) return { ok: false, reason: "empty" };
@@ -539,7 +542,7 @@ export async function queueBroadcast(
              'event_broadcast:' || ${randomUUID()}::text || ':' || c.channel || ':' || r.id
       FROM rsvps r
       CROSS JOIN (VALUES ('email'), ('slack')) AS c(channel)
-      WHERE r.event_id = ${eventId} AND r.status IN ('confirmed', 'waitlisted')
+      WHERE r.event_id = ${eventId} AND r.status = ANY(${statuses}::text[])
       ORDER BY r.id, c.channel`);
     return { ok: true as const, recipients: recipients / 2 };
   });

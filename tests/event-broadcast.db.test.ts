@@ -75,6 +75,24 @@ describe("broadcastToAttendees", () => {
     });
   });
 
+  it("sends to one group, and says when that group is empty", async () => {
+    const { organizer, eventId } = await setup(2);
+    await getPool().query(
+      "UPDATE rsvps SET status = 'waitlisted' WHERE id = (SELECT min(id) FROM rsvps)",
+    );
+    expect(
+      await broadcastToAttendees(organizer, eventId, "Soon", ["waitlisted"]),
+    ).toEqual({ ok: true, done: "Sending to 1 person." });
+    expect(await queued()).toBe(2);
+    await getPool().query("UPDATE rsvps SET status = 'confirmed'");
+    expect(
+      await broadcastToAttendees(organizer, eventId, "Soon", ["waitlisted"]),
+    ).toEqual({
+      ok: true,
+      done: "Nobody is in that group any more, so nothing was sent.",
+    });
+  });
+
   it("asks for a message first", async () => {
     const { organizer, eventId } = await setup(1);
     expect(await broadcastToAttendees(organizer, eventId, "  ")).toEqual({

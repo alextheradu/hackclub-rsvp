@@ -83,6 +83,37 @@ describe("queueBroadcast", () => {
     );
   });
 
+  it("reaches only the statuses asked for, never someone who cancelled", async () => {
+    const { organizer, eventId } = await setup(1);
+    const ids: number[] = [];
+    for (const handle of ["going", "waiting", "waiting-too", "left"]) {
+      const made = await createRsvp(eventId, await makeUser(handle));
+      if ("error" in made) throw new Error(made.error);
+      ids.push(made.id);
+    }
+    await getPool().query(
+      "UPDATE rsvps SET status = 'cancelled' WHERE id = $1",
+      [ids[3]],
+    );
+    const reached = async (message: string) => [
+      ...new Set(
+        (await broadcastJobs())
+          .filter((job) => job.message === message)
+          .map((job) => job.rsvp_id),
+      ),
+    ];
+
+    expect(
+      await queueBroadcast(organizer, eventId, "Door code", ["confirmed"]),
+    ).toEqual({ ok: true, recipients: 1 });
+    expect(await reached("Door code")).toEqual([ids[0]]);
+
+    expect(
+      await queueBroadcast(organizer, eventId, "Hang tight", ["waitlisted"]),
+    ).toEqual({ ok: true, recipients: 2 });
+    expect(await reached("Hang tight")).toEqual([ids[1], ids[2]]);
+  });
+
   it("sends a second, identical broadcast instead of deduping it away", async () => {
     const { organizer, eventId } = await setup();
     await createRsvp(eventId, await makeUser("a"));

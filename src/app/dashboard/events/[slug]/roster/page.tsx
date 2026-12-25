@@ -34,7 +34,12 @@ async function Roster({
       roster={roster}
       counts={counts}
       recipients={
-        event.cancelled ? null : totals.confirmedCount + totals.waitlistedCount
+        event.cancelled
+          ? null
+          : {
+              confirmed: totals.confirmedCount,
+              waitlisted: totals.waitlistedCount,
+            }
       }
       canChange={!event.cancelled && !eventEnded(event, new Date())}
       canDelete={isAdminEmail(user.email)}

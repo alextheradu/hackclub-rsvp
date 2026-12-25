@@ -14,20 +14,56 @@ export function BroadcastForm({
   recipients,
 }: {
   slug: string;
-  recipients: number;
+  recipients: { confirmed: number; waitlisted: number };
 }) {
   const [text, setText] = useState("");
+  const [to, setTo] = useState("");
+  const [tries, setTries] = useState(0);
   const [state, formAction, pending] = useActionState(
     async (prev: BroadcastState, data: FormData) => {
       const next = await broadcastAction(slug, prev, data);
       if (!next.error) setText("");
+      setTries((count) => count + 1);
       return next;
     },
     INITIAL,
   );
 
+  const { confirmed, waitlisted } = recipients;
+  const groups = [
+    { value: "", label: "Everyone", count: confirmed + waitlisted },
+    { value: "confirmed", label: "Going", count: confirmed },
+    { value: "waitlisted", label: "Waitlist", count: waitlisted },
+  ];
+  const canPick = confirmed > 0 && waitlisted > 0;
+  const { count } =
+    groups.find((group) => canPick && group.value === to) ?? groups[0];
+
   return (
     <form action={formAction} className={form.form} aria-busy={pending}>
+      {canPick && (
+        <div className={form.field}>
+          <label className={form.label} htmlFor="broadcast-to">
+            To
+          </label>
+          <select
+            // React resets the form after every send, which would put this
+            // back on Everyone. A new select starts on what was picked.
+            key={tries}
+            id="broadcast-to"
+            name="to"
+            className={form.input}
+            defaultValue={to}
+            onChange={(event) => setTo(event.target.value)}
+          >
+            {groups.map((group) => (
+              <option key={group.value} value={group.value}>
+                {`${group.label} (${group.count})`}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className={form.field}>
         <label className={form.label} htmlFor="broadcast-message">
           Message
@@ -57,9 +93,9 @@ export function BroadcastForm({
         </p>
         <ConfirmButton
           label="Send"
-          confirmLabel={`Send to ${recipients} ${recipients === 1 ? "person" : "people"}?`}
+          confirmLabel={`Send to ${count} ${count === 1 ? "person" : "people"}?`}
           pendingLabel="Sending…"
-          ariaLabel="Send this message to everyone who RSVPed"
+          ariaLabel="Send this message"
           tone="primary"
         />
       </div>
