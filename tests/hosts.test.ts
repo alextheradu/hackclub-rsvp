@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { isAppHost, rewriteTarget } from "@/lib/hosts";
 
@@ -95,8 +96,12 @@ describe("rewriteTarget: hackclub.rsvp (apex, used for Slack unfurls)", () => {
   });
 
   it("never touches static files", () => {
-    expect(rewriteTarget("hackclub.rsvp", "/hackclub-flag.svg")).toBeNull();
-    expect(rewriteTarget("hackclub.rsvp", "/icon-rounded.svg")).toBeNull();
+    // A folder in public/ would be read as an event with that slug.
+    const files = readdirSync("public", { recursive: true, encoding: "utf8" });
+    expect(files).toContain("hackclub-flag.svg");
+    for (const file of files) {
+      expect(rewriteTarget("hackclub.rsvp", `/${file}`), file).toBeNull();
+    }
   });
 });
 

@@ -116,7 +116,7 @@ export function relief(d: ArrayLike<number>): Relief {
 // Tries a few times, then the hero does without that pose.
 const loadPose = (name: Pose) =>
   new Promise<Relief | null>((done) => {
-    const src = `/orpheus/${name}.png`,
+    const src = `/orpheus-${name}.png`,
       img = new Image();
     let tries = 0;
     img.onload = () => done(relief(readImage(img)));
@@ -634,17 +634,26 @@ export function mountHero(
   });
 
   const names: Pose[] = ["watching", "thumbs-up", "happy"];
-  void Promise.all([
-    Promise.all(names.map(loadPose)),
-    document.fonts.load(`700 20px ${voice}`),
-    document.fonts.load(`900 100px ${voice}`, WORD),
-  ]).then(([loaded]) => {
-    if (signal.aborted) return;
+  const drawings = Promise.all(names.map(loadPose)).then((loaded) => {
     loaded.forEach((r, i) => {
       poses[names[i]] = r;
     });
+  });
+  const start = () => {
+    if (signal.aborted) return;
     layout();
-    say.hidden = false;
+    // The speech bubble needs someone to say it.
+    say.hidden = !poses.watching;
     settle();
+  };
+  // Everything at once when the drawings are quick. When they are not, the word
+  // goes first: they must never leave the page empty.
+  void Promise.all([
+    Promise.race([drawings, new Promise((go) => setTimeout(go, 700))]),
+    document.fonts.load(`700 20px ${voice}`),
+    document.fonts.load(`900 100px ${voice}`, WORD),
+  ]).then(() => {
+    start();
+    if (!poses.watching) void drawings.then(start);
   });
 }
