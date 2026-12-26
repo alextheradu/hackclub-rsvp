@@ -188,6 +188,13 @@ export function emailSender(transport: MailTransport, from: string): Sender {
     if (!row.email) return;
     if (row.cancelled_at && job.kind !== "event_cancelled") return;
     if (!WANTED_STATUS[job.kind].includes(row.status)) return;
+    // A paused queue can hold a reminder past the event it is about.
+    if (
+      job.kind === "event_reminder" &&
+      row.starts_at &&
+      row.starts_at <= new Date()
+    )
+      return;
 
     // The link is only for people who are going, so the waitlist gets "Online".
     const online =

@@ -94,6 +94,15 @@ export async function markFailed(
   return "retry";
 }
 
+// Puts a claimed job back as if it had never been tried.
+export async function release(
+  id: number,
+  db: Queryable = getPool(),
+): Promise<void> {
+  await q(db).exec(sql`
+    UPDATE outbox SET attempts = attempts - 1, run_after = now() WHERE id = ${id}`);
+}
+
 export type DeadJobSummary = {
   channel: OutboxChannel;
   kind: string;

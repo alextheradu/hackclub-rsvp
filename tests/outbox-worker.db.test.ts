@@ -187,7 +187,11 @@ describe("runOutboxOnce", () => {
 
     async function queue(channel: OutboxChannel, count: number) {
       for (let i = 0; i < count; i++)
-        await enqueue(getPool(), { channel, kind: "event_changed", payload: {} });
+        await enqueue(getPool(), {
+          channel,
+          kind: "event_changed",
+          payload: {},
+        });
     }
 
     it("stops after one try and costs no job an attempt", async () => {
@@ -218,9 +222,7 @@ describe("runOutboxOnce", () => {
       const { rows } = await getPool().query(
         "SELECT attempts, status FROM outbox WHERE channel = 'email'",
       );
-      expect(rows).toEqual(
-        Array(3).fill({ attempts: 0, status: "pending" }),
-      );
+      expect(rows).toEqual(Array(3).fill({ attempts: 0, status: "pending" }));
     });
 
     it("sends the waiting jobs once the pause is over", async () => {

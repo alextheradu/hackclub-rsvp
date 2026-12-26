@@ -2,6 +2,7 @@ import {
   claimDue,
   markFailed,
   markSent,
+  release,
   type OutboxChannel,
   type OutboxJob,
 } from "@/lib/outbox";
@@ -23,22 +24,50 @@ function isPermanent(error: unknown): boolean {
   );
 }
 
+const PAUSE_MS = 60 * 60 * 1000;
+
+// The provider is refusing the whole account, not this one message, so every
+// other job would fail too and more tries only look worse.
+// shortcut: only knows Zoho's wording, add the new provider's when switching.
+function isAccountBlocked(error: unknown): boolean {
+  return (
+    error instanceof Error && /unusual sending activity/i.test(error.message)
+  );
+}
+
+// paused maps a blocked channel to when it may be tried again.
 export async function runOutboxOnce(
   senders: Senders,
   limit = 20,
+  paused = new Map<OutboxChannel, number>(),
 ): Promise<RunResult> {
+  const isPaused = (c: OutboxChannel) => (paused.get(c) ?? 0) > Date.now();
   const channels = (Object.keys(senders) as OutboxChannel[]).filter(
-    (c) => senders[c],
+    (c) => senders[c] && !isPaused(c),
   );
   const jobs = await claimDue(limit, channels);
   const result: RunResult = { sent: 0, retried: 0, dead: 0 };
 
   for (const job of jobs) {
+    if (isPaused(job.channel)) {
+      await release(job.id);
+      result.retried++;
+      continue;
+    }
     try {
       await senders[job.channel]!(job);
       await markSent(job.id);
       result.sent++;
     } catch (error) {
+      if (isAccountBlocked(error)) {
+        paused.set(job.channel, Date.now() + PAUSE_MS);
+        await release(job.id);
+        result.retried++;
+        console.warn(
+          `outbox: ${job.channel} paused for an hour, the provider blocked the account: ${(error as Error).message.slice(0, 500)}`,
+        );
+        continue;
+      }
       const outcome = await markFailed(
         job,
         error,
@@ -70,13 +99,18 @@ const globalForWorker = globalThis as unknown as {
 export function startOutboxWorker(senders: Senders, intervalMs = 10_000): void {
   if (globalForWorker.__outboxTimer) return;
   let running = false;
+  const paused = new Map<OutboxChannel, number>();
   globalForWorker.__outboxTimer = setInterval(async () => {
     if (running) return;
     running = true;
     try {
       await queueReminders();
       await queueFeedbackRequests();
-      const { sent, retried, dead } = await runOutboxOnce(senders);
+      const { sent, retried, dead } = await runOutboxOnce(
+        senders,
+        undefined,
+        paused,
+      );
       if (retried || dead)
         console.warn(`outbox: ${sent} sent, ${retried} retrying, ${dead} dead`);
     } catch (error) {
