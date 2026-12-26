@@ -85,6 +85,7 @@ describe("rewriteTarget: hackclub.rsvp (apex, used for Slack unfurls)", () => {
       "/",
       "/login",
       "/logout",
+      "/lander",
       "/dashboard",
       "/dashboard/events/new",
       "/oauth/callback",

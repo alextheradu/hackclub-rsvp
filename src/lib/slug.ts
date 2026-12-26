@@ -25,6 +25,7 @@ const RESERVED = new Set([
   "oauth",
   "docs",
   "feedback",
+  "lander",
 ]);
 // A sub-RSVP lives at <parent>/<slug>, so its slug must not be a page that
 // already exists under an event, publicly or in the dashboard.

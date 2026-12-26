@@ -56,7 +56,13 @@ describe("proxy: the landing page for someone already signed in", () => {
   });
 
   it("leaves every other page alone, signed in or not", () => {
-    for (const path of ["/docs", "/dashboard", "/login", "/feedback"]) {
+    for (const path of [
+      "/docs",
+      "/dashboard",
+      "/login",
+      "/feedback",
+      "/lander",
+    ]) {
       const res = visit(`https://hackclub.rsvp${path}`, session());
       expect(res.headers.get("location")).toBeNull();
     }

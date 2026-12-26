@@ -29,6 +29,7 @@ const RESERVED = [
   "oauth",
   "docs",
   "feedback",
+  "lander",
 ];
 
 describe("validateSlug", () => {
