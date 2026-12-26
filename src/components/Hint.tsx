@@ -14,7 +14,9 @@ function fit(event: SyntheticEvent<HTMLSpanElement>) {
   const hint = event.currentTarget;
   const tip = hint.lastElementChild as HTMLElement;
   const over =
-    hint.getBoundingClientRect().left - 8 + tip.offsetWidth -
+    hint.getBoundingClientRect().left -
+    8 +
+    tip.offsetWidth -
     (document.documentElement.clientWidth - 16);
   hint.style.setProperty("--shift", `${Math.max(0, over)}px`);
 }

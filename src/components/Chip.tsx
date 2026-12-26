@@ -2,12 +2,7 @@ import type { ReactNode } from "react";
 import styles from "./Chip.module.css";
 
 export type ChipTone =
-  | "neutral"
-  | "green"
-  | "yellow"
-  | "cyan"
-  | "orange"
-  | "red";
+  "neutral" | "green" | "yellow" | "cyan" | "orange" | "red";
 
 type Props = {
   tone?: ChipTone;

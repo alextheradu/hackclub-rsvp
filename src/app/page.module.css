@@ -1,126 +1,280 @@
 .page {
+  --gutter: clamp(20px, 5vw, 72px);
+  --red: #ec3750;
+  --red-lit: #f4495f;
+  --on-red: #fff;
+  --chalk: #f1f1f2;
   position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  min-height: 100svh;
+  background: #0e0e0f;
+  color: var(--chalk);
+  font-size: 17px;
+  line-height: 1.55;
 }
 
-.background {
+.wrap {
+  width: 100%;
+  max-width: 1560px;
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.top {
   position: absolute;
-  inset: 0;
-  z-index: 0;
+  z-index: 4;
+  inset: 0 0 auto;
 }
 
-.scrim {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(0, 0, 0, 0.7) 0%,
-    rgba(0, 0, 0, 0.2) 70%
-  );
-  pointer-events: none;
-}
-
-.header,
-.hero,
-.footer {
-  position: relative;
-  z-index: 2;
-}
-
-.footer {
-  padding: 20px 24px;
-  text-align: center;
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-
-.footer a {
-  color: var(--foreground);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.footer a:hover {
-  color: var(--accent);
-}
-
-.header {
+.top nav {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 20px 24px;
+  justify-content: flex-end;
+  gap: 28px;
+  height: 80px;
 }
 
-.brand {
-  font-family: var(--font-mono);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+.top a {
+  font-size: 16px;
+  font-weight: 500;
 }
 
-.brand span {
-  color: var(--accent);
+.top a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
 }
 
+.main,
 .hero {
   flex: 1;
   display: flex;
   flex-direction: column;
+}
+
+.hero {
+  min-height: 640px;
+}
+
+/* The canvas is measured from this box, so it must fill what the text leaves. */
+.field {
+  position: relative;
+  flex: 1;
+  min-height: 440px;
+  touch-action: pan-y;
+}
+
+.field canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Orpheus's speech bubble. The script places its right edge at their mouth. */
+.say {
+  position: absolute;
+  z-index: 3;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 24px;
-  padding: 24px;
-  text-align: center;
+  gap: 14px;
+  min-height: 54px;
+  padding: 11px 12px 11px 20px;
+  border-radius: 20px 24px 19px 23px / 23px 19px 24px 20px;
+  background: var(--chalk);
+  color: #121214;
+  font: 700 20px/1.2 var(--font-orpheus);
+  white-space: nowrap;
+  transform: translate(-100%, -50%);
 }
 
-.title {
-  font-size: clamp(2.25rem, 7vw, 4.5rem);
-  line-height: 1.05;
-  letter-spacing: -0.04em;
-  max-width: 14ch;
+.say[hidden],
+.say a[hidden] {
+  display: none;
 }
 
-.title em {
-  font-style: normal;
-  color: var(--accent);
+.say:has(a[hidden]) {
+  padding-right: 20px;
 }
 
-.cta {
+.say::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(100% - 2px);
+  width: 17px;
+  height: 20px;
+  margin-top: -9px;
+  background: inherit;
+  clip-path: polygon(0 0, 100% 62%, 0 100%);
+}
+
+/* The font sits high in its line. */
+.say p {
+  padding-top: 3px;
+}
+
+.say a {
+  padding: 11px 17px 8px;
+  border-radius: 13px 15px 12px 14px;
+  background: var(--red);
+  color: var(--on-red);
+  font: 700 18px/1 var(--font-orpheus);
+  text-decoration: none;
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease;
+}
+
+.say a:hover {
+  background: var(--red-lit);
+}
+
+.say a:active {
+  transform: translateY(2px);
+}
+
+.pitch {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 24px 64px;
+  padding-block: 36px clamp(20px, 4vh, 44px);
+}
+
+.pitch h1 {
+  font-size: clamp(42px, 5.4vw, 80px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
+
+.pitch p {
+  max-width: 44ch;
+  color: #cfcfd3;
+  font-size: 18px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.primary,
+.secondary {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  height: 48px;
-  padding: 0 24px 0 20px;
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: #fff;
-  font-weight: 600;
-  transition: background 150ms ease;
+  min-height: 54px;
+  padding: 8px 26px;
+  border-radius: 10px;
+  font-weight: 500;
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
 }
 
-.cta:hover {
-  background: var(--accent-hover);
+.primary {
+  background: var(--red);
+  color: var(--on-red);
 }
 
-.ctaIcon {
-  width: auto;
-  height: 22px;
-  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+.primary:hover {
+  background: var(--red-lit);
 }
 
-.cta:hover .ctaIcon {
-  transform: scale(1.1);
+.secondary {
+  box-shadow: inset 0 0 0 2px #3b3b41;
+}
+
+.secondary:hover {
+  box-shadow: inset 0 0 0 2px var(--chalk);
+}
+
+.primary img {
+  /* The mark is white; on a light hat color it follows the text. */
+  filter: var(--mark, none);
+}
+
+.primary:active,
+.secondary:active {
+  transform: translateY(2px);
+}
+
+.page :focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+.footer {
+  padding-bottom: 24px;
+  color: #a1a1aa;
+  font-size: 14px;
+}
+
+.footer a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.footer a:hover {
+  color: var(--chalk);
+}
+
+@media (max-width: 767px) {
+  .field {
+    min-height: 520px;
+  }
+
+  .pitch {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 24px;
+  }
+
+  .pitch p {
+    font-size: 17px;
+  }
+
+  /* Above Orpheus instead of beside them. */
+  .say {
+    min-height: 48px;
+    padding: 8px 9px 8px 16px;
+    font-size: 17px;
+    transform: translate(-50%, -100%);
+  }
+
+  .say:has(a[hidden]) {
+    padding-right: 16px;
+  }
+
+  .say::after {
+    top: calc(100% - 2px);
+    left: 62%;
+    width: 20px;
+    height: 15px;
+    margin: 0;
+    clip-path: polygon(0 0, 100% 0, 55% 100%);
+  }
+
+  .say a {
+    padding: 10px 14px 7px;
+    font-size: 16px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ctaIcon {
+  .say a,
+  .primary,
+  .secondary {
     transition: none;
-  }
-
-  .cta:hover .ctaIcon {
-    transform: none;
   }
 }

@@ -1,10 +1,17 @@
 import type { Metadata } from "next";
+import { Grandstander } from "next/font/google";
 import Image from "next/image";
-import styles from "./page.module.css";
 import HackClubBanner from "@/components/HackClubBanner";
-import SideRays from "@/components/SideRays/SideRays";
 import { rootDomain } from "@/lib/domain";
 import { homePreviewUrl } from "@/lib/link-preview";
+import { Hero } from "./_landing/Hero";
+import styles from "./page.module.css";
+
+// Orpheus's own voice: the numbers and the speech bubble.
+const orpheus = Grandstander({
+  subsets: ["latin"],
+  variable: "--font-orpheus",
+});
 
 export const metadata: Metadata = {
   openGraph: {
@@ -19,51 +26,41 @@ export const metadata: Metadata = {
 
 export default function Home() {
   return (
-    <div className={styles.page} data-no-overscroll>
+    <div className={`${styles.page} ${orpheus.variable}`} data-no-overscroll>
       <HackClubBanner />
-      <div className={styles.background}>
-        <SideRays
-          rayColor1="#ff8fa0"
-          rayColor2="#ec3750"
-          origin="top-left"
-          speed={3.7}
-          intensity={2.75}
-          spread={2.65}
-          density={6}
-          followMouse={true}
-          blend={0.43}
-          sharpness={0.14}
-          tilt={8}
-          falloff={1.05}
-          glow={2}
-          saturation={1.1}
-          mouseInfluence={0.59}
-        />
-      </div>
-      <div className={styles.scrim} />
-
-      {/* <header className={styles.header}>
-        <span className={styles.brand}>
-          hackclub<span>.rsvp</span>
-        </span>
-      </header> */}
-      <main className={styles.hero}>
-        <h1 className={styles.title}>
-          One RSVP for every <em>Hack Club</em> event.
-        </h1>
-        <a className={styles.cta} href="/login">
-          <Image
-            className={styles.ctaIcon}
-            src="/hackclub-mark.svg"
-            alt=""
-            width={14}
-            height={23}
-            unoptimized
-          />
-          Sign in with Hack Club
-        </a>
+      <header className={styles.top}>
+        <nav className={styles.wrap} aria-label="Main">
+          <a href="/docs">Docs</a>
+          <a href="/login">Sign in</a>
+        </nav>
+      </header>
+      <main className={styles.main}>
+        <Hero>
+          <h1>RSVPs for Hack Club events</h1>
+          <div>
+            <p>
+              Make a page and share the link. When someone cancels, the next in
+              line gets the spot.
+            </p>
+            <div className={styles.actions}>
+              <a className={styles.primary} href="/login">
+                <Image
+                  src="/hackclub-mark.svg"
+                  alt=""
+                  width={13}
+                  height={21}
+                  unoptimized
+                />
+                Sign in with Hack Club
+              </a>
+              <a className={styles.secondary} href="/docs">
+                Read the docs
+              </a>
+            </div>
+          </div>
+        </Hero>
       </main>
-      <footer className={styles.footer}>
+      <footer className={`${styles.wrap} ${styles.footer}`}>
         Made by{" "}
         <a
           href="https://alexradu.co/"

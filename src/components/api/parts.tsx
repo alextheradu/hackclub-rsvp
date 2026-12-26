@@ -1,5 +1,7 @@
-import { ENDPOINTS, type Method } from "@/lib/api/endpoints";
+import type { ReactNode } from "react";
+import type { Method } from "@/lib/api/endpoints";
 import styles from "@/app/docs/page.module.css";
+import { CopyButton } from "./CopyButton";
 
 export function MethodTag({ method }: { method: Method }) {
   return (
@@ -9,43 +11,40 @@ export function MethodTag({ method }: { method: Method }) {
   );
 }
 
+// Enough to color the JSON, shell, HTML and JavaScript in the docs: comments,
+// keys, strings, then fixed words and numbers.
+const KINDS = ["comment", "key", "string", "word"] as const;
+const TOKENS =
+  /((?<=^|\s)\/\/.*)|("[^"\n]*"(?=\s*:))|("[^"]*"|'[^']*'|`[^`]*`)|((?<!\.)\b(?:true|false|null|const|let|do|while|for|of|if|throw|new|await|return|function|import|from|\d+)\b)/gm;
+
+export function paint(code: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  let end = 0;
+  for (const match of code.matchAll(TOKENS)) {
+    const kind = KINDS[match.slice(1).findIndex(Boolean)];
+    out.push(
+      code.slice(end, match.index),
+      <span key={match.index} className={styles[kind]}>
+        {match[0]}
+      </span>,
+    );
+    end = match.index + match[0].length;
+  }
+  out.push(code.slice(end));
+  return out;
+}
+
 export function Code({ label, children }: { label: string; children: string }) {
   return (
     <figure className={styles.code}>
-      <figcaption className={styles.codeLabel}>{label}</figcaption>
+      <figcaption className={styles.codeLabel}>
+        {label}
+        <CopyButton />
+      </figcaption>
       {/* Focusable so keyboard users can scroll long lines. */}
       <pre tabIndex={0}>
-        <code>{children}</code>
+        <code>{paint(children)}</code>
       </pre>
     </figure>
-  );
-}
-
-export function EndpointTable() {
-  return (
-    <div className={styles.tableWrap}>
-      <table className={styles.table}>
-        <thead>
-          <tr>
-            <th scope="col">Endpoint</th>
-            <th scope="col">Auth</th>
-            <th scope="col">What it does</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ENDPOINTS.map(({ method, path, auth, what, anchor }) => (
-            <tr key={method + path}>
-              <td className={styles.nowrap}>
-                <MethodTag method={method} /> <code>{path}</code>
-              </td>
-              <td className={styles.nowrap}>{auth}</td>
-              <td>
-                <a href={`#${anchor}`}>{what}</a>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }

@@ -4,12 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import "./SideRays.css";
 
 type Origin =
-  | "top-right"
-  | "top-left"
-  | "bottom-right"
-  | "bottom-left"
-  | "right"
-  | "left";
+  "top-right" | "top-left" | "bottom-right" | "bottom-left" | "right" | "left";
 
 export interface SideRaysProps {
   rayColor1?: string;

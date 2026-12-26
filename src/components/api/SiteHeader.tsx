@@ -13,9 +13,6 @@ export function SiteHeader() {
           <a href="/api/v1/openapi.json" className={styles.topLink}>
             OpenAPI
           </a>
-          <a href="/api/v1/feed.xml" className={styles.topLink}>
-            RSS
-          </a>
           <a href="/dashboard" className={styles.topLink}>
             Dashboard
           </a>

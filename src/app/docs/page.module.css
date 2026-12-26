@@ -1,4 +1,6 @@
 .page {
+  /* Wide enough for the text and its code side by side. */
+  --container: 1360px;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -20,7 +22,7 @@
   justify-content: space-between;
   max-width: var(--container);
   margin: 0 auto;
-  padding: 14px 24px;
+  padding: 14px 32px;
 }
 
 .brand {
@@ -49,42 +51,106 @@
 }
 
 .main {
-  width: 100%;
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 64px 24px 120px;
-  font-size: var(--text-base);
+  min-width: 0;
+  padding: 0 0 160px;
+  font-size: 1rem;
   line-height: 1.6;
 }
 
-.title {
-  font-size: clamp(2rem, 6vw, 3rem);
-  line-height: 1.08;
-  letter-spacing: -0.035em;
+/* The opening: the big word beside what the docs are for. */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 32px 72px;
+  width: 100%;
+  max-width: var(--container);
+  margin: 0 auto;
+  padding: 40px 32px 24px;
+}
+
+.big {
+  position: relative;
+  height: clamp(130px, 21vw, 300px);
+  font-family: var(--font-rounded);
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.big canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pitch h1 {
+  font-size: clamp(2.25rem, 3.5vw, 3.125rem);
+  font-weight: 500;
+  line-height: 1.02;
+  letter-spacing: -0.05em;
   text-wrap: balance;
 }
 
-.lede {
-  max-width: 58ch;
+.pitch p {
+  max-width: 44ch;
   margin-top: 16px;
   color: var(--muted);
-  font-size: var(--text-lg);
+  font-size: 1.0625rem;
   line-height: 1.5;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.primary,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 6px 22px;
+  border-radius: 10px;
+  font-weight: 500;
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.primary {
+  background: #ec3750;
+  color: #fff;
+}
+
+.primary:hover {
+  background: #f4495f;
+}
+
+.secondary {
+  box-shadow: inset 0 0 0 2px var(--line-strong);
+}
+
+.secondary:hover {
+  box-shadow: inset 0 0 0 2px var(--foreground);
+}
+
+.primary:active,
+.secondary:active {
+  transform: translateY(2px);
 }
 
 .layout {
   display: grid;
-  grid-template-columns: 168px minmax(0, 1fr);
-  gap: 56px;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 64px;
   width: 100%;
   max-width: var(--container);
   margin: 0 auto;
-  padding: 0 24px;
-}
-
-.withSidebar {
-  max-width: none;
-  padding-inline: 0;
+  padding: 0 32px;
 }
 
 .sidebar {
@@ -93,83 +159,316 @@
   align-self: start;
   max-height: calc(100dvh - 53px);
   overflow-y: auto;
-  padding: 72px 0 32px;
+  padding: 40px 0 32px;
   font-size: var(--text-sm);
+  scrollbar-width: none;
 }
 
+/* The trunk runs down the left of it, fading out at the end. */
 .menu {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
+  --row: 32px;
+  --line: oklch(0.36 0.006 285);
+  --red: #ec3750;
+  position: relative;
+  padding-left: 14px;
 }
 
-.menu ul {
-  list-style: none;
+.menu::before {
+  content: "";
+  position: absolute;
+  inset: 12px auto 0 0;
+  width: 1.5px;
+  background: linear-gradient(var(--line) 70%, transparent);
+}
+
+.group {
+  position: relative;
+}
+
+/* The piece of trunk at the group being read. */
+.group::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  left: -14px;
+  width: 1.5px;
+  height: 18px;
+  background: var(--red);
+  transform: scaleY(0);
+  transition: transform 320ms var(--ease-out);
+}
+
+.group[data-reading="true"]::before {
+  transform: none;
 }
 
 .groupLabel {
-  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px 0 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.groupLabel:hover,
+.group[data-reading="true"] .groupLabel {
   color: var(--foreground);
-  font-weight: 600;
+}
+
+.groupLabel svg {
+  color: var(--faint);
+  transition: transform 320ms var(--ease-out);
+}
+
+.groupLabel[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 320ms var(--ease-out);
+}
+
+.fold[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+.fold ul {
+  position: relative;
+  min-height: 0;
+  margin-left: 11px;
+  overflow: hidden;
+  list-style: none;
+}
+
+/* A branch: down from the one above, then around the corner to its own link.
+   The long red one runs from the group to the section being read. */
+.fold li::before,
+.fold ul::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 17px;
+  border: solid var(--line);
+  border-width: 0 0 1.5px 1.5px;
+  border-bottom-left-radius: 10px;
+}
+
+.fold li {
+  position: relative;
+  padding-left: 24px;
+}
+
+.fold li::before {
+  bottom: calc(var(--row) / 2);
+  height: calc(var(--row) + 12px);
+}
+
+.fold li:last-child {
+  margin-bottom: 10px;
+}
+
+.fold ul::before {
+  z-index: 1;
+  top: 0;
+  height: calc((var(--at) + 0.5) * var(--row));
+  border-color: var(--red);
+  transition:
+    height 380ms var(--ease-out),
+    opacity 200ms ease;
+}
+
+/* Glides to the section being read, together with the red line. */
+.fold ul::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 0;
+  left: 24px;
+  height: calc(var(--row) - 2px);
+  border-radius: 8px;
+  background: var(--surface);
+  transform: translateY(calc(var(--at) * var(--row)));
+  transition:
+    transform 380ms var(--ease-out),
+    opacity 200ms ease;
+}
+
+.group[data-reading="false"] ul::before {
+  height: 0;
+  opacity: 0;
+}
+
+.group[data-reading="false"] ul::after {
+  opacity: 0;
 }
 
 .menu a {
-  display: block;
-  padding: 4px 0;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: var(--row);
+  padding: 0 10px;
+  border-radius: 8px;
   color: var(--muted);
   transition: color 120ms ease;
 }
 
-.menu a:hover {
+.menu a:hover,
+.menu a[aria-current] {
   color: var(--foreground);
 }
 
-.menu a[aria-current] {
-  color: var(--accent);
+.menu .method {
+  font-size: 0.6875rem;
 }
 
 .menuButton {
   display: none;
 }
 
+.section,
+.subsection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: 28px 56px;
+  /* Clears the sticky bar when jumped to. */
+  scroll-margin-top: 53px;
+}
+
 .section {
+  margin-top: 64px;
+  padding-top: 40px;
+  border-top: 1px solid var(--border);
+}
+
+.main > .section:first-child {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.subsection {
+  margin-top: 48px;
+}
+
+.text,
+.stick {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  margin-top: 72px;
-  /* Clears the sticky bar when jumped to. */
-  scroll-margin-top: 80px;
+  min-width: 0;
 }
 
-.h2 {
-  font-size: var(--text-xl);
-  line-height: 1.2;
+.side {
+  min-width: 0;
+}
+
+/* Stays beside the text it belongs to. */
+.stick {
+  position: sticky;
+  top: 85px;
+}
+
+.wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.text h2 {
+  font-size: 2.25rem;
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+}
+
+.text h3 {
+  font-size: 1.375rem;
+  font-weight: 500;
+  line-height: 1.3;
   letter-spacing: -0.02em;
 }
 
-.h3 {
-  margin-top: 16px;
-  font-size: var(--text-lg);
-  line-height: 1.3;
-  letter-spacing: -0.01em;
+.more {
+  border-block: 1px solid var(--border);
 }
 
-.section p,
-.section li,
-.section dd {
-  max-width: 68ch;
+.more + .more {
+  margin-top: -17px;
+}
+
+.more summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 0;
+  color: var(--foreground);
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+
+.more summary::-webkit-details-marker {
+  display: none;
+}
+
+.more summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin: -4px 4px 0 0;
+  border: solid var(--faint);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.more[open] summary::after {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+
+.more summary:hover::after {
+  border-color: var(--foreground);
+}
+
+.more > div {
+  padding-bottom: 20px;
+}
+
+.more .fields {
+  padding: 0;
+  border: 0;
+}
+
+.text p,
+.text li,
+.text dd {
+  max-width: 64ch;
   color: var(--muted);
 }
 
-.section strong {
+.text strong {
   color: var(--foreground);
   font-weight: 600;
 }
 
-.section p a,
-.section li a,
-.section dd a,
-.section dt a,
+.text p a,
+.text li a,
+.text dd a,
+.text dt a,
 .table td a {
   color: var(--foreground);
   text-decoration: underline;
@@ -178,22 +477,22 @@
   transition: text-decoration-color 120ms ease;
 }
 
-.section p a:hover,
-.section li a:hover,
-.section dd a:hover,
-.section dt a:hover,
+.text p a:hover,
+.text li a:hover,
+.text dd a:hover,
+.text dt a:hover,
 .table td a:hover {
   text-decoration-color: var(--accent);
 }
 
-.section code {
+.text code {
   font-family: var(--font-mono);
   font-size: 0.875em;
 }
 
-.section p code,
-.section li code,
-.section dl code,
+.text p code,
+.text li code,
+.text dl code,
 .table code {
   padding: 2px 6px;
   border-radius: 6px;
@@ -205,8 +504,8 @@
 .steps {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-left: 1.4em;
+  gap: 10px;
+  padding-left: 1.5em;
 }
 
 .steps li::marker {
@@ -249,63 +548,103 @@
 }
 
 .code {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  min-width: 0;
+  border-radius: 12px;
   background: var(--surface);
   overflow: hidden;
 }
 
 .codeLabel {
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 10px 0 18px;
   color: var(--faint);
-  font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
 
+.copy {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.copy:hover {
+  background: var(--raised);
+  color: var(--foreground);
+}
+
 .code pre {
-  padding: 16px;
-  overflow-x: auto;
+  max-height: 460px;
+  padding: 8px 18px 18px;
+  overflow: auto;
   color: var(--foreground);
   font-family: var(--font-mono);
-  font-size: 0.875rem;
-  line-height: 1.6;
+  font-size: 0.8125rem;
+  line-height: 1.65;
   tab-size: 2;
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
 }
 
 .code pre:focus-visible {
   outline-offset: -2px;
 }
 
+.comment {
+  color: var(--faint);
+}
+
+.string {
+  color: var(--green);
+}
+
+.word {
+  color: var(--orange);
+}
+
 .warning {
-  max-width: none !important;
-  padding: 14px 18px;
-  border: 1px solid color-mix(in oklch, var(--yellow) 35%, transparent);
-  border-radius: var(--radius-card);
-  background: color-mix(in oklch, var(--yellow) 6%, transparent);
+  padding-left: 0;
 }
 
 .fields {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 10px 24px;
-  padding: 16px 0;
-  border-block: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
 }
 
 .fields dt {
-  white-space: nowrap;
+  margin-top: 14px;
+  color: var(--foreground);
+}
+
+.fields dt:first-child {
+  margin-top: 0;
+}
+
+.fields dt code {
+  padding: 0 !important;
+  background: none !important;
+}
+
+.fields dd {
+  margin-top: 2px;
 }
 
 .tableWrap {
   overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
 }
 
 .table {
   width: 100%;
-  min-width: 600px;
   border-collapse: collapse;
   font-size: var(--text-sm);
   line-height: 1.5;
@@ -313,7 +652,7 @@
 
 .table th,
 .table td {
-  padding: 10px 16px;
+  padding: 10px 24px 10px 0;
   text-align: left;
   vertical-align: top;
 }
@@ -329,19 +668,23 @@
   color: var(--muted);
 }
 
-/* The method already sets a path apart, so it needs no box. */
-.table .method + code {
-  margin-left: 4px;
-  padding: 0;
-  background: none;
-}
-
 .nowrap {
   white-space: nowrap;
 }
 
 .mono {
   font-family: var(--font-mono);
+}
+
+@media (max-width: 1160px) {
+  .section,
+  .subsection {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stick {
+    position: static;
+  }
 }
 
 @media (max-width: 860px) {
@@ -353,7 +696,7 @@
     top: 49px;
     z-index: 9;
     max-height: none;
-    margin: 0 -24px;
+    margin: 0 -32px;
     padding: 0;
     border-bottom: 1px solid var(--border);
     background: var(--background);
@@ -366,7 +709,7 @@
     justify-content: space-between;
     width: 100%;
     min-height: 44px;
-    padding: 0 24px;
+    padding: 0 32px;
     border: 0;
     background: none;
     color: var(--foreground);
@@ -381,20 +724,42 @@
   .menu {
     display: none;
     max-height: calc(100dvh - 93px);
-    padding: 8px 24px 24px;
+    padding: 8px 32px 24px;
     overflow-y: auto;
   }
 
   .menu[data-open="true"] {
-    display: flex;
+    display: block;
   }
 
-  .menu a {
-    padding: 8px 0;
+  .menu {
+    --row: 42px;
+  }
+
+  .menu::before,
+  .group::before {
+    left: 32px;
+  }
+
+  .group {
+    padding-left: 14px;
+  }
+
+  .group::before {
+    left: 0;
+  }
+
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 28px;
+  }
+
+  .big {
+    height: 32vw;
   }
 
   .section {
-    scroll-margin-top: 116px;
+    scroll-margin-top: 94px;
   }
 }
 
@@ -404,15 +769,16 @@
   }
 
   .main {
-    padding: 40px 16px 80px;
+    padding: 0 0 80px;
   }
 
-  .layout {
-    padding: 0 16px;
+  .layout,
+  .hero {
+    padding-inline: 16px;
   }
 
-  .withSidebar {
-    padding-inline: 0;
+  .menu::before {
+    left: 16px;
   }
 
   .sidebar {
@@ -426,21 +792,24 @@
   }
 
   .section {
-    margin-top: 56px;
+    margin-top: 48px;
+    padding-top: 32px;
   }
 
-  .fields {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-
-  .fields dd {
-    margin-bottom: 10px;
+  /* The meaning goes under its status and code. */
+  .table td:last-child {
+    min-width: 220px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .page {
     scroll-behavior: auto;
+  }
+
+  .menu *,
+  .menu *::before,
+  .menu *::after {
+    transition: none;
   }
 }
