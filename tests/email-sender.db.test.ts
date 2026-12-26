@@ -97,6 +97,28 @@ describe("emailSender", () => {
     expect(transport.sent).toHaveLength(0);
   });
 
+  it("drops a reminder that was held up until after the event started", async () => {
+    const { ada, eventId } = await setup();
+    const rsvp = await createRsvp(eventId, ada);
+    if (!("id" in rsvp)) throw new Error("expected an RSVP");
+    await getPool().query("DELETE FROM outbox");
+    await getPool().query(
+      "UPDATE events SET starts_at = now() - interval '1 minute' WHERE id = $1",
+      [eventId],
+    );
+    await enqueue(getPool(), {
+      channel: "email",
+      kind: "event_reminder",
+      payload: { rsvpId: rsvp.id },
+    });
+    const transport = fakeTransport();
+    const result = await runOutboxOnce({
+      email: emailSender(transport, "a@b.c"),
+    });
+    expect(result.sent).toBe(1);
+    expect(transport.sent).toHaveLength(0);
+  });
+
   async function attachDomain(
     eventId: number,
     status: string,

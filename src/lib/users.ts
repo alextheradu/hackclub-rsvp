@@ -109,6 +109,13 @@ export async function upsertUser(
   return { id: Number(row.id), isNew: row.is_new, banned: row.banned };
 }
 
+// They used the sign-up button, rather than signing in to RSVP.
+export async function markSignedUp(userId: number): Promise<void> {
+  await q().exec(sql`
+    UPDATE users SET signed_up_at = now()
+    WHERE id = ${userId} AND signed_up_at IS NULL`);
+}
+
 // People who haven't signed in since names started coming from Slack, who
 // only ever RSVPed through the API, or whose Slack lookup failed at login.
 // shortcut: a Slack ID that never resolves is asked about again on later

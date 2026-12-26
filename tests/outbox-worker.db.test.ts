@@ -9,7 +9,7 @@ import {
   vi,
 } from "vitest";
 import { closePool, getPool } from "@/lib/db";
-import { enqueue, type OutboxJob } from "@/lib/outbox";
+import { enqueue, type OutboxChannel, type OutboxJob } from "@/lib/outbox";
 import { runOutboxOnce } from "@/lib/outbox-worker";
 import { SlackError } from "@/lib/slack";
 import { runMigrations } from "../scripts/migrate.mjs";
@@ -176,5 +176,69 @@ describe("runOutboxOnce", () => {
       "SELECT attempts, status FROM outbox",
     );
     expect(rows[0]).toEqual({ attempts: 0, status: "pending" });
+  });
+
+  describe("when the mail provider blocks the whole account", () => {
+    const blocked = () => {
+      throw new Error(
+        "Message failed: 550 5.4.6 Unusual sending activity detected.",
+      );
+    };
+
+    async function queue(channel: OutboxChannel, count: number) {
+      for (let i = 0; i < count; i++)
+        await enqueue(getPool(), { channel, kind: "event_changed", payload: {} });
+    }
+
+    it("stops after one try and costs no job an attempt", async () => {
+      await queue("email", 3);
+      await queue("slack", 1);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const email = vi.fn(async () => blocked());
+      const slack = vi.fn(async () => {});
+      const paused = new Map<OutboxChannel, number>();
+      try {
+        expect(await runOutboxOnce({ email, slack }, 20, paused)).toEqual({
+          sent: 1,
+          retried: 3,
+          dead: 0,
+        });
+        // Still paused, so the next run doesn't touch the provider.
+        expect(await runOutboxOnce({ email, slack }, 20, paused)).toEqual({
+          sent: 0,
+          retried: 0,
+          dead: 0,
+        });
+        expect(warn).toHaveBeenCalledTimes(1);
+      } finally {
+        warn.mockRestore();
+      }
+      expect(email).toHaveBeenCalledTimes(1);
+      expect(slack).toHaveBeenCalledTimes(1);
+      const { rows } = await getPool().query(
+        "SELECT attempts, status FROM outbox WHERE channel = 'email'",
+      );
+      expect(rows).toEqual(
+        Array(3).fill({ attempts: 0, status: "pending" }),
+      );
+    });
+
+    it("sends the waiting jobs once the pause is over", async () => {
+      await queue("email", 2);
+      const paused = new Map<OutboxChannel, number>();
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        await runOutboxOnce({ email: async () => blocked() }, 20, paused);
+      } finally {
+        warn.mockRestore();
+      }
+      const waitMs = paused.get("email")! - Date.now();
+      expect(waitMs).toBeGreaterThan(59 * 60_000);
+      expect(waitMs).toBeLessThanOrEqual(60 * 60_000);
+
+      paused.set("email", Date.now() - 1);
+      const result = await runOutboxOnce({ email: async () => {} }, 20, paused);
+      expect(result).toEqual({ sent: 2, retried: 0, dead: 0 });
+    });
   });
 });

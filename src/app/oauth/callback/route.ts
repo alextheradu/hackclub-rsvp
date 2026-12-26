@@ -19,7 +19,7 @@ import {
   signSession,
 } from "@/lib/session";
 import { fetchSlackProfile } from "@/lib/slack";
-import { upsertUser } from "@/lib/users";
+import { markSignedUp, upsertUser } from "@/lib/users";
 
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
 
@@ -109,9 +109,13 @@ export async function GET(request: Request) {
     );
   }
 
-  // Organizers only; also catches a Slack ID added since they made their org.
-  // A missed invite shouldn't block signing in.
+  const rawReturnTo = store.get("hca_return_to")?.value ?? null;
+
+  // Not people signing in to RSVP: their returnTo is the event's page, while
+  // the sign-up button's is the plain dashboard. Also catches a Slack ID added
+  // since they signed up. A missed invite shouldn't block signing in.
   try {
+    if (rawReturnTo === "/dashboard") await markSignedUp(uid);
     await inviteOrganizers({ userId: uid });
   } catch (error) {
     console.error(
@@ -120,7 +124,6 @@ export async function GET(request: Request) {
     );
   }
 
-  const rawReturnTo = store.get("hca_return_to")?.value ?? null;
   // Checked again here: the domain may have been removed since /login.
   const custom = await activeCustomReturnTo(rawReturnTo);
   store.delete("hca_return_to");

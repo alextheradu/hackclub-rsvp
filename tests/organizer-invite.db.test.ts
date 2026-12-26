@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import { createOrg } from "@/lib/events";
 import { inviteOrganizers } from "@/lib/organizer-invite";
+import { markSignedUp } from "@/lib/users";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
@@ -70,6 +71,19 @@ describe("inviteOrganizers", () => {
         dedupe_key: `organizer_channel:${organizer}`,
         status: "pending",
       },
+    ]);
+  });
+
+  it("invites people who signed up for the platform, unless banned", async () => {
+    const [signedUp, banned] = await makeUsers(["U0NEW", "U0BAN", "U0ATT"]);
+    await markSignedUp(signedUp);
+    await markSignedUp(banned);
+    await getPool().query("UPDATE users SET banned_at = now() WHERE id = $1", [
+      banned,
+    ]);
+    expect(await inviteOrganizers({ channelId: CHANNEL })).toBe(1);
+    expect(await outboxRows()).toMatchObject([
+      { payload: { userId: signedUp, channelId: CHANNEL } },
     ]);
   });
 
@@ -157,5 +171,41 @@ describe("migration 012", () => {
     expect((await outboxRows()).map((row) => row.dedupe_key)).toEqual([
       `organizer_invite:${c}`,
     ]);
+  });
+});
+
+describe("migration 028", () => {
+  it("counts past sign-ins as sign-ups, except people who RSVPed", async () => {
+    const [organizer, signedIn, attendee, apiOnly] = await makeUsers([
+      "U0ORG",
+      "U0IN",
+      "U0ATT",
+      "U0API",
+    ]);
+    await makeOrganizer(organizer);
+    await getPool().query(
+      "UPDATE users SET last_login_at = now() WHERE id <> $1",
+      [apiOnly],
+    );
+    await getPool().query(
+      `WITH e AS (
+         INSERT INTO events (org_id, slug, title, kind, starts_at)
+         SELECT org_id, 'party', 'Party', 'irl', now() FROM org_members RETURNING id)
+       INSERT INTO rsvps (event_id, user_id, status)
+       SELECT id, $1, 'cancelled' FROM e`,
+      [attendee],
+    );
+    // resetDb keeps the schema, so undo the column to run the file again.
+    await getPool().query("ALTER TABLE users DROP COLUMN signed_up_at");
+    await getPool().query(
+      readFileSync(
+        resolve(__dirname, "../migrations/028_signed_up_at.sql"),
+        "utf8",
+      ),
+    );
+    const { rows } = await getPool().query(
+      "SELECT id FROM users WHERE signed_up_at IS NOT NULL ORDER BY id",
+    );
+    expect(rows.map((row) => Number(row.id))).toEqual([organizer, signedIn]);
   });
 });

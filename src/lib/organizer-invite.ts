@@ -1,14 +1,14 @@
 import { getPool, q, sql, type Queryable } from "@/lib/db";
 
-// Organizers (anyone in an org or added to an event) are invited once to the
-// organizer channel.
+// Everyone who signed up for the platform (markSignedUp) or organizes (anyone
+// in an org or added to an event) is invited once to the organizer channel.
 // Attendees who only RSVP are not. The channel is captured in the job so a
 // later env change doesn't redirect queued invites.
 //
 // With a userId it queues just that person (called when they create an org
 // and on each login, which catches a Slack ID added later); without one it
-// backfills every organizer, and runs on every startup. Outbox rows are never
-// deleted, so the dedupe key keeps each person to a single invite.
+// backfills everyone who qualifies, and runs on every startup. Outbox rows are
+// never deleted, so the dedupe key keeps each person to a single invite.
 export async function inviteOrganizers(
   opts: {
     userId?: number;
@@ -26,7 +26,9 @@ export async function inviteOrganizers(
            'organizer_channel:' || u.id
     FROM users u
     WHERE u.slack_id IS NOT NULL
-      AND (EXISTS (SELECT 1 FROM org_members m WHERE m.user_id = u.id)
+      AND u.banned_at IS NULL
+      AND (u.signed_up_at IS NOT NULL
+        OR EXISTS (SELECT 1 FROM org_members m WHERE m.user_id = u.id)
         OR EXISTS (SELECT 1 FROM event_organizers o WHERE o.user_id = u.id))
       AND (${userId}::bigint IS NULL OR u.id = ${userId}::bigint)
     ORDER BY u.id

@@ -36,8 +36,10 @@ vi.mock("@/lib/hca", async (original) => ({
 vi.mock("@/lib/slack", () => ({
   fetchSlackProfile: async () => ({ avatarUrl: null, slackName: null }),
 }));
+const markSignedUp = vi.fn(async (_userId: number) => {});
 vi.mock("@/lib/users", () => ({
   upsertUser: async () => ({ id: 7, banned: false }),
+  markSignedUp: (userId: number) => markSignedUp(userId),
 }));
 vi.mock("@/lib/organizer-invite", () => ({ inviteOrganizers: async () => {} }));
 const acceptInvites = vi.fn(async (_userId: number): Promise<number[]> => []);
@@ -58,6 +60,7 @@ beforeEach(() => {
   options.clear();
   signedIn = false;
   hcaDown = false;
+  markSignedUp.mockClear();
   acceptInvites.mockReset().mockResolvedValue([]);
   vi.stubEnv("SESSION_SECRET", "test-secret");
 });
@@ -114,6 +117,15 @@ describe("GET /oauth/callback that signs someone in", () => {
   it("turns the person's co-organizer invites into access", async () => {
     await signIn();
     expect(acceptInvites).toHaveBeenCalledWith(7);
+  });
+
+  it("counts the sign-up button as signing up, but not an RSVP", async () => {
+    jar.set("hca_return_to", "/e/party");
+    await signIn();
+    expect(markSignedUp).not.toHaveBeenCalled();
+    jar.set("hca_return_to", "/dashboard");
+    await signIn();
+    expect(markSignedUp).toHaveBeenCalledWith(7);
   });
 
   it("still signs in when accepting invites fails", async () => {
