@@ -5,7 +5,6 @@ import { canManageEvent, getEventByKey, listSubRsvps } from "@/lib/events";
 import { getRsvpSummary } from "@/lib/rsvps";
 import { parseEventKey } from "@/lib/slug";
 
-// slug is the [slug] segment: an event's slug, or "<program>.<sub>".
 export const getManagedEvent = cache(async (slug: string) => {
   if (!parseEventKey(slug)) notFound();
   const user = await getCurrentUser();

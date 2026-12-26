@@ -1,14 +1,21 @@
-// The hero: Orpheus and the word RSVP, drawn as rows of small upright marks,
-// staggered like seats. The marks lean in and turn toward the pointer, and a
-// click sends a wave through them. Orpheus is their own drawing given some
-// depth, lit by the pointer.
+// The hero: the word RSVP and Orpheus leaning on it, dithered in square pixels.
+// The word thins out toward the bottom, and the pointer sends ripples through it.
+// Orpheus is their own drawing given some depth and light.
 //
-// The word and the button in the speech bubble both go to sign in, and the color
-// of the hat spreads through the word on the way out. Click Orpheus to say hi, or
-// the hat to change its color.
+// The word and the button in the speech bubble both go to sign in, and the word
+// fills up on the way out. Click Orpheus to say hi, or the hat to change every
+// color.
 
-import { dither, letters } from "@/components/marks/letters";
-import { painter, PER_MARK } from "@/components/marks/painter";
+import { follow, frames, type Spot } from "@/components/dither/frames";
+import {
+  LIFE,
+  loadFont,
+  rgb,
+  stage,
+  wake as trail,
+  type Ripple,
+  type Skin,
+} from "@/components/dither/stage";
 
 type Timer = ReturnType<typeof setTimeout> | undefined;
 export type HeroParts = {
@@ -18,12 +25,11 @@ export type HeroParts = {
   words: HTMLElement;
   act: HTMLAnchorElement;
   live: HTMLElement;
-  // The row of text below. The drawing lines up with its edges.
+  // The text above the word. The drawing stays under it and between its edges.
   pitch: HTMLElement;
 };
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-const CHALK = ["#33333a", "#85858f", "#f1f1f2"];
 // Hack Club's colors. text is what stays readable on lit.
 const HATS = [
   { lit: "#ec3750", deep: "#701a2c", hover: "#f4495f", text: "#fff" },
@@ -130,9 +136,9 @@ const loadPose = (name: Pose) =>
     img.src = src;
   });
 
-type Spot = { x: number; y: number };
-type Hit = "word" | "hat" | "orpheus";
 const WORD = "RSVP";
+// How tall the word can get for its width.
+const SHAPE = 0.3;
 const POKES = [
   "Hey!",
   "That tickles",
@@ -140,336 +146,139 @@ const POKES = [
   "Okay, that's enough",
 ];
 
+// What the stage needs to draw a pose: height, white, red, solid.
+function skinOf({ kind, h }: Relief): Skin {
+  const data = new Float32Array(S * S * 4);
+  kind.forEach((k, i) =>
+    data.set([h[i], k === 1 ? 1 : 0, k === 2 ? 1 : 0, k ? 1 : 0], i * 4),
+  );
+  return { data, size: S };
+}
+
 export function mountHero(
-  { field, canvas: cv, say, words, act, live, pitch }: HeroParts,
+  { field, canvas, say, words, act, live, pitch }: HeroParts,
   signal: AbortSignal,
 ): void {
-  const draw = painter(cv, signal, () => wake());
-  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const on = stage(canvas, signal, () => wake());
+  const calm =
+    !on.quick || matchMedia("(prefers-reduced-motion: reduce)").matches;
   const voice = getComputedStyle(say).fontFamily;
 
   /* ---- measurements ---- */
   let W = 0,
     H = 0,
-    // Canvas pixels per CSS pixel.
-    D = 1,
+    // Orpheus beside the text, and the speech bubble beside Orpheus. Without the
+    // room, each goes above the next. The widths are also in page.module.css.
     wide = true,
-    cell = 8,
-    // Where Orpheus ends, and the left and right edges of the page.
-    floorY = 0,
-    left = 0,
-    right = 0;
-  let word = { x: 0, y: 0, w: 0, h: 0 };
+    beside = true;
+  let word: ReturnType<typeof on.write> | undefined;
   const orph = { x: 0, y: 0, s: 1, hop: 0, hv: 0 };
-  const poses: Partial<Record<Pose, Relief | null>> = {};
+  const poses: Partial<Record<Pose, (Relief & { skin: Skin }) | null>> = {};
   let pose: Pose = "watching";
-
-  /* ---- the marks: home, place, speed, direction, size, dither ---- */
-  let n = 0;
-  let X = new Float32Array(0),
-    Y = X,
-    x = X,
-    y = X,
-    vx = X,
-    vy = X,
-    ax = X,
-    ay = X,
-    size = X,
-    B = X,
-    // What is drawn this frame.
-    marks = X,
-    ink = new Uint8Array(0),
-    // 1 for a mark of the word, and 1 once the color has reached it.
-    letter = ink,
-    lit = ink;
-
-  const lamp = { x: 0, y: 0 };
-  const turn = { x: 0, y: 0 };
-  const ptr = { x: 0, y: 0, on: false };
-  let waves: (Spot & { t: number })[] = [];
-  // The color moving through the word, in or out, and whether it is in.
-  let spread: (Spot & { t: number }) | null = null;
   let hat = 0;
-  let leaving = false;
-
-  // Whether any pose ever draws here, allowing for the turning head and the hop.
-  function reachable(bx: number, by: number): boolean {
-    if (bx < -12 || bx > S + 12 || by < -30 || by > S) return false;
-    const near = [-14, 0, 14];
-    return Object.values(poses).some(
-      (P) =>
-        P &&
-        near.some((ox) =>
-          [-14, 0, 14, 28].some((oy) => {
-            const u = Math.round(bx + ox),
-              v = Math.round(by + oy);
-            return u >= 0 && u < S && v >= 0 && v < S && P.kind[v * S + u] > 0;
-          }),
-        ),
-    );
-  }
+  let ripples: Ripple[] = [],
+    trailed = { x: 0, y: 0 },
+    // How full the word is, and whether it is filling up.
+    fill = 0,
+    leaving = false;
+  // Where Orpheus looks, -1 to 1 across and down. They follow the pointer, and
+  // look around by themselves once it rests.
+  const look = { x: 0, y: 0 };
+  let glance = { x: -0.5, y: 0.1 },
+    nextGlance = 0,
+    pointed = -9,
+    moved = false;
+  const deep = rgb(HATS[0].deep),
+    lit = rgb(HATS[0].lit);
 
   function layout(): void {
     W = field.clientWidth;
     H = field.clientHeight;
-    D = Math.min(2, devicePixelRatio || 1);
-    cv.width = W * D;
-    cv.height = H * D;
-    wide = W > 767;
-    cell = wide ? clamp(W / 196, 6, 9) : clamp(W / 88, 3.9, 6);
+    wide = W > 899;
+    beside = W > 1199;
     const box = pitch.getBoundingClientRect();
     const css = getComputedStyle(pitch);
-    left = box.left + parseFloat(css.paddingLeft);
-    right = box.right - parseFloat(css.paddingRight);
-    floorY = H - cell * 1.6;
-    orph.s = wide
-      ? Math.min((H - 104) / 192, ((right - left) * 0.4) / 178)
-      : Math.min((W * 0.62) / 178, (H - 250) / 176);
-    orph.x = wide ? right - 216 * orph.s : W / 2 - 128 * orph.s;
-    orph.y = floorY - BOX.bottom * orph.s;
-    // Beside Orpheus and under the speech bubble; on a phone, over both.
-    const top = wide ? bubbleY(24) + 44 : 88;
-    word = {
-      x: left,
-      y: top,
-      w: wide ? orph.x + 22 * orph.s - left - 40 : right - left,
-      h: wide
-        ? floorY - top - cell * 5
-        : Math.max(70, orph.y + 7 * orph.s - top - 82),
-    };
-
-    // Marks only where something can be drawn: the letters, and Orpheus.
-    const inside = letters(WORD, voice, word, cell, !wide);
-    const gx = cell * 0.86;
-    const gy = cell * 1.15;
-    const spots: [number, number, number, number][] = [];
-    for (let row = 0; row * gy < H; row++) {
-      for (let col = 0; col * gx < W; col++) {
-        const px = (col + (row % 2 ? 0.5 : 0)) * gx;
-        const py = (row + 0.5) * gy;
-        const order = dither(row, col);
-        if (inside(px, py)) spots.push([px, py, order, 1]);
-        else if (reachable((px - orph.x) / orph.s, (py - orph.y) / orph.s))
-          spots.push([px, py, order, 0]);
-      }
-    }
-    n = spots.length;
-    [X, Y, x, y, vx, vy, ax, ay, size, B] = Array.from(
-      { length: 10 },
-      () => new Float32Array(n),
+    const left = box.left + parseFloat(css.paddingLeft);
+    const right = box.right - parseFloat(css.paddingRight);
+    // The word runs along the bottom, from edge to edge, as tall as the text
+    // above leaves it.
+    const floor = H - 14;
+    const free = box.bottom - field.getBoundingClientRect().top;
+    const w = right - left;
+    const h = Math.min(w * SHAPE, floor - free - 28);
+    const top = floor - h;
+    on.resize(W, H, wide ? 3 : 2);
+    word = on.write(WORD, voice, { x: left, y: top, w, h });
+    // Orpheus fills what is above it, paws over the V and the P.
+    const head = beside ? 78 : wide ? 142 : free + 96;
+    orph.s = Math.min((top - head) / 168, (w * (wide ? 0.31 : 0.72)) / 178);
+    orph.x = Math.min(
+      left + w * (wide ? 0.8 : 0.62) - 118 * orph.s,
+      right - 216 * orph.s,
     );
-    [ink, letter, lit] = Array.from({ length: 3 }, () => new Uint8Array(n));
-    marks = new Float32Array(n * PER_MARK);
-    spots.forEach(([px, py, order, isLetter], i) => {
-      X[i] = x[i] = px;
-      Y[i] = y[i] = py;
-      ay[i] = 1;
-      B[i] = order;
-      letter[i] = isLetter;
-      lit[i] = leaving ? 1 : 0;
-    });
-    lamp.x = orph.x + 60 * orph.s;
-    lamp.y = orph.y + 20 * orph.s;
+    // The paws end at 201 in the drawing. They cover a little of the letters.
+    orph.y = top + Math.min(25 * orph.s, h * 0.17) - 201 * orph.s;
     place();
   }
 
   /* ---- drawing ---- */
-  function paint(now: number, dt: number): void {
-    const P = poses[pose];
-    const reach = wide ? 210 : 120;
-    const breathe = calm ? 0 : Math.sin(now / 950) * 1.5;
-    const oy = orph.y + orph.hop;
-    if (spread && (spread.t += dt) > 1.2) {
-      lit.fill(leaving ? 1 : 0);
-      spread = null;
-    }
-    const grow = calm ? 1 : 1 - Math.exp(-dt * 17);
-    const swing = calm ? 1 : 1 - Math.exp(-dt * 14);
-    const q = dt * 60;
-    const drag = Math.pow(0.81, q);
-    const glow = 1 / (W * W * 0.055);
-    const reach2 = reach * reach;
-    let count = 0;
-    for (let i = 0; i < n; i++) {
-      // v: how big. k: which ink. dx, dy: which way it points.
-      let v = 0,
-        k = 0,
-        dx = 0,
-        dy = 1;
-      if (letter[i]) {
-        if (
-          spread &&
-          Math.hypot(X[i] - spread.x, Y[i] - spread.y) < spread.t * 1050
-        )
-          lit[i] = leaving ? 1 : 0;
-        const d2 = (X[i] - lamp.x) ** 2 + (Y[i] - lamp.y) ** 2;
-        const t = 0.46 + 0.64 * Math.exp(-d2 * glow) + (B[i] - 0.5) * 0.3;
-        k = lit[i] ? (t > 0.42 ? 4 : 3) : t > 0.5 ? 2 : 1;
-        v = clamp(t + 0.16, 0.62, 0.95);
-      } else if (P) {
-        const qy = (Y[i] - oy) / orph.s,
-          up = clamp((205 - qy) / 205),
-          bx = (X[i] - orph.x) / orph.s - turn.x * 7 * up * up,
-          by = qy - breathe * up,
-          p = (by | 0) * S + (bx | 0);
-        const drawn = bx > 4 && bx < S - 5 && by > 4 && by < S - 5 && P.kind[p];
-        const h = drawn ? P.h[p] : 0,
-          fx = clamp(bx - turn.x * 11 * h, 1, S - 2),
-          fy = clamp(by - turn.y * 8 * h, 1, S - 2);
-        const part = drawn ? P.kind[(fy | 0) * S + (fx | 0)] || drawn : 0;
-        // 3 is the outline: left dark.
-        if (part === 1 || part === 2) {
-          const nx = (P.h[p - 4] - P.h[p + 4]) * 6.5,
-            ny = (P.h[p - 4 * S] - P.h[p + 4 * S]) * 6.5,
-            slope = Math.sqrt(nx * nx + ny * ny),
-            lx = (lamp.x - orph.x) / orph.s - bx,
-            ly = (lamp.y - oy) / orph.s - by,
-            lz = 96 - h * 30,
-            ld = Math.sqrt(lx * lx + ly * ly + lz * lz);
-          const light =
-            Math.max(
-              0,
-              (nx * lx + ny * ly + lz) / ld / Math.sqrt(slope * slope + 1),
-            ) /
-            (1 + (ld / 560) ** 2);
-          const t = 0.43 + 0.98 * light + (B[i] - 0.5) * 0.32;
-          // Marks follow the shape, like an engraving.
-          if (slope > 0.12) {
-            const side = nx < 0 ? -1 : 1,
-              w = Math.min(1, slope * 1.6);
-            dx = (-ny / slope) * side * w;
-            dy = (nx / slope) * side * w + (1 - w);
-          }
-          if (part === 2) {
-            k = t > 0.4 ? 4 : 3;
-            v = t > 0.4 ? 0.7 + t * 0.28 : 0.62;
-          } else if (t > 0.6) {
-            k = 2;
-            v = 0.74 + (t - 0.6) * 0.5;
-          } else {
-            k = t > 0.33 ? 1 : 0;
-            v = 0.6 + k * t * 0.28;
-          }
-        }
-      }
-
-      let toX = X[i],
-        toY = Y[i],
-        lift = 0;
-      if (v && !calm) {
-        // Lean in and look at whoever is there.
-        const tx = ptr.x - X[i],
-          ty = ptr.y - Y[i],
-          far2 = tx * tx + ty * ty;
-        if (ptr.on && far2 < reach2) {
-          const d = Math.sqrt(far2) || 1,
-            g = (1 - d / reach) ** 1.4,
-            ux = tx / d,
-            uy = ty / d,
-            side = ux * dx + uy * dy < 0 ? -1 : 1,
-            lean = cell * 1.5 * g * Math.min(1, d / (cell * 5)),
-            turned = Math.min(1, g * 2.2);
-          dx += (ux * side - dx) * turned;
-          dy += (uy * side - dy) * turned;
-          toX += ux * lean;
-          toY += uy * lean;
-          v *= 1 + 0.3 * g;
-        }
-        for (const w of waves) {
-          const far = Math.hypot(X[i] - w.x, Y[i] - w.y) - w.t * 1050;
-          lift += Math.exp(-((far / 46) ** 2)) * (1 - w.t / 1.3);
-        }
-        v *= 1 + 0.25 * Math.min(1, lift);
-        // The word has its own color moving through it when you RSVP.
-        if (lift > 0.42 && !spread) k = 4;
-      }
-
-      if (v) ink[i] = k;
-      size[i] += (Math.min(1, v) - size[i]) * grow;
-      if (size[i] < 0.06) {
-        if (!v) size[i] = 0;
-        x[i] = X[i];
-        y[i] = Y[i];
-        vx[i] = vy[i] = 0;
-        continue;
-      }
-      vx[i] = (vx[i] + (toX - x[i]) * 0.09 * q) * drag;
-      vy[i] = (vy[i] + (toY - y[i]) * 0.09 * q) * drag;
-      x[i] += vx[i] * q;
-      y[i] += vy[i] * q;
-      // A mark has no front, so it turns the short way.
-      const flip = ax[i] * dx + ay[i] * dy < 0 ? -1 : 1;
-      ax[i] += (dx * flip - ax[i]) * swing;
-      ay[i] += (dy * flip - ay[i]) * swing;
-      const long =
-        (cell * 0.23 * size[i]) /
-        (Math.sqrt(ax[i] * ax[i] + ay[i] * ay[i]) || 1);
-      const high = y[i] - lift * cell * 2.4;
-      marks.set(
-        [x[i], high, ax[i] * long, ay[i] * long, size[i] * cell * 0.7, ink[i]],
-        count++ * PER_MARK,
-      );
-    }
-    draw({
-      marks,
-      count,
-      inks: [...CHALK, HATS[hat].deep, HATS[hat].lit],
-      width: W,
-      height: H,
-      density: D,
-    });
-  }
-
-  /* ---- frames ----
-     Every one while something happens and just after, a few a second while
-     Orpheus idles, then none. A page left open must cost nothing. */
-  let raf = 0,
-    timer: Timer,
-    last = 0,
-    seen = true,
-    briskUntil = 0,
-    awakeUntil = 0;
-  function frame(now: number): void {
-    // 60 a second is plenty, also on a faster screen.
-    if (now - last < 11) return request();
-    raf = 0;
-    const dt = Math.min(0.07, (now - last) / 1000 || 0.016);
-    last = now;
-    waves = waves.filter((w) => (w.t += dt) < 1.3);
-    const cx = orph.x + 128 * orph.s,
-      cy = orph.y + 110 * orph.s,
-      idle = !ptr.on || calm,
-      // With nobody there, the light wanders by itself.
-      lx = idle
-        ? cx - 120 * orph.s + Math.cos(now / 1900) * 70 * orph.s
-        : ptr.x,
-      ly = idle
-        ? cy - 120 * orph.s + Math.sin(now / 1500) * 26 * orph.s
-        : ptr.y,
-      k = 1 - Math.exp(-dt * (idle ? 2.4 : 9));
-    lamp.x += (lx - lamp.x) * k;
-    lamp.y += (ly - lamp.y) * k;
-    turn.x += (clamp((lamp.x - cx) / (W * 0.32), -1, 1) - turn.x) * k;
-    turn.y += (clamp((lamp.y - cy) / (H * 0.6), -1, 1) - turn.y) * k;
+  const wake = frames(field, signal, { calm, alive: true }, (dt, clock) => {
+    if (!word) return false;
+    ripples = ripples.filter((r) => (r.t += dt) < LIFE);
+    let busy = ripples.length > 0;
+    // Moves a number toward another and keeps the frames coming until it is there.
+    const ease = (from: number, to: number, speed: number) => {
+      busy ||= Math.abs(to - from) > 0.01;
+      return calm ? to : from + (to - from) * (1 - Math.exp(-dt * speed));
+    };
+    fill = ease(fill, leaving ? 1 : 0, 3.5);
+    for (const [ink, to] of [
+      [deep, rgb(HATS[hat].deep)],
+      [lit, rgb(HATS[hat].lit)],
+    ])
+      to.forEach((c, i) => (ink[i] = ease(ink[i], c, 9)));
     orph.hv += (-orph.hop * 190 - orph.hv * 13) * dt;
     orph.hop += orph.hv * dt;
-    paint(now, dt);
-    if (calm) return;
-    const hopping = Math.abs(orph.hop) + Math.abs(orph.hv) > 0.6;
-    if (hopping || waves.length || spread || now < briskUntil) request();
-    else if (now < awakeUntil) timer = setTimeout(request, 70);
-  }
-  function request(): void {
-    raf = requestAnimationFrame(frame);
-  }
-  function wake(): void {
-    briskUntil = performance.now() + 700;
-    awakeUntil = briskUntil + 5000;
-    // Nothing to draw before the page is measured.
-    if (!W || raf || !seen || document.hidden || signal.aborted) return;
-    clearTimeout(timer);
-    request();
-  }
+    busy ||= Math.abs(orph.hop) + Math.abs(orph.hv) > 0.6;
+
+    const { x, y, s, hop } = orph;
+    if (moved) pointed = clock;
+    moved = false;
+    if (clock > nextGlance) {
+      nextGlance = clock + 1.4 + Math.random() * 2.2;
+      glance = { x: Math.random() * 2 - 1, y: Math.random() - 0.45 };
+    }
+    const to =
+      ptr.on && clock - pointed < 3
+        ? {
+            x: clamp((ptr.x - x - 120 * s) / (W * 0.3), -1, 1),
+            y: clamp((ptr.y - y - 110 * s) / (H * 0.5), -1, 1),
+          }
+        : glance;
+    const turned = calm ? 0 : 1 - Math.exp(-dt * 7);
+    look.x += (to.x - look.x) * turned;
+    look.y += (to.y - look.y) * turned;
+    const breath = calm ? 0 : Math.sin(clock * 2.1) * 3.5;
+
+    on.word(word, { deep, lit, clock, fill, ripples });
+    const P = poses[pose];
+    if (P)
+      on.drawing(P.skin, {
+        x,
+        y: y + hop,
+        size: S * s,
+        bend: [look.x, look.y, breath],
+        deep,
+        lit,
+      });
+    return busy;
+  });
+  const ptr = follow(field, signal, () => {
+    canvas.style.cursor = under(ptr) ? "pointer" : "";
+    if (ptr.on && !calm) trailed = trail(ripples, trailed, ptr);
+    moved = true;
+    wake();
+  });
 
   /* ---- Orpheus talking ---- */
   let pokes = 0,
@@ -492,7 +301,7 @@ export function mountHero(
     const kind = poses[pose]?.kind;
     if (!kind) return;
     const hatTop = (kind.findIndex(Boolean) / S) | 0;
-    if (wide) {
+    if (beside) {
       // Against the hat, near its top, and always clear of the word below.
       const row = Math.min(55, hatTop + 15);
       let edge = S;
@@ -518,7 +327,7 @@ export function mountHero(
   // What they say when nothing else is going on.
   function settle(): void {
     if (signal.aborted) return;
-    if (leaving) color(false, { x: orph.x, y: floorY });
+    leaving = false;
     face("watching");
     talk("You coming?", true);
   }
@@ -526,15 +335,9 @@ export function mountHero(
     clearTimeout(beat);
     beat = setTimeout(settle, ms);
   }
-  // Fills the word with the color of the hat, or empties it.
-  function color(on: boolean, from: Spot): void {
-    leaving = on;
-    if (calm) lit.fill(on ? 1 : 0);
-    else spread = { ...from, t: 0 };
-  }
   function goodbye(from: Spot): void {
-    color(true, from);
-    if (!calm) waves.push({ ...from, t: 0 });
+    leaving = true;
+    ripple(from);
     face("thumbs-up", true);
     talk("See you there!");
     // For whoever opened it in a new tab, or comes back.
@@ -542,38 +345,38 @@ export function mountHero(
   }
 
   /* ---- clicking on things ---- */
-  function under({ x: px, y: py }: Spot): Hit | null {
-    const { x: l, y: t, w, h } = word;
-    if (px > l && px < l + w && py > t && py < t + h) return "word";
-    const bx = Math.round((px - orph.x) / orph.s),
-      by = Math.round((py - orph.y - orph.hop) / orph.s);
-    if (bx < 0 || bx >= S || by < 0 || by >= S) return null;
+  function under({ x, y }: Spot): "hat" | "orpheus" | "word" | null {
+    const bx = Math.round((x - orph.x) / orph.s),
+      by = Math.round((y - orph.y - orph.hop) / orph.s);
     const kind = poses[pose]?.kind;
-    if (!kind?.[by * S + bx]) return null;
+    if (bx < 0 || bx >= S || by < 0 || by >= S || !kind?.[by * S + bx])
+      return word?.under(x, y) ? "word" : null;
     // The hat has dark seams; what is around them decides.
     const near = [0, -9, 9].map((d) => kind[(by + d) * S + bx]);
     return near.find((k) => k === 1 || k === 2) === 2 ? "hat" : "orpheus";
   }
-  function inField(e: MouseEvent): Spot {
-    const f = field.getBoundingClientRect();
-    return { x: e.clientX - f.left, y: e.clientY - f.top };
+  function ripple(from: Spot): void {
+    if (!calm) ripples.push({ x: from.x, y: from.y, t: 0, strength: 1 });
   }
   function click(e: MouseEvent): void {
-    const at = inField(e);
+    const at = ptr.place(e);
     const hit = under(at);
     if (hit === "word") {
       goodbye(at);
       location.assign(act.href);
       return;
     }
-    if (!calm) waves.push({ ...at, t: 0 });
+    ripple(at);
+    // They feel it too.
+    if (!calm) orph.hv -= 150;
     if (hit === "hat") {
       hat = (hat + 1) % HATS.length;
-      const { lit: shade, hover, text } = HATS[hat];
+      const { lit: shade, deep: lip, hover, text } = HATS[hat];
       const css = field.parentElement!.style;
-      css.setProperty("--red", shade);
-      css.setProperty("--red-lit", hover);
-      css.setProperty("--on-red", text);
+      css.setProperty("--accent", shade);
+      css.setProperty("--accent-hover", hover);
+      css.setProperty("--accent-lip", lip);
+      css.setProperty("--on-accent", text);
       css.setProperty("--mark", text === "#fff" ? "none" : "brightness(0)");
       face(pose, true);
     } else if (hit === "orpheus") {
@@ -583,37 +386,9 @@ export function mountHero(
     }
     wake();
   }
-  cv.addEventListener("click", click, { signal });
-  act.addEventListener("click", (e) => goodbye(inField(e)), { signal });
-  field.addEventListener(
-    "pointermove",
-    (e) => {
-      Object.assign(ptr, inField(e));
-      ptr.on = e.pointerType !== "touch" || e.pressure > 0;
-      cv.style.cursor = under(ptr) ? "pointer" : "";
-      wake();
-    },
-    { signal },
-  );
-  const away = () => {
-    ptr.on = false;
-    wake();
-  };
-  field.addEventListener("pointerleave", away, { signal });
-  addEventListener(
-    "pointerup",
-    (e) => {
-      if (e.pointerType === "touch") away();
-    },
-    { signal },
-  );
+  canvas.addEventListener("click", click, { signal });
+  act.addEventListener("click", (e) => goodbye(ptr.place(e)), { signal });
 
-  const watcher = new IntersectionObserver((entries) => {
-    seen = entries[0].isIntersecting;
-    if (seen) wake();
-  });
-  watcher.observe(field);
-  document.addEventListener("visibilitychange", wake, { signal });
   let width = innerWidth;
   addEventListener(
     "resize",
@@ -626,17 +401,12 @@ export function mountHero(
     },
     { signal },
   );
-  signal.addEventListener("abort", () => {
-    watcher.disconnect();
-    cancelAnimationFrame(raf);
-    clearTimeout(timer);
-    clearTimeout(beat);
-  });
+  signal.addEventListener("abort", () => clearTimeout(beat));
 
   const names: Pose[] = ["watching", "thumbs-up", "happy"];
   const drawings = Promise.all(names.map(loadPose)).then((loaded) => {
     loaded.forEach((r, i) => {
-      poses[names[i]] = r;
+      poses[names[i]] = r && { ...r, skin: skinOf(r) };
     });
   });
   const start = () => {
@@ -649,9 +419,8 @@ export function mountHero(
   // Everything at once when the drawings are quick. When they are not, the word
   // goes first: they must never leave the page empty.
   void Promise.all([
+    loadFont(voice, WORD),
     Promise.race([drawings, new Promise((go) => setTimeout(go, 700))]),
-    document.fonts.load(`700 20px ${voice}`),
-    document.fonts.load(`900 100px ${voice}`, WORD),
   ]).then(() => {
     start();
     if (!poses.watching) void drawings.then(start);

@@ -72,13 +72,14 @@
 .big {
   position: relative;
   height: clamp(130px, 21vw, 300px);
-  font-family: var(--font-rounded);
+  font-family: "Phantom Sans", var(--font-sans);
   cursor: pointer;
   touch-action: pan-y;
 }
 
 .big canvas {
   position: absolute;
+  image-rendering: pixelated;
   inset: 0;
   width: 100%;
   height: 100%;

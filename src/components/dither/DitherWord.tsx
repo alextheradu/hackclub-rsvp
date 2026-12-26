@@ -5,7 +5,7 @@ import { mountWord } from "./word";
 
 // Decoration: the page still needs a real heading. className sets its size and,
 // through the canvas, its font.
-export function MarkWord({
+export function DitherWord({
   word,
   className,
 }: {
@@ -17,7 +17,7 @@ export function MarkWord({
 
   useEffect(() => {
     const controller = new AbortController();
-    mountWord(field.current!, canvas.current!, word, controller.signal);
+    void mountWord(field.current!, canvas.current!, word, controller.signal);
     return () => controller.abort();
   }, [word]);
 

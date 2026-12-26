@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { Grandstander } from "next/font/google";
 import { Fragment, type ReactNode } from "react";
 import { Code, MethodTag } from "@/components/api/parts";
 import { SiteHeader } from "@/components/api/SiteHeader";
-import { MarkWord } from "@/components/marks/MarkWord";
+import { DitherWord } from "@/components/dither/DitherWord";
 import {
   API_BASE as BASE,
   ERRORS,
@@ -16,12 +15,6 @@ import { TOOLS } from "@/lib/api/mcp";
 import { Sidebar } from "./Sidebar";
 import { TryIt } from "./TryIt";
 import styles from "./page.module.css";
-
-// For the big word only.
-const rounded = Grandstander({
-  subsets: ["latin"],
-  variable: "--font-rounded",
-});
 
 export const metadata: Metadata = {
   title: "API docs · hackclub.rsvp",
@@ -140,7 +133,7 @@ function Endpoint({ method, path }: { method: Method; path: string }) {
 
 export default function ApiDocs() {
   return (
-    <div className={`${styles.page} ${rounded.variable}`}>
+    <div className={styles.page}>
       {/* How tools find the API description from the docs (RFC 8631). */}
       <link
         rel="service-desc"
@@ -150,7 +143,7 @@ export default function ApiDocs() {
       <SiteHeader />
 
       <div className={styles.hero}>
-        <MarkWord word="DOCS" className={styles.big} />
+        <DitherWord word="DOCS" className={styles.big} />
         <div className={styles.pitch}>
           <h1>Bring your own signup page.</h1>
           <div>

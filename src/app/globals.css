@@ -1,3 +1,20 @@
+/* Hack Club's own font, for the home page and the big word on the docs. */
+@font-face {
+  font-family: "Phantom Sans";
+  src: url("https://assets.hackclub.com/fonts/Phantom_Sans_0.7/Regular.woff2")
+    format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Phantom Sans";
+  src: url("https://assets.hackclub.com/fonts/Phantom_Sans_0.7/Bold.woff2")
+    format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
 /* [data-base-theme] restarts the stock colors inside a themed dashboard, for
    anything that previews an event page. */
 :root,

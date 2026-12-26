@@ -4,7 +4,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { mountHero } from "./orpheus";
 import styles from "../page.module.css";
 
-// children is the text under the drawing.
+// children is the text over the drawing. It sits inside the field, so the marks
+// also follow the pointer across it.
 export function Hero({ children }: { children: ReactNode }) {
   const field = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -34,6 +35,9 @@ export function Hero({ children }: { children: ReactNode }) {
   return (
     <section className={styles.hero}>
       <div ref={field} className={styles.field}>
+        <div ref={pitch} className={`${styles.wrap} ${styles.pitch}`}>
+          {children}
+        </div>
         <canvas ref={canvas} aria-hidden="true" />
         <div ref={say} className={styles.say} hidden>
           <p ref={words} />
@@ -42,9 +46,6 @@ export function Hero({ children }: { children: ReactNode }) {
           </a>
         </div>
         <p ref={live} className="sr-only" role="status" />
-      </div>
-      <div ref={pitch} className={`${styles.wrap} ${styles.pitch}`}>
-        {children}
       </div>
     </section>
   );

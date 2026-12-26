@@ -1,8 +1,11 @@
 .page {
+  --font: "Phantom Sans", var(--font-sans);
   --gutter: clamp(20px, 5vw, 72px);
-  --red: #ec3750;
-  --red-lit: #f4495f;
-  --on-red: #fff;
+  /* The house button's colors. A click on the hat changes them. */
+  --accent: #ec3750;
+  --accent-hover: #f4495f;
+  --accent-lip: #701a2c;
+  --on-accent: #fff;
   --chalk: #f1f1f2;
   position: relative;
   flex: 1;
@@ -11,6 +14,7 @@
   min-height: 100svh;
   background: #0e0e0f;
   color: var(--chalk);
+  font-family: var(--font);
   font-size: 17px;
   line-height: 1.55;
 }
@@ -54,23 +58,22 @@
   flex-direction: column;
 }
 
+/* Tall enough for the text with the word under it, which grows with the page. */
 .hero {
-  min-height: 640px;
+  min-height: min(390px + 23vw, 750px);
 }
 
-/* The canvas is measured from this box, so it must fill what the text leaves. */
 .field {
   position: relative;
   flex: 1;
-  min-height: 440px;
   touch-action: pan-y;
 }
 
+/* Small, and scaled up in whole pixels: the script sets its size. */
 .field canvas {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
+  image-rendering: pixelated;
 }
 
 /* Orpheus's speech bubble. The script places its right edge at their mouth. */
@@ -85,7 +88,7 @@
   border-radius: 20px 24px 19px 23px / 23px 19px 24px 20px;
   background: var(--chalk);
   color: #121214;
-  font: 700 20px/1.2 var(--font-orpheus);
+  font: 700 19px/1.2 var(--font);
   white-space: nowrap;
   transform: translate(-100%, -50%);
 }
@@ -111,17 +114,12 @@
   clip-path: polygon(0 0, 100% 62%, 0 100%);
 }
 
-/* The font sits high in its line. */
-.say p {
-  padding-top: 3px;
-}
-
 .say a {
-  padding: 11px 17px 8px;
+  padding: 10px 17px;
   border-radius: 13px 15px 12px 14px;
-  background: var(--red);
-  color: var(--on-red);
-  font: 700 18px/1 var(--font-orpheus);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 700 17px/1 var(--font);
   text-decoration: none;
   transition:
     transform 120ms ease,
@@ -129,7 +127,7 @@
 }
 
 .say a:hover {
-  background: var(--red-lit);
+  background: var(--accent-hover);
 }
 
 .say a:active {
@@ -139,74 +137,41 @@
 .pitch {
   position: relative;
   z-index: 2;
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  align-items: end;
-  gap: 24px 64px;
-  padding-block: 36px clamp(20px, 4vh, 44px);
+  padding-top: clamp(100px, 100px + (100svh - 900px) * 0.6, 340px);
+  pointer-events: none;
+}
+
+.pitch > * {
+  pointer-events: auto;
 }
 
 .pitch h1 {
-  font-size: clamp(42px, 5.4vw, 80px);
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: -0.05em;
+  width: fit-content;
+  max-width: 9.5em;
+  font: 700 clamp(40px, 4.9vw, 78px) / 1 var(--font);
+  letter-spacing: -0.025em;
   text-wrap: balance;
 }
 
 .pitch p {
-  max-width: 44ch;
+  max-width: 42ch;
+  margin-top: 14px;
   color: #cfcfd3;
   font-size: 18px;
+  text-wrap: balance;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 22px;
-}
-
-.primary,
-.secondary {
-  display: inline-flex;
-  align-items: center;
+.pitch .cta {
   gap: 10px;
-  min-height: 54px;
-  padding: 8px 26px;
-  border-radius: 10px;
-  font-weight: 500;
-  transition:
-    transform 120ms ease,
-    background-color 120ms ease,
-    box-shadow 120ms ease;
+  height: 54px;
+  margin-top: 22px;
+  padding-inline: 26px;
+  font-size: 17px;
 }
 
-.primary {
-  background: var(--red);
-  color: var(--on-red);
-}
-
-.primary:hover {
-  background: var(--red-lit);
-}
-
-.secondary {
-  box-shadow: inset 0 0 0 2px #3b3b41;
-}
-
-.secondary:hover {
-  box-shadow: inset 0 0 0 2px var(--chalk);
-}
-
-.primary img {
+.cta img {
   /* The mark is white; on a light hat color it follows the text. */
   filter: var(--mark, none);
-}
-
-.primary:active,
-.secondary:active {
-  transform: translateY(2px);
 }
 
 .page :focus-visible {
@@ -230,20 +195,17 @@
   color: var(--chalk);
 }
 
-@media (max-width: 767px) {
-  .field {
-    min-height: 520px;
-  }
-
-  .pitch {
-    grid-template-columns: minmax(0, 1fr);
-    padding-block: 24px;
+@media (max-width: 899px) {
+  .hero {
+    min-height: 720px;
   }
 
   .pitch p {
     font-size: 17px;
   }
+}
 
+@media (max-width: 1199px) {
   /* Above Orpheus instead of beside them. */
   .say {
     min-height: 48px;
@@ -266,15 +228,13 @@
   }
 
   .say a {
-    padding: 10px 14px 7px;
+    padding: 9px 14px;
     font-size: 16px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .say a,
-  .primary,
-  .secondary {
+  .say a {
     transition: none;
   }
 }
