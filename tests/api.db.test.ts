@@ -131,6 +131,19 @@ describe("api keys", () => {
     expect(await authenticateApiKey(key)).toMatchObject({ eventId });
   });
 
+  it("stops an event's own key while whoever made it is banned", async () => {
+    const { organizer, eventId, key } = await setup();
+    const ban = (on: boolean) =>
+      getPool().query(
+        "UPDATE users SET banned_at = CASE WHEN $1 THEN now() END WHERE id = $2",
+        [on, organizer],
+      );
+    await ban(true);
+    expect(await authenticateApiKey(key)).toBeNull();
+    await ban(false);
+    expect(await authenticateApiKey(key)).toMatchObject({ eventId });
+  });
+
   it("stores a hash, never the key", async () => {
     const { key } = await setup();
     const { rows } = await getPool().query("SELECT * FROM api_keys");
@@ -423,6 +436,14 @@ describe("GET /events/:slug/rsvps/lookup", () => {
     );
     return { status: res.status, body: await res.json() };
   };
+
+  it("rejects an endless email address at once", async () => {
+    const { key } = await setup();
+    const started = Date.now();
+    const res = await lookup(key, `email=${"@".repeat(200_000)}%20a`);
+    expect(res.status).toBe(400);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
 
   it("tells registered, cancelled and never registered apart", async () => {
     const { key, eventId } = await setup();
@@ -749,7 +770,7 @@ describe("POST /events/:slug/rsvps", () => {
     await getPool().query("UPDATE users SET slack_id = 'U1' WHERE id = $1", [
       ada,
     ]);
-    stubHca({ t: { sub: "ident!ada" } });
+    stubHca({ t: { sub: "ident!ada", email: "other@example.com" } });
     expect((await post(key, { hca_access_token: "t" })).status).toBe(200);
     const { rows } = await getPool().query(
       "SELECT email, name, slack_id FROM users WHERE id = $1",
@@ -760,6 +781,40 @@ describe("POST /events/:slug/rsvps", () => {
       name: "ada",
       slack_id: "U1",
     });
+  });
+
+  it("needs the attendee to have shared their email, even someone we know", async () => {
+    const { key } = await setup();
+    await makeUser("ada");
+    stubHca({ t: { sub: "ident!ada" } });
+    const res = await post(key, { hca_access_token: "t" });
+    expect([res.status, (await res.json()).error.code]).toEqual([
+      422,
+      "attendee_email_missing",
+    ]);
+  });
+
+  it("refuses a body far bigger than any real one", async () => {
+    const { key } = await setup();
+    const res = await post(key, { hca_access_token: "t".repeat(70_000) });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.message).toContain("64 KB");
+  });
+
+  it("stops someone who keeps leaving and joining", async () => {
+    const { key, eventId } = await setup();
+    const ada = await makeUser("ada");
+    stubHca({ t: { sub: "ident!ada", email: "ada@example.com" } });
+    const hour = Math.floor(Date.now() / 3600000) * 3600000;
+    for (const start of [hour, hour + 3600000]) {
+      await getPool().query(
+        "INSERT INTO rate_limits (key, window_start, count) VALUES ($1, $2, 10)",
+        [`rsvp-again:${eventId}:${ada}`, new Date(start)],
+      );
+    }
+    const res = await post(key, { hca_access_token: "t" });
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("3600");
   });
 
   it("ignores any identity the caller claims in the body", async () => {
@@ -817,7 +872,7 @@ describe("POST /events/:slug/rsvps", () => {
   it("refuses organizers, cancelled events and ended events", async () => {
     const { key } = await setup();
     stubHca({
-      org: { sub: "ident!organizer" },
+      org: { sub: "ident!organizer", email: "organizer@example.com" },
       t: { sub: "ident!new", email: "new@example.com" },
     });
     const own = await post(key, { hca_access_token: "org" });

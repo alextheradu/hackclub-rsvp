@@ -1,0 +1,34 @@
+#!/bin/sh
+# Blocks a commit when any file in it holds a secret from .env, whatever the
+# file is called and even if it's binary, or something shaped like a Slack
+# token or private key. Turn it on once per clone:
+#   ln -s ../../scripts/pre-commit .git/hooks/pre-commit
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+# Values of 8 characters or more, in either kind of quotes or none. Local
+# database URLs are throwaway, and in the readme.
+name='^[[:space:]]*(export )?[A-Z0-9_]*(SECRET|TOKEN|PASS|KEY|DATABASE_URL)[A-Z0-9_]*[[:space:]]*=[[:space:]]*'
+secrets=$(
+  for file in .env .env.local .env.production; do
+    [ -f "$file" ] || continue
+    sed -nE \
+      -e "s/$name\"([^\"]{8,})\".*/\3/p" \
+      -e "s/$name'([^']{8,})'.*/\3/p" \
+      -e "s/$name([^\"'[:space:]#][^#]{6,}[^#[:space:]]).*/\3/p" "$file"
+    # sed on a Mac leaves out the last newline when the file does.
+    echo
+  done | grep -vE '^$|@(localhost|127\.0\.0\.1)[:/]'
+)
+
+found=$(
+  # Read from stdin, so the values never show up in the process list.
+  [ -n "$secrets" ] && printf '%s\n' "$secrets" | git grep --cached -lF -f -
+  git grep --cached -lE -e 'xox[a-z]-[0-9A-Za-z-]{20,}' \
+    -e 'xapp-[0-9A-Za-z-]{20,}' -e '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+)
+[ -z "$found" ] && exit 0
+
+echo "Commit blocked: these files hold a secret." >&2
+printf '%s\n' "$found" | sort -u >&2
+echo "Take it out, or unstage the file: git restore --staged <file>" >&2
+exit 1

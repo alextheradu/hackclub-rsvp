@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { acceptInvites } from "@/lib/event-organizers";
 import { parseEventTab } from "@/lib/event-list";
 import { listEventsForUser } from "@/lib/events";
 import buttons from "@/components/buttons.module.css";
@@ -19,6 +20,7 @@ async function EventList({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login?returnTo=/dashboard");
+  await acceptInvites(user.id);
 
   const [events, params] = await Promise.all([
     listEventsForUser(user.id),

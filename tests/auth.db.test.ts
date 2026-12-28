@@ -42,6 +42,7 @@ describe("userFromSessionToken", () => {
       id,
       hcaId: "ident!abc123",
       email: "ada@example.com",
+      emailVerified: false,
       name: "Ada Lovelace",
       slackId: "U0ADA",
       avatarUrl: null,

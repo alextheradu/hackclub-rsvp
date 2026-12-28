@@ -561,8 +561,8 @@ export async function submitEditEventView(
 
   const eventId = parseEventId(view.private_metadata);
   const event = eventId === null ? null : await getEventById(eventId);
-  if (!event)
-    return fail("title", "You can't edit an event you don't organize.");
+  // What updateEventFromValues says about someone else's.
+  if (!event) return fail("title", "Event not found.");
 
   const result = await updateEventFromValues(
     userId,

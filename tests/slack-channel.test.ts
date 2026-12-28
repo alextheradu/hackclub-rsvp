@@ -114,4 +114,33 @@ describe("checkSlackChannel", () => {
       ),
     ).toBe("unavailable");
   });
+
+  describe("chosen by an organizer", () => {
+    const channel = (isPrivate: boolean, pages: string[][]) =>
+      vi.fn(async (method: string, body: Record<string, unknown>) => {
+        if (method === "conversations.info")
+          return { channel: { is_member: true, is_private: isPrivate } };
+        const at = Number(body.cursor ?? 0);
+        const next = at + 1 < pages.length ? String(at + 1) : "";
+        return { members: pages[at], response_metadata: { next_cursor: next } };
+      });
+
+    it("lets them use a private channel only if they're in it", async () => {
+      const check = (organizer: string | null) =>
+        checkSlackChannel(
+          "C0123ABCD",
+          channel(true, [["U1"], ["U2"]]),
+          organizer,
+        );
+      expect(await check("U1")).toBe("ok");
+      expect(await check("U2")).toBe("ok");
+      expect(await check("U3")).toBe("not_yours");
+      expect(await check(null)).toBe("not_yours");
+    });
+
+    it("lets anyone use a public channel", async () => {
+      const fake = channel(false, [[]]);
+      expect(await checkSlackChannel("C0123ABCD", fake, "U3")).toBe("ok");
+    });
+  });
 });

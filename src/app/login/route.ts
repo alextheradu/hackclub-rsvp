@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { handoffUrl } from "@/lib/handoff";
+import { continueUrl, customReturnTo } from "@/lib/handoff";
 import {
   buildAuthorizeUrl,
   loginOnCallbackHost,
@@ -10,6 +10,7 @@ import {
 } from "@/lib/hca";
 import { activeCustomReturnTo } from "@/lib/host-cache";
 import { clientIp, hit, tooManyRequests } from "@/lib/ratelimit";
+import { clearSession } from "@/lib/session";
 
 export async function GET(request: Request) {
   // When a server action redirects here, Next first fetches this page itself
@@ -30,17 +31,14 @@ export async function GET(request: Request) {
   const raw = params.get("returnTo");
 
   // Coming from an organizer's custom domain: someone already signed in here
-  // goes straight back with a handoff token, skipping Hack Club Auth.
+  // skips Hack Club Auth.
   const custom = await activeCustomReturnTo(raw);
-  if (custom) {
-    const user = await getCurrentUser();
-    const secret = process.env.SESSION_SECRET;
-    if (!secret) throw new Error("SESSION_SECRET is not set");
-    if (user) redirect(handoffUrl(custom, user.id, secret));
-  }
-  const returnTo = custom
-    ? `https://${custom.host}${custom.path}`
-    : safeReturnTo(raw);
+  const user = await getCurrentUser();
+  if (custom && user) redirect(continueUrl(custom));
+  // A session that was ended on another device still looks signed in to
+  // src/proxy.ts, which would keep sending them here from the home page.
+  if (!user) clearSession(store, request.headers.get("host") ?? "");
+  const returnTo = custom ? customReturnTo(custom) : safeReturnTo(raw);
   const state = randomBytes(32).toString("base64url");
   const cookieOptions = {
     httpOnly: true,

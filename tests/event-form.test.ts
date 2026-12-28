@@ -166,6 +166,24 @@ describe("mergeEventForm", () => {
 });
 
 describe("parseEventChanges", () => {
+  it("holds callers that aren't the form to the form's lengths", () => {
+    for (const [field, max] of [
+      ["title", 120],
+      ["description", 4000],
+      ["locationDisplay", 160],
+    ] as const) {
+      const at = (length: number) =>
+        parseEventChanges({ ...valid, [field]: "a".repeat(length) }, "irl");
+      expect(at(max).ok, field).toBe(true);
+      expect(at(max + 1)).toMatchObject({ ok: false, field });
+    }
+    // The browser sends each of these line breaks as two characters.
+    const lines = "a\r\n".repeat(1999) + "aa";
+    expect(parseEventChanges({ ...valid, description: lines }, "irl").ok).toBe(
+      true,
+    );
+  });
+
   it("trims and empties optional fields to null", () => {
     const result = parseEventChanges(
       { ...valid, endsLocal: "", capacity: " ", locationDisplay: "  " },

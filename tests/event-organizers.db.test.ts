@@ -254,45 +254,46 @@ async function addedBy(eventId: number, userId: number) {
 }
 
 describe("addOrganizer, someone who has signed in", () => {
-  it("adds them right away when their email is verified", async () => {
-    const { ada, other } = await seed();
-    const sam = await verified("ident!sam", "sam@school.org");
-    expect(await addOrganizer(ada, other, "sam@school.org")).toBe("added");
-    expect(await addedBy(other, sam)).toBe(ada);
-    expect(await invites(other)).toEqual([]);
-  });
-
-  it("matches their email whatever its case and spaces", async () => {
+  it("answers as for anyone, and shows nothing of their account", async () => {
     const { ada, other } = await seed();
     const sam = await verified("ident!sam", "Sam@School.org");
-    expect(await addOrganizer(ada, other, "  sam@SCHOOL.org ")).toBe("added");
+    expect(await addOrganizer(ada, other, "  sam@SCHOOL.org ")).toBe("invited");
+    expect(await addOrganizer(ada, other, "no@school.org")).toBe("invited");
+    expect(await addedBy(other, sam)).toBeNull();
+    const seen = await listOrganizers(ada, other);
+    expect(seen?.organizers.map((o) => o.userId)).not.toContain(sam);
+
+    expect(await acceptInvites(sam)).toEqual([other]);
     expect(await addedBy(other, sam)).toBe(ada);
   });
+});
 
-  it("invites instead while their email isn't verified", async () => {
-    const { ada, other } = await seed();
-    const sam = await user("ident!sam", "sam@school.org");
-    expect(await addOrganizer(ada, other, "sam@school.org")).toBe("invited");
-    expect(await addedBy(other, sam)).toBeNull();
+describe("addOrganizer, one address over and over", () => {
+  async function used(key: string, count: number) {
+    const day = Math.floor(Date.now() / 86400000) * 86400000;
+    for (const start of [day, day + 86400000])
+      await getPool().query(
+        "INSERT INTO rate_limits (key, window_start, count) VALUES ($1, $2, $3)",
+        [key, new Date(start), count],
+      );
+  }
+
+  it("stops one organizer without stopping the next", async () => {
+    const { ada, cy, other, sub } = await seed();
+    await used(`invite-email:${ada}:sam@school.org`, 5);
+    expect(await addOrganizer(ada, other, "Sam@school.org")).toBe(
+      "rate_limited",
+    );
+    expect(await addOrganizer(ada, other, "pam@school.org")).toBe("invited");
+    expect(await addOrganizer(cy, sub, "sam@school.org")).toBe("invited");
   });
 
-  it("invites instead when they're banned", async () => {
+  it("stops everyone once an address has had 30 in a day", async () => {
     const { ada, other } = await seed();
-    const sam = await verified("ident!sam", "sam@school.org");
-    await getPool().query("UPDATE users SET banned_at = now() WHERE id = $1", [
-      sam,
-    ]);
-    expect(await addOrganizer(ada, other, "sam@school.org")).toBe("invited");
-    expect(await addedBy(other, sam)).toBeNull();
-  });
-
-  it("drops their pending invite once they can be added", async () => {
-    const { ada, other } = await seed();
-    await addOrganizer(ada, other, "sam@school.org");
-    const sam = await verified("ident!sam", "sam@school.org");
-    expect(await addOrganizer(ada, other, "sam@school.org")).toBe("added");
-    expect(await addedBy(other, sam)).toBe(ada);
-    expect(await invites(other)).toEqual([]);
+    await used("invite-email:sam@school.org", 30);
+    expect(await addOrganizer(ada, other, "sam@school.org")).toBe(
+      "rate_limited",
+    );
   });
 });
 
@@ -307,7 +308,7 @@ describe("addOrganizer, someone who can already manage it", () => {
   it("says already for someone added to this event before", async () => {
     const { ada, other } = await seed();
     const sam = await verified("ident!sam", "sam@school.org");
-    await addOrganizer(ada, other, "sam@school.org");
+    await addOrganizerById(ada, other, sam);
     expect(await addOrganizer(ada, other, "SAM@school.org")).toBe("already");
     expect(await addedBy(other, sam)).toBe(ada);
   });
@@ -326,11 +327,10 @@ describe("addOrganizer, someone who can already manage it", () => {
     expect(await addedBy(sub, pat)).toBeNull();
   });
 
-  it("adds a site admin who only joined the org to look after it", async () => {
+  it("invites a site admin who only joined the org to look after it", async () => {
     const { ada, admin, other } = await seed();
     await verify(admin);
-    expect(await addOrganizer(ada, other, "admin@example.com")).toBe("added");
-    expect(await addedBy(other, admin)).toBe(ada);
+    expect(await addOrganizer(ada, other, "admin@example.com")).toBe("invited");
   });
 });
 
@@ -449,6 +449,18 @@ describe("removeOrganizer and what they made", () => {
     expect(await authenticateApiKey(theirs)).toBeNull();
     expect(await authenticateApiKey(adas)).not.toBeNull();
     expect(await live(other)).toEqual({ keys: 1, hooks: 1 });
+  });
+
+  it("cancels invites they sent, for its sub-events too", async () => {
+    const { ada, pat, program, sub, other } = await seed();
+    await addOrganizer(pat, sub, "accomplice@school.org");
+    await addOrganizer(ada, sub, "friend@school.org");
+    await addOrganizer(ada, other, "third@school.org");
+    await removeOrganizer(ada, program, pat);
+    expect((await invites(sub)).map((i) => i.email)).toEqual([
+      "friend@school.org",
+    ]);
+    expect(await invites(other)).toHaveLength(1);
   });
 
   it("does the same when they leave", async () => {
@@ -596,6 +608,15 @@ describe("acceptInvites", () => {
     expect(await invites(other)).toHaveLength(1);
   });
 
+  it("gives nothing for an invite whose sender no longer runs the event", async () => {
+    const { ada, out, other, sub } = await seed();
+    await invite(other, "sam@school.org", out);
+    await invite(sub, "sam@school.org", ada);
+    const sam = await verified("ident!sam", "sam@school.org");
+    expect(await acceptInvites(sam)).toEqual([sub]);
+    expect(await isAdded(other, sam)).toBe(false);
+  });
+
   it("does nothing for a banned user", async () => {
     const { ada, other } = await seed();
     await invite(other, "sam@school.org", ada);
@@ -643,12 +664,28 @@ describe("organizer notifications are queued", () => {
   it("an email and a Slack DM for someone added right away", async () => {
     const { ada, other } = await seed();
     const sam = await verified("ident!sam", "sam@school.org");
-    await addOrganizer(ada, other, "sam@school.org");
+    await addOrganizerById(ada, other, sam);
     const payload = { eventId: other, userId: sam, addedBy: ada };
     expect(await queued("organizer_added")).toEqual([
       { channel: "email", payload, dedupe_key: null },
       { channel: "slack", payload, dedupe_key: null },
     ]);
+  });
+
+  it("at most twice a day for the same person and event", async () => {
+    const { ada, other } = await seed();
+    const sam = await verified("ident!sam", "sam@school.org");
+    for (let i = 0; i < 4; i++) {
+      expect(await addOrganizerById(ada, other, sam)).toBe("added");
+      await removeOrganizer(ada, other, sam);
+    }
+    expect((await queued("organizer_added")).length).toBeLessThanOrEqual(8);
+    const { rows } = await getPool().query(
+      "SELECT max(count)::int AS most FROM rate_limits WHERE key LIKE 'organizer-added:%'",
+    );
+    // Four adds, unless midnight UTC fell in between.
+    if (rows[0].most === 4)
+      expect(await queued("organizer_added")).toHaveLength(4);
   });
 
   it("an email for a new invite, once", async () => {

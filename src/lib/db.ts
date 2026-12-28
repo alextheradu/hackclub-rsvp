@@ -6,7 +6,11 @@ export function getPool(): Pool {
   if (!globalForPool.__pgPool) {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) throw new Error("DATABASE_URL is not set");
-    globalForPool.__pgPool = new Pool({ connectionString });
+    globalForPool.__pgPool = new Pool({
+      connectionString,
+      // Waiting for a free connection ends in an error, never in a hang.
+      connectionTimeoutMillis: 10_000,
+    });
   }
   return globalForPool.__pgPool;
 }

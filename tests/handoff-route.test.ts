@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/cd/[host]/auth/handoff/route";
-import { signHandoff } from "@/lib/handoff";
+import { HANDOFF_COOKIE, signHandoff } from "@/lib/handoff";
 import { verifySession } from "@/lib/session";
 
 vi.mock("@/lib/ratelimit", async (original) => ({
@@ -10,6 +10,17 @@ vi.mock("@/lib/ratelimit", async (original) => ({
 
 const SECRET = "test-session-secret";
 const HOST = "rsvp.theirysws.org";
+const NONCE = "AAAAAAAAAAAAAAAAAAAAAA";
+const TO = { host: HOST, nonce: NONCE };
+const WHO = { uid: 42, v: 3 };
+
+let held: string | undefined;
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) =>
+      name === HANDOFF_COOKIE && held ? { name, value: held } : undefined,
+  }),
+}));
 
 vi.mock("@/lib/host-cache", () => ({
   cachedActiveHost: async (host: string) =>
@@ -20,6 +31,7 @@ let saved: string | undefined;
 beforeEach(() => {
   saved = process.env.SESSION_SECRET;
   process.env.SESSION_SECRET = SECRET;
+  held = NONCE;
 });
 
 afterEach(() => {
@@ -36,12 +48,12 @@ function call(query: string, host = HOST) {
 function sessionUid(response: Response): number | null {
   const cookie = response.headers.get("set-cookie") ?? "";
   const token = /(?:^|;\s*|,\s*)rsvp_session=([^;]+)/.exec(cookie)?.[1];
-  return token ? (verifySession(token, SECRET)?.uid ?? null) : null;
+  return token ? (verifySession(token, SECRET, Date.now(), HOST)?.uid ?? null) : null;
 }
 
 describe("GET /auth/handoff on a custom domain", () => {
   it("sets a session cookie for the user and redirects to next", async () => {
-    const token = signHandoff(42, HOST, SECRET);
+    const token = signHandoff(WHO, TO, SECRET);
     const response = await call(
       `token=${encodeURIComponent(token)}&next=${encodeURIComponent("/?a=b")}`,
     );
@@ -53,8 +65,29 @@ describe("GET /auth/handoff on a custom domain", () => {
     expect(response.headers.get("set-cookie")).not.toMatch(/domain=/i);
   });
 
+  it("gives a session that is worth nothing on the main site", async () => {
+    const response = await call(`token=${signHandoff(WHO, TO, SECRET)}&next=/`);
+    const token = /rsvp_session=([^;]+)/.exec(
+      response.headers.get("set-cookie") ?? "",
+    )?.[1];
+    expect(token).toBeDefined();
+    expect(verifySession(token!, SECRET)).toBeNull();
+  });
+
+  it("does not sign in a browser that didn't start here", async () => {
+    const token = signHandoff(WHO, TO, SECRET);
+    for (const other of [undefined, "BBBBBBBBBBBBBBBBBBBBBB"]) {
+      held = other;
+      expect(sessionUid(await call(`token=${token}&next=/`))).toBeNull();
+    }
+  });
+
   it("does not sign in with a token made for another host", async () => {
-    const token = signHandoff(42, "rsvp.otherysws.org", SECRET);
+    const token = signHandoff(
+      WHO,
+      { ...TO, host: "rsvp.otherysws.org" },
+      SECRET,
+    );
     const response = await call(`token=${encodeURIComponent(token)}&next=/`);
     expect(response.headers.get("location")).toBe(`https://${HOST}/`);
     expect(sessionUid(response)).toBeNull();

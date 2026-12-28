@@ -59,6 +59,19 @@ async function broadcastJobs() {
 }
 
 describe("queueBroadcast", () => {
+  it("survives more sends at once than there are connections", async () => {
+    const { organizer, eventId } = await setup();
+    const results = await Promise.all(
+      Array.from({ length: 25 }, () =>
+        queueBroadcast(organizer, eventId, "Doors open at 6!"),
+      ),
+    );
+    expect(results.some((r) => r.ok)).toBe(true);
+    expect(results.some((r) => !r.ok && r.reason === "rate_limited")).toBe(
+      true,
+    );
+  });
+
   it("queues an email and a Slack job for each confirmed and waitlisted person", async () => {
     const { organizer, eventId } = await setup(1);
     const [a, b, c] = [

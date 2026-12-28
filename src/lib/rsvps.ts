@@ -1,8 +1,10 @@
+import { isAdmin } from "@/lib/admin-email";
 import { serializeRsvp } from "@/lib/api/serialize-rsvp";
 import { queueChannelInvites } from "@/lib/channel-invites";
 import { getPool, q, sql, withTx, type Queryable } from "@/lib/db";
 import { enqueue } from "@/lib/outbox";
 import { parseQuestions, validateAnswers, type Answers } from "@/lib/questions";
+import { hit } from "@/lib/ratelimit";
 import { rsvpWindow } from "@/lib/rsvp-window";
 import type { EventKind } from "@/lib/slug";
 import { decideStatus, promotionCount } from "@/lib/waitlist";
@@ -17,7 +19,8 @@ export type CreateRsvpResult =
         | "own_event"
         | "not_eligible"
         | "banned"
-        | "parent_required";
+        | "parent_required"
+        | "too_many";
     }
   | { error: "invalid_answers"; fieldErrors: Record<string, string> };
 
@@ -29,6 +32,7 @@ export const RSVP_ERROR_MESSAGES = {
   not_eligible: "This event is only for HCA verified people.",
   banned: "This account is suspended.",
   parent_required: "RSVP to the program this is part of first.",
+  too_many: "You've RSVPed to this too many times. Try again in an hour.",
   invalid_answers: "Answer the event's questions to RSVP.",
 } as const satisfies Record<
   Extract<CreateRsvpResult, { error: string }>["error"],
@@ -57,7 +61,9 @@ async function queueWebhooks(
     SELECT w.id, e.slug, p.slug AS parent_slug FROM events e
     LEFT JOIN events p ON p.id = e.parent_id
     JOIN webhook_endpoints w ON w.event_id = COALESCE(e.parent_id, e.id)
-    WHERE e.id = ${eventId} AND w.revoked_at IS NULL`);
+    LEFT JOIN users maker ON maker.id = w.created_by
+    WHERE e.id = ${eventId} AND w.revoked_at IS NULL
+      AND maker.banned_at IS NULL`);
   if (endpoints.length === 0) return;
   const record = await getRsvpRecord(eventId, rsvpId, client);
   if (!record) return;
@@ -114,6 +120,14 @@ export async function createRsvp(
 ): Promise<CreateRsvpResult> {
   return withTx(async (client) => {
     const db = q(client);
+    // The person before any event, the order a sign-in and a ban lock them in.
+    // A ban made now waits, and then cancels this RSVP too.
+    const user = await db.maybe<{
+      ysws_eligible: boolean | null;
+      banned: boolean;
+    }>(sql`
+      SELECT ysws_eligible, banned_at IS NOT NULL AS banned
+      FROM users WHERE id = ${userId} FOR SHARE`);
     // For a sub-RSVP. Locked before the event itself, parent first, so that
     // leaving or cancelling the parent can't slip in between the check below
     // and the insert, and never waits on a lock this transaction wants next.
@@ -167,12 +181,6 @@ export async function createRsvp(
       SELECT 1 FROM event_managers WHERE event_id = ${eventId} AND user_id = ${userId}`);
     if (isOrganizer) return { error: "own_event" };
 
-    const user = await db.maybe<{
-      ysws_eligible: boolean | null;
-      banned: boolean;
-    }>(sql`
-      SELECT ysws_eligible, banned_at IS NOT NULL AS banned
-      FROM users WHERE id = ${userId}`);
     if (user?.banned) return { error: "banned" };
     if (event.requires_verification && user?.ysws_eligible !== true) {
       return { error: "not_eligible" };
@@ -188,6 +196,13 @@ export async function createRsvp(
     const checked = validateAnswers(parseQuestions(event.questions), values);
     if (!checked.ok) {
       return { error: "invalid_answers", fieldErrors: checked.errors };
+    }
+
+    // Every new RSVP sends notices, so leaving and joining in a loop would
+    // flood the queue everyone shares.
+    const again = `rsvp-again:${eventId}:${userId}`;
+    if (!(await hit(again, 10, 3600, undefined, client)).allowed) {
+      return { error: "too_many" };
     }
 
     const counts = await db.one<{ confirmed: number }>(sql`
@@ -321,6 +336,33 @@ export async function cancelRsvp(
     const promoted = await cancelLocked(client, eventId, event, userId);
     return { promoted: promoted ?? [] };
   });
+}
+
+// Locks every event these people have a live place in. A program comes before
+// its sub-RSVPs, as in createRsvp, and otherwise the order is always the same,
+// so transactions that lock several events can't deadlock.
+export async function lockLiveEvents(
+  client: Queryable,
+  userIds: number[],
+): Promise<(LockedEvent & { id: string })[]> {
+  return q(client).many<LockedEvent & { id: string }>(sql`
+    SELECT e.id, e.capacity, e.subs_require_parent FROM events e
+    WHERE EXISTS (
+      SELECT 1 FROM rsvps r
+      WHERE r.event_id = e.id AND r.user_id = ANY(${userIds}::bigint[])
+        AND r.status <> 'cancelled')
+    ORDER BY COALESCE(e.parent_id, e.id), e.parent_id NULLS FIRST, e.id
+    FOR UPDATE OF e`);
+}
+
+// Gives up every place the person has, so the waitlists move.
+export async function cancelAllRsvps(
+  client: Queryable,
+  userId: number,
+): Promise<void> {
+  for (const event of await lockLiveEvents(client, [userId])) {
+    await cancelLocked(client, Number(event.id), event, userId);
+  }
 }
 
 // Caller must hold FOR UPDATE on the event row.
@@ -604,14 +646,25 @@ export async function listRsvpsPage(
   };
 }
 
-// For organizers. Returns false when the event has no such RSVP; cancelling
-// an already cancelled RSVP succeeds and changes nothing.
+// For the API. Returns false when the event has no such RSVP, or the key can't
+// change it: authorizeEvent's rules, checked again where the write happens.
+// Cancelling an already cancelled RSVP succeeds and changes nothing.
 export async function cancelRsvpById(
+  keyId: number,
   eventId: number,
   rsvpId: number,
 ): Promise<boolean> {
   const row = await q().maybe<{ user_id: string }>(sql`
-    SELECT user_id FROM rsvps WHERE id = ${rsvpId} AND event_id = ${eventId}`);
+    SELECT r.user_id FROM rsvps r
+    JOIN events e ON e.id = r.event_id
+    WHERE r.id = ${rsvpId} AND r.event_id = ${eventId}
+      AND EXISTS (
+        SELECT 1 FROM api_keys k
+        WHERE k.id = ${keyId} AND k.revoked_at IS NULL AND NOT k.read_only
+          AND (k.event_id IN (e.id, e.parent_id)
+               OR EXISTS (
+                 SELECT 1 FROM event_managers m
+                 WHERE m.event_id = e.id AND m.user_id = k.user_id)))`);
   if (!row) return false;
   await cancelRsvp(eventId, Number(row.user_id));
   return true;
@@ -647,13 +700,21 @@ export async function removeGuest(
 
 // Site admins only: removes the row for good, unlike cancelling, which keeps
 // it as history. A freed seat goes to the waitlist. Returns false when the
-// event has no such RSVP.
+// event has no such RSVP or the actor isn't a site admin.
 export async function deleteRsvp(
+  actorId: number,
   eventId: number,
   rsvpId: number,
 ): Promise<boolean> {
   return withTx(async (client) => {
     const db = q(client);
+    const actor = await db.maybe<{
+      email: string | null;
+      emailVerified: boolean;
+    }>(sql`
+      SELECT email, email_verified IS TRUE AS "emailVerified" FROM users
+      WHERE id = ${actorId} AND banned_at IS NULL`);
+    if (!actor || !isAdmin(actor)) return false;
     const event = await db.maybe<LockedEvent>(sql`
       SELECT capacity, subs_require_parent FROM events
       WHERE id = ${eventId} FOR UPDATE`);

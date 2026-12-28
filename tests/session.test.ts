@@ -64,6 +64,22 @@ describe("session cookie", () => {
   });
 });
 
+describe("a session for one custom domain", () => {
+  const HOST = "rsvp.theirysws.org";
+  const token = signSession({ uid: 42, host: HOST }, SECRET, T0);
+
+  it("works there and nowhere else", () => {
+    expect(verifySession(token, SECRET, T0, HOST)).toEqual({ uid: 42 });
+    expect(verifySession(token, SECRET, T0)).toBeNull();
+    expect(verifySession(token, SECRET, T0, "rsvp.other.org")).toBeNull();
+  });
+
+  it("isn't replaced by an ordinary session", () => {
+    const main = signSession({ uid: 42 }, SECRET, T0);
+    expect(verifySession(main, SECRET, T0, HOST)).toBeNull();
+  });
+});
+
 describe("sessionCookieDomain", () => {
   const ROOT = "hackclub.rsvp";
 

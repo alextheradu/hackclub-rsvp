@@ -1,4 +1,4 @@
-import { authorizeKey } from "@/lib/api/http";
+import { authorizeKey, readJson } from "@/lib/api/http";
 import { INSTRUCTIONS, TOOLS, toolsFor } from "@/lib/api/mcp";
 
 // An MCP server over Streamable HTTP. It keeps no sessions and never pushes
@@ -29,11 +29,9 @@ export async function POST(request: Request) {
   const access = await authorizeKey(request);
   if (!access.ok) return access.response;
 
-  let message: unknown;
-  try {
-    message = await request.json();
-  } catch {
-    return failure(null, -32700, "The body must be JSON.");
+  const message = await readJson(request);
+  if (message === undefined) {
+    return failure(null, -32700, "The body must be JSON, up to 64 KB.");
   }
   if (!isObject(message) || typeof message.method !== "string") {
     return failure(null, -32600, "Send one JSON-RPC request at a time.");

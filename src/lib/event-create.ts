@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { parseEventChanges } from "@/lib/event-form";
 import {
+  canManageEvent,
   createEvent,
   createOrg,
   getEventBySlug,
@@ -92,7 +93,9 @@ export async function createEventFromValues(
     parentSlug && validateSlug(parentSlug).ok
       ? await getEventBySlug(parentSlug)
       : null;
-  if (parentSlug && !parent) return fail(EVENT_ERRORS.parent);
+  // Before the name is checked: whether it's taken shows a program's drafts.
+  if (parentSlug && !(parent && (await canManageEvent(user.id, parent.id))))
+    return fail(EVENT_ERRORS.parent);
 
   const slug = get("slug") || slugify(parsed.changes.title);
   const slugCheck = validateSlug(slug, parent !== null);
@@ -112,7 +115,9 @@ export async function createEventFromValues(
     if (!orgs.some((org) => org.id === orgId))
       return fail(EVENT_ERRORS.not_member, "org");
   } else {
-    const orgName = get("orgName") || user.name || user.email;
+    if (get("orgName").length > 80)
+      return fail("Keep it to 80 characters.", "orgName");
+    const orgName = get("orgName") || (user.name || user.email).slice(0, 80);
     if (containsProfanity(orgName)) return fail(PROFANITY_MESSAGE, "orgName");
     const createdId = await createOrgForUser(user.id, orgName);
     if (createdId === null)

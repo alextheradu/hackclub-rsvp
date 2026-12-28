@@ -91,6 +91,11 @@ async function UserRows({ searchParams }: Pick<Props, "searchParams">) {
                 user.id !== admin.id && (
                   <form action={banUserAction}>
                     <input type="hidden" name="userId" value={user.id} />
+                    <input
+                      type="hidden"
+                      name="slackId"
+                      value={user.slackId ?? ""}
+                    />
                     <ConfirmButton
                       label="Ban"
                       confirmLabel="Ban user"

@@ -285,9 +285,7 @@ async function attemptRsvp(
     email: string | null;
     ysws_eligible: boolean | null;
   }>(sql`
-    SELECT id, email, ysws_eligible FROM users WHERE slack_id = ${slackUserId}
-    ORDER BY last_login_at DESC NULLS LAST, id DESC
-    LIMIT 1`);
+    SELECT id, email, ysws_eligible FROM users WHERE slack_id = ${slackUserId}`);
   const userId = user
     ? Number(user.id)
     : await createSlackOnlyUser(slackUserId, deps.fetchProfile);

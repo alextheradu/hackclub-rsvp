@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { isAdminEmail } from "@/lib/admin";
+import { isAdmin } from "@/lib/admin";
 import { getRoster, getRosterCounts } from "@/lib/roster";
 import { parseRosterFilter } from "@/lib/roster-filter";
 import { eventEnded } from "@/lib/rsvp-window";
@@ -42,7 +42,7 @@ async function Roster({
             }
       }
       canChange={!event.cancelled && !eventEnded(event, new Date())}
-      canDelete={isAdminEmail(user.email)}
+      canDelete={isAdmin(user)}
     />
   );
 }

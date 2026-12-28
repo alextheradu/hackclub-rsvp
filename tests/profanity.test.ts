@@ -34,3 +34,10 @@ describe("containsProfanity", () => {
     expect(containsProfanity(text)).toBe(false);
   });
 });
+
+it("rejects a long run of one letter quickly", () => {
+  // A listed word with a double letter used to take quadratic time on this.
+  const started = Date.now();
+  containsProfanity(`a${"s".repeat(100_000)}q`);
+  expect(Date.now() - started).toBeLessThan(1000);
+});

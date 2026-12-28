@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { readText } from "@/lib/body";
 import {
   replyEphemeral,
   rsvpFromSlack,
@@ -74,8 +75,9 @@ function openForm(name: string, open: () => Promise<void>): Response {
 }
 
 export async function POST(request: Request) {
-  const body = await request.text();
-  if (!verifySlackRequest(request, body)) {
+  // Read before the signature can be checked, so only so much of it.
+  const body = await readText(request, 1024 * 1024);
+  if (body === null || !verifySlackRequest(request, body)) {
     return new Response("Unauthorized", { status: 401 });
   }
 

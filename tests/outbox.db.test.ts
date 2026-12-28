@@ -82,6 +82,20 @@ describe("enqueue", () => {
 });
 
 describe("claimDue", () => {
+  it("takes a couple of one webhook's jobs at a time, so others get a turn", async () => {
+    for (const endpointId of [1, 1, 1, 1, 1, 2])
+      await enqueue(getPool(), {
+        channel: "webhook",
+        kind: "rsvp.updated",
+        payload: { endpointId },
+      });
+    const turn = async () =>
+      (await claimDue(10, ["webhook"])).map((job) => job.payload.endpointId).sort();
+    expect(await turn()).toEqual([1, 1, 2]);
+    expect(await turn()).toEqual([1, 1]);
+    expect(await turn()).toEqual([1]);
+  });
+
   it("claims due jobs, counts the attempt, and leases them", async () => {
     await enqueue(getPool(), job);
     const claimed = await claimDue(10, ALL);

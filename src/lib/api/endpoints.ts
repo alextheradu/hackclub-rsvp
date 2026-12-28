@@ -156,7 +156,7 @@ export const ERRORS: [number, ApiErrorCode, string][] = [
   [
     422,
     "attendee_email_missing",
-    "A first-time attendee's token lacks the email scope.",
+    "The attendee's token lacks the email scope.",
   ],
   [
     422,

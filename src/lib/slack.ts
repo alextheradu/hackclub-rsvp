@@ -109,6 +109,9 @@ export class SlackError extends Error {
   }
 }
 
+// Slack's read methods don't take JSON: they answer invalid_arguments.
+const FORM_METHODS = new Set(["conversations.info", "conversations.members"]);
+
 export async function slackApi<T = Record<string, unknown>>(
   method: string,
   body: Record<string, unknown>,
@@ -116,15 +119,22 @@ export async function slackApi<T = Record<string, unknown>>(
   const token = process.env.SLACK_BOT_TOKEN;
   if (!token) throw new SlackError("no_token", false);
 
+  const form = FORM_METHODS.has(method);
   let res: Response;
   try {
     res = await fetch(`https://slack.com/api/${method}`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json; charset=utf-8",
+        "Content-Type": form
+          ? "application/x-www-form-urlencoded"
+          : "application/json; charset=utf-8",
       },
-      body: JSON.stringify(body),
+      body: form
+        ? new URLSearchParams(
+            Object.entries(body).map(([name, value]) => [name, String(value)]),
+          )
+        : JSON.stringify(body),
       signal: AbortSignal.timeout(10000),
     });
   } catch {

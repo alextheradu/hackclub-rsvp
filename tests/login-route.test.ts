@@ -6,6 +6,7 @@ const jar = new Map<string, string>();
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     set: (name: string, value: string) => void jar.set(name, value),
+    delete: (name: string) => void jar.delete(name),
   }),
 }));
 vi.mock("@/lib/ratelimit", async (original) => ({
@@ -35,6 +36,14 @@ describe("GET /login", () => {
       digest: expect.stringContaining("https://auth.hackclub.com/"),
     });
     expect(jar.get("hca_return_to")).toBe("/e/my-event");
+  });
+
+  it("drops a session that no longer works, so the home page shows again", async () => {
+    jar.set("rsvp_session", "ended-on-another-device");
+    jar.set("session", "older");
+    await expect(login()).rejects.toThrow();
+    expect(jar.get("rsvp_session")).toBe("");
+    expect(jar.has("session")).toBe(false);
   });
 
   it("answers Next's own background fetch with nothing instead of a redirect", async () => {

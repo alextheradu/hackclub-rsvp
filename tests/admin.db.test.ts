@@ -1,8 +1,9 @@
 import { resolve } from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   adminStats,
   deleteEventForever,
+  dropFormerAdmins,
   isAdminEmail,
   joinEventOrg,
   leaveEventOrg,
@@ -223,6 +224,32 @@ describe("deleteEventForever", () => {
     expect(await deleteEventForever("nope", remove)).toBe("not_found");
     const { rows } = await getPool().query("SELECT slug FROM events");
     expect(rows).toEqual([{ slug: "hack" }]);
+  });
+});
+
+describe("dropFormerAdmins", () => {
+  it("takes back what someone joined as an admin, once they aren't one", async () => {
+    await makeEvent("hack", "Hack");
+    const ids: Record<string, number> = {};
+    for (const name of ["still", "former", "unverified", "owner"]) {
+      ids[name] = await makeUser(name);
+      await getPool().query(
+        `UPDATE users SET email = $1, email_verified = $2 WHERE id = $3`,
+        [`${name}@x.co`, name !== "unverified", ids[name]],
+      );
+      await getPool().query(
+        "INSERT INTO org_members (org_id, user_id, role) SELECT id, $1, $2 FROM orgs LIMIT 1",
+        [ids[name], name === "owner" ? "owner" : "admin"],
+      );
+    }
+    vi.stubEnv("ADMIN_EMAILS", "still@x.co,unverified@x.co");
+    expect(await dropFormerAdmins()).toBe(2);
+    vi.unstubAllEnvs();
+    const { rows } = await getPool().query(
+      "SELECT user_id::int AS id FROM org_members WHERE user_id = ANY($1) ORDER BY user_id",
+      [Object.values(ids)],
+    );
+    expect(rows.map((r) => r.id)).toEqual([ids.still, ids.owner]);
   });
 });
 

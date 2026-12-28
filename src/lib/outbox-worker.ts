@@ -35,11 +35,13 @@ function isAccountBlocked(error: unknown): boolean {
   );
 }
 
-// paused maps a blocked channel to when it may be tried again.
+// paused maps a blocked channel to when it may be tried again. together sends
+// every claimed job at once, so a slow one doesn't hold up the others.
 export async function runOutboxOnce(
   senders: Senders,
   limit = 20,
   paused = new Map<OutboxChannel, number>(),
+  together = false,
 ): Promise<RunResult> {
   const isPaused = (c: OutboxChannel) => (paused.get(c) ?? 0) > Date.now();
   const channels = (Object.keys(senders) as OutboxChannel[]).filter(
@@ -48,11 +50,11 @@ export async function runOutboxOnce(
   const jobs = await claimDue(limit, channels);
   const result: RunResult = { sent: 0, retried: 0, dead: 0 };
 
-  for (const job of jobs) {
+  const run = async (job: OutboxJob) => {
     if (isPaused(job.channel)) {
       await release(job.id);
       result.retried++;
-      continue;
+      return;
     }
     try {
       await senders[job.channel]!(job);
@@ -66,7 +68,7 @@ export async function runOutboxOnce(
         console.warn(
           `outbox: ${job.channel} paused for an hour, the provider blocked the account: ${(error as Error).message.slice(0, 500)}`,
         );
-        continue;
+        return;
       }
       const outcome = await markFailed(
         job,
@@ -88,29 +90,23 @@ export async function runOutboxOnce(
         );
       }
     }
-  }
+  };
+  if (together) await Promise.all(jobs.map(run));
+  else for (const job of jobs) await run(job);
   return result;
 }
 
 const globalForWorker = globalThis as unknown as {
-  __outboxTimer?: NodeJS.Timeout;
+  __outboxTimers?: NodeJS.Timeout[];
 };
 
-export function startOutboxWorker(senders: Senders, intervalMs = 10_000): void {
-  if (globalForWorker.__outboxTimer) return;
+function every(intervalMs: number, run: () => Promise<RunResult>) {
   let running = false;
-  const paused = new Map<OutboxChannel, number>();
-  globalForWorker.__outboxTimer = setInterval(async () => {
+  const timer = setInterval(async () => {
     if (running) return;
     running = true;
     try {
-      await queueReminders();
-      await queueFeedbackRequests();
-      const { sent, retried, dead } = await runOutboxOnce(
-        senders,
-        undefined,
-        paused,
-      );
+      const { sent, retried, dead } = await run();
       if (retried || dead)
         console.warn(`outbox: ${sent} sent, ${retried} retrying, ${dead} dead`);
     } catch (error) {
@@ -119,5 +115,22 @@ export function startOutboxWorker(senders: Senders, intervalMs = 10_000): void {
       running = false;
     }
   }, intervalMs);
-  globalForWorker.__outboxTimer.unref();
+  timer.unref();
+  return timer;
+}
+
+// Webhooks go to servers organizers choose, which can be as slow as they
+// like, so they run on their own and never hold up email or Slack.
+export function startOutboxWorker(senders: Senders, intervalMs = 10_000): void {
+  if (globalForWorker.__outboxTimers) return;
+  const { webhook, ...rest } = senders;
+  const paused = new Map<OutboxChannel, number>();
+  globalForWorker.__outboxTimers = [
+    every(intervalMs, async () => {
+      await queueReminders();
+      await queueFeedbackRequests();
+      return runOutboxOnce(rest, undefined, paused);
+    }),
+    every(intervalMs, () => runOutboxOnce({ webhook }, 50, paused, true)),
+  ];
 }

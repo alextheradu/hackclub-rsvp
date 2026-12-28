@@ -32,3 +32,21 @@ it("shows dash lines as a list, with links and bold in them", () => {
     /<p>Bring:<\/p><ul><li><strong>a laptop<\/strong><\/li><li><a [^>]*>https:\/\/a\.com<\/a><\/li><\/ul><p>Bye<\/p>/,
   );
 });
+
+it("only ever renders its own tags, and links only to http(s)", () => {
+  const out = html(
+    [
+      "<script>alert(1)</script><svg onload=alert(1)><iframe src=//a.com>",
+      "**<b onclick=x>** javascript:alert(1) data:text/html,<script> //a.com",
+      '- https://a.com/"onmouseover="alert(1) vbscript:x',
+      "- **javascript:alert(1)//https://a.com** HTTPS://A.COM/<img>",
+    ].join("\n"),
+  );
+  const tags = [...out.matchAll(/<\/?([^\s>]+)/g)].map((match) => match[1]);
+  const allowed = ["div", "p", "ul", "li", "strong", "a"];
+  expect(tags.filter((tag) => !allowed.includes(tag))).toEqual([]);
+  const hrefs = [...out.matchAll(/href="([^"]*)"/g)].map((match) => match[1]);
+  expect(hrefs).toHaveLength(3);
+  for (const href of hrefs) expect(href).toMatch(/^https?:\/\//i);
+  expect(out).not.toMatch(/<[^>]*\son\w+=/);
+});

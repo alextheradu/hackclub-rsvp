@@ -13,6 +13,13 @@ export async function GET(
   }
   const { slug, file } = await ctx.params;
   const event = validateSlug(slug).ok ? await getEventBySlug(slug) : null;
-  if (!event) return new Response("Not found", { status: 404 });
+  if (!event) {
+    // Exactly what an event without this file answers, so that a draft's name
+    // doesn't show.
+    return new Response("Not found", {
+      status: 404,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
   return fontResponse(event, file, r2FromEnv());
 }

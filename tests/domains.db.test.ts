@@ -174,6 +174,140 @@ describe("addDomain", () => {
     });
   });
 
+  it("lets one person add 10 at most, and doesn't count anyone else's", async () => {
+    const events = await makeEvents(12);
+    const { rows } = await getPool().query(
+      "INSERT INTO users (hca_id, email) VALUES ('ident!a', 'a@x.co'), ('ident!b', 'b@x.co') RETURNING id",
+    );
+    const [a, b] = rows.map((row) => Number(row.id));
+    await fillLive(events, 10);
+    await getPool().query("UPDATE custom_domains SET created_by = $1", [a]);
+    const add = (userId: number, n: number) =>
+      addDomain(events[n], `rsvp${n}.ysws.org`, {
+        ...fakeCloudflare(),
+        userId,
+      });
+    expect(await add(a, 0)).toEqual({ ok: false, reason: "too_many" });
+    expect(await add(b, 1)).toMatchObject({ ok: true });
+  });
+
+  it("doesn't keep others waiting while Cloudflare is slow", async () => {
+    const [a, b] = await makeEvents(2);
+    let answer = (_: { id: string }) => {};
+    const slow = addDomain(a, "slow.ysws.org", {
+      cloudflare: {
+        createHostname: () => new Promise((resolve) => (answer = resolve)),
+      },
+    });
+    expect(
+      await addDomain(b, "quick.ysws.org", fakeCloudflare()),
+    ).toMatchObject({ ok: true });
+    await vi.waitFor(() => answer({ id: "cf" }));
+    expect(await slow).toMatchObject({ ok: true });
+  });
+
+  it("cleans up after a domain removed while Cloudflare was answering", async () => {
+    const [a] = await makeEvents(1);
+    const deleteHostname = vi.fn(async () => {});
+    await addDomain(a, "rsvp.ysws.org", {
+      cloudflare: {
+        createHostname: async () => {
+          await getPool().query("UPDATE custom_domains SET status = 'removed'");
+          return { id: "cf-1" };
+        },
+        deleteHostname,
+      },
+    });
+    expect(deleteHostname).toHaveBeenCalledWith("cf-1");
+  });
+
+  describe("a domain another organizer had", () => {
+    async function handedOver(activated: boolean) {
+      const [a] = await makeEvents(1);
+      await addDomain(a, "rsvp.ysws.org", fakeCloudflare());
+      await getPool().query(
+        "UPDATE custom_domains SET status = 'removed', activated_at = CASE WHEN $1 THEN now() END",
+        [activated],
+      );
+      const { rows } = await getPool().query(
+        `WITH org AS (INSERT INTO orgs (name, slug) VALUES ('Other', 'other') RETURNING id)
+         INSERT INTO events (org_id, slug, title, starts_at, kind)
+         SELECT id, 'theirs', 'Theirs', now() + interval '7 days', 'irl' FROM org RETURNING id`,
+      );
+      return Number(rows[0].id);
+    }
+    const txt = (...records: string[][]) => ({
+      ...fakeCloudflare(),
+      resolveTxt: vi.fn(async () => records),
+    });
+
+    it("needs a TXT record from whoever runs it", async () => {
+      const b = await handedOver(true);
+      for (const opts of [
+        txt(),
+        txt(["event-1"], ["something else"]),
+        {
+          ...fakeCloudflare(),
+          resolveTxt: async () => {
+            throw new Error("ENOTFOUND");
+          },
+        },
+      ]) {
+        expect(await addDomain(b, "rsvp.ysws.org", opts)).toEqual({
+          ok: false,
+          reason: "used_before",
+        });
+      }
+      const proven = txt(["other"], ["the", "irs"]);
+      expect(await addDomain(b, "rsvp.ysws.org", proven)).toMatchObject({
+        ok: true,
+      });
+      expect(proven.resolveTxt).toHaveBeenCalledWith(
+        "_hackclub-rsvp.rsvp.ysws.org",
+      );
+    });
+
+    it("still asks once their event is deleted", async () => {
+      const b = await handedOver(true);
+      await getPool().query("DELETE FROM events WHERE id <> $1", [b]);
+      expect(await addDomain(b, "rsvp.ysws.org", txt())).toEqual({
+        ok: false,
+        reason: "used_before",
+      });
+    });
+
+    it("lets whoever runs it take it from someone who only claimed it", async () => {
+      const b = await handedOver(false);
+      await getPool().query("UPDATE custom_domains SET status = 'pending'");
+      const cloudflare = {
+        ...fakeCloudflare().cloudflare,
+        deleteHostname: vi.fn(async () => {}),
+      };
+      const add = (...records: string[][]) =>
+        addDomain(b, "rsvp.ysws.org", {
+          cloudflare,
+          resolveTxt: async () => records,
+        });
+      expect(await add(["event-1"])).toEqual({
+        ok: false,
+        reason: "host_taken",
+      });
+      expect(await add(["theirs"])).toMatchObject({ ok: true });
+      const { rows } = await getPool().query(
+        "SELECT event_id::int AS event, status FROM custom_domains ORDER BY id",
+      );
+      expect(rows.map((row) => row.status)).toEqual(["removed", "pending"]);
+      expect(rows[1].event).toBe(b);
+    });
+
+    it("asks nothing when they never got it working", async () => {
+      const b = await handedOver(false);
+      expect(await addDomain(b, "rsvp.ysws.org", txt())).toMatchObject({
+        ok: true,
+      });
+    });
+  });
+
   describe("the live-domain cap", () => {
     it("rejects the 91st live domain", async () => {
       const events = await makeEvents(91);
@@ -286,6 +420,28 @@ describe("addDomain", () => {
 });
 
 describe("lookupActiveHost", () => {
+  it("stops serving once every organizer is banned", async () => {
+    const [event] = await makeEvents(1);
+    await getPool().query(
+      `INSERT INTO custom_domains (event_id, host, status, expires_at)
+       VALUES ($1, 'rsvp.ysws.org', 'active', now() + interval '9 days')`,
+      [event],
+    );
+    await getPool().query(
+      `WITH u AS (INSERT INTO users (hca_id, email) VALUES ('ident!a', 'a@x.co'), ('ident!b', 'b@x.co') RETURNING id)
+       INSERT INTO org_members (org_id, user_id, role)
+       SELECT o.id, u.id, 'owner' FROM orgs o, u`,
+    );
+    const ban = (email: string) =>
+      getPool().query("UPDATE users SET banned_at = now() WHERE email = $1", [
+        email,
+      ]);
+    await ban("a@x.co");
+    expect(await lookupActiveHost("rsvp.ysws.org")).not.toBeNull();
+    await ban("b@x.co");
+    expect(await lookupActiveHost("rsvp.ysws.org")).toBeNull();
+  });
+
   async function insertDomain(
     eventId: number,
     host: string,

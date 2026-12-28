@@ -87,28 +87,37 @@ export async function deleteEventAction(formData: FormData): Promise<void> {
   revalidateEvent(slug);
 }
 
-async function banTarget(formData: FormData): Promise<number | null> {
+async function banTarget(
+  formData: FormData,
+): Promise<{ userId: number; slackId: string | null } | null> {
   const admin = await requireAdmin();
   const userId = Number(formData.get("userId"));
   if (!Number.isSafeInteger(userId) || userId <= 0 || userId === admin.id)
     return null;
-  const target = await q().maybe<{ email: string | null }>(sql`
-    SELECT email FROM users WHERE id = ${userId}`);
+  const slackId = String(formData.get("slackId") ?? "") || null;
+  const targets = await q().many<{ id: string; email: string | null }>(sql`
+    SELECT id, email FROM users
+    WHERE id = ${userId} OR slack_id = ${slackId}`);
   // Admins come from ADMIN_EMAILS; one can't lock another out from here.
-  if (!target || isAdminEmail(target.email)) return null;
-  return userId;
+  if (
+    targets.some(
+      (target) => Number(target.id) === admin.id || isAdminEmail(target.email),
+    )
+  )
+    return null;
+  return { userId, slackId };
 }
 
 export async function banUserAction(formData: FormData): Promise<void> {
-  const userId = await banTarget(formData);
-  if (userId === null) return;
-  await setUserBanned(userId, true);
+  const target = await banTarget(formData);
+  if (!target) return;
+  await setUserBanned(target.userId, true, target.slackId);
   revalidatePath("/admin", "layout");
 }
 
 export async function unbanUserAction(formData: FormData): Promise<void> {
-  const userId = await banTarget(formData);
-  if (userId === null) return;
-  await setUserBanned(userId, false);
+  const target = await banTarget(formData);
+  if (!target) return;
+  await setUserBanned(target.userId, false, target.slackId);
   revalidatePath("/admin", "layout");
 }

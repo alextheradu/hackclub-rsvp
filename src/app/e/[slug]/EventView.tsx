@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { getVisitor } from "@/lib/auth";
 import { rootDomain } from "@/lib/domain";
 import {
   canManageEvent,
@@ -15,6 +15,7 @@ import {
 import { eventCountdown, formatEventWhen } from "@/lib/format";
 import { eventPreviewUrl } from "@/lib/link-preview";
 import { answersToForm } from "@/lib/questions";
+import { hit, ipKey } from "@/lib/ratelimit";
 import { withoutBold } from "@/lib/rich-text";
 import { rsvpButtonState } from "@/lib/rsvp-state";
 import { rsvpWindow } from "@/lib/rsvp-window";
@@ -47,14 +48,15 @@ const loadEvent = cache(async (slug: string, sub: string | null) => {
     getEventBySlug(slug, sub),
     sub === null ? null : getEventBySlug(slug),
   ]);
-  if (!event) return null;
   // A sub-RSVP is public only once its program is.
-  const published = event.published && (parent?.published ?? true);
-  // A draft is a 404 to everyone but its organizers, who get a preview.
+  const published = !!event?.published && (parent?.published ?? true);
+  // A draft is a 404 to everyone but its organizers, who get a preview. No
+  // event at all takes the same steps, or how the page loads would tell.
   if (!published) {
-    const user = await getCurrentUser();
-    if (!user || !(await canManageEvent(user.id, event.id))) return null;
+    const user = await getVisitor();
+    if (!user || !(await canManageEvent(user.id, event?.id ?? 0))) return null;
   }
+  if (!event) return null;
   return {
     event,
     parent,
@@ -117,7 +119,7 @@ async function RsvpSection({
   loaded: Loaded;
   hasSubs: boolean;
 }) {
-  const user = await getCurrentUser();
+  const user = await getVisitor();
   const summary = await getRsvpSummary(event.id, user?.id ?? null);
   // Same rule createRsvp enforces: confirmed for the program, not waitlisted.
   const needsParent =
@@ -194,11 +196,16 @@ async function TrackView({ eventId }: { eventId: number }) {
   if (!secret || !userAgent || isBot(userAgent) || prefetch) return null;
   try {
     // Organizers checking their own page aren't the audience.
-    const user = await getCurrentUser();
+    const user = await getVisitor();
     if (user && (await canManageEvent(user.id, eventId))) return null;
     const day = viewDay(new Date());
     // Only Cloudflare's header: the tunnel is the one way in. See clientIp.
-    const ip = head.get("cf-connecting-ip") ?? "unknown";
+    const ip = ipKey(head.get("cf-connecting-ip") ?? "unknown");
+    // A made-up browser name counts as a new visitor, so only so many from one
+    // address: enough for a school, and never stored as the address itself.
+    const address = visitorKey(ip, "", day, secret);
+    if (!(await hit(`view:${eventId}:${address}`, 500, 86400)).allowed)
+      return null;
     await recordView(eventId, day, visitorKey(ip, userAgent, day, secret));
   } catch (error) {
     // A missed count must never break the page.
@@ -221,7 +228,7 @@ function subLine(item: EventSummary, showCount: boolean): string {
 
 // One query for the whole list, however many rows ask.
 const loadMyStatuses = cache(async (ids: string) => {
-  const user = await getCurrentUser();
+  const user = await getVisitor();
   return user ? getMyStatuses(ids.split(",").map(Number), user.id) : null;
 });
 

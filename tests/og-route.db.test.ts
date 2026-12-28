@@ -1,5 +1,13 @@
 import { resolve } from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { GET } from "@/app/api/og/[...path]/route";
 import { closePool, getPool } from "@/lib/db";
 import { runMigrations } from "../scripts/migrate.mjs";
@@ -76,6 +84,57 @@ describe("GET /api/og", () => {
   it("still draws a card for a very long title", async () => {
     await event("long-one", { title: "A".repeat(120) });
     await expectPng(await get("event", "long-one"));
+  });
+
+  it("draws a card once, whatever the version in the URL says", async () => {
+    const id = await event("kept", { title: "Drawn once" });
+    const fetchCard = (v: string) =>
+      GET(new Request(`https://hackclub.rsvp/api/og/event/kept?v=${v}`), {
+        params: Promise.resolve({ path: ["event", "kept"] }),
+      });
+    for (const v of ["a", "b", "c"]) await expectPng(await fetchCard(v));
+    const { rows } = await getPool().query(
+      "SELECT sum(count)::int AS drawn FROM rate_limits WHERE key = $1",
+      [`og:event:${id}`],
+    );
+    expect(rows[0].drawn).toBe(1);
+  });
+
+  it("doesn't keep a card whose logo couldn't be read", async () => {
+    const id = await event("logo", { title: "Logo is away" });
+    await getPool().query("UPDATE events SET logo_key = 'logos/1/x.png'");
+    for (const [name, value] of Object.entries({
+      // Nothing listens there, so every read fails.
+      R2_ENDPOINT: "https://127.0.0.1:9",
+      R2_ACCESS_KEY_ID: "a",
+      R2_SECRET_ACCESS_KEY: "b",
+      R2_BUCKET: "c",
+    }))
+      vi.stubEnv(name, value);
+    for (let i = 0; i < 2; i++) {
+      const res = await get("event", "logo");
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      await expectPng(res);
+    }
+    vi.unstubAllEnvs();
+    const { rows } = await getPool().query(
+      "SELECT sum(count)::int AS drawn FROM rate_limits WHERE key = $1",
+      [`og:event:${id}`],
+    );
+    expect(rows[0].drawn).toBe(2);
+  });
+
+  it("falls back to the plain card once an event has had too many", async () => {
+    const id = await event("busy", { title: "Too many" });
+    const day = Math.floor(Date.now() / 86400000) * 86400000;
+    for (const start of [day, day + 86400000])
+      await getPool().query(
+        "INSERT INTO rate_limits (key, window_start, count) VALUES ($1, $2, 100)",
+        [`og:event:${id}`, new Date(start)],
+      );
+    const res = await get("event", "busy");
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toMatch(/\/api\/og\/home$/);
   });
 
   it("has nothing for a draft", async () => {

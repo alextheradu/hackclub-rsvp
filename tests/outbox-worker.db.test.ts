@@ -51,6 +51,24 @@ describe("runOutboxOnce", () => {
     expect((await statuses())[0].status).toBe("sent");
   });
 
+  it("sends together when asked, so a slow one holds nobody up", async () => {
+    for (let i = 0; i < 3; i++)
+      await enqueue(getPool(), { channel: "webhook", kind: "k", payload: {} });
+    let waiting = 0;
+    let release = () => {};
+    const all = new Promise<void>((resolve) => (release = resolve));
+    // Each waits for the others: one after another, this would never finish.
+    const webhook = async () => {
+      if (++waiting === 3) release();
+      await all;
+    };
+    expect(await runOutboxOnce({ webhook }, 20, new Map(), true)).toEqual({
+      sent: 3,
+      retried: 0,
+      dead: 0,
+    });
+  });
+
   it("schedules a retry when the sender throws", async () => {
     await enqueue(getPool(), {
       channel: "email",

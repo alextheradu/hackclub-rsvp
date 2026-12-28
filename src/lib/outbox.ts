@@ -20,6 +20,9 @@ export type EnqueueInput = {
 };
 
 const LEASE_SECONDS = 300;
+// Of one webhook endpoint's jobs per run, so a slow one with a long queue
+// leaves room for everyone else's.
+const MAX_PER_ENDPOINT = 2;
 
 export async function enqueue(
   db: Queryable,
@@ -49,11 +52,18 @@ export async function claimDue(
     UPDATE outbox SET attempts = attempts + 1,
                       run_after = now() + make_interval(secs => ${LEASE_SECONDS})
     WHERE id IN (
-      SELECT id FROM outbox
-      WHERE status = 'pending' AND run_after <= now() AND channel = ANY(${channels}::text[])
-      ORDER BY run_after, id
+      SELECT o.id FROM outbox o
+      JOIN (
+        SELECT id, row_number() OVER (
+          PARTITION BY COALESCE(payload->>'endpointId', id::text)
+          ORDER BY run_after, id) AS turn
+        FROM outbox
+        WHERE status = 'pending' AND run_after <= now() AND channel = ANY(${channels}::text[])
+      ) due ON due.id = o.id
+      WHERE due.turn <= ${MAX_PER_ENDPOINT}
+      ORDER BY o.run_after, o.id
       LIMIT ${limit}
-      FOR UPDATE SKIP LOCKED
+      FOR UPDATE OF o SKIP LOCKED
     )
     RETURNING id, channel, kind, payload, attempts`);
   return rows.map((row) => ({

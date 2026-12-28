@@ -74,7 +74,7 @@ export async function pollPending(
     const overdue = now.getTime() - row.created_at.getTime() > PENDING_LIMIT_MS;
 
     if (!row.cf_hostname_id) {
-      // Shouldn't happen since addDomain sets the id in the same transaction.
+      // addDomain is still talking to Cloudflare, or died before it finished.
       if (overdue && (await fail(row.id, "never registered with Cloudflare")))
         result.failed++;
       continue;

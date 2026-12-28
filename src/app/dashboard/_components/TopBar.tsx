@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { isAdminEmail } from "@/lib/admin";
+import { isAdmin } from "@/lib/admin";
 import type { CurrentUser } from "@/lib/auth";
 import { APP_THEME_SCRIPT, appThemeCss } from "@/lib/palettes";
 import { ThemePicker } from "./ThemePicker";
@@ -113,7 +113,7 @@ export function TopBar({ user, crumbs = [] }: Props) {
               <Link className={styles.menuItem} href="/docs">
                 Docs
               </Link>
-              {isAdminEmail(user.email) && (
+              {isAdmin(user) && (
                 <Link className={styles.menuItem} href="/admin">
                   Admin panel
                 </Link>

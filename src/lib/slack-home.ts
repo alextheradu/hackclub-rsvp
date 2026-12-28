@@ -33,20 +33,16 @@ export type SlackHomeDeps = {
 
 const REAL: SlackHomeDeps = { slackApi };
 
-// slack_id isn't unique, so take the account signed in to most recently, as
-// rsvpFromSlack does. A banned newest account doesn't fall back to an older
-// one, or a ban could be dodged by keeping a second account around.
 // Someone who only RSVPed from Slack (createSlackOnlyUser) doesn't count:
 // organizing needs a real sign-in.
 export async function findSlackUser(
   slackUserId: string,
 ): Promise<number | null> {
-  const row = await q().maybe<{ id: string; banned: boolean }>(sql`
-    SELECT id, banned_at IS NOT NULL AS banned FROM users
+  const row = await q().maybe<{ id: string }>(sql`
+    SELECT id FROM users
     WHERE slack_id = ${slackUserId} AND hca_id NOT LIKE 'slack:%'
-    ORDER BY last_login_at DESC NULLS LAST, id DESC
-    LIMIT 1`);
-  return row && !row.banned ? Number(row.id) : null;
+      AND banned_at IS NULL`);
+  return row ? Number(row.id) : null;
 }
 
 export type RecentRsvp = { name: string | null; slackId: string | null };
@@ -111,11 +107,8 @@ async function publishFromHome(
 ): Promise<string | null> {
   if (!(await hit(`publish-event:user:${userId}`, 10, 60)).allowed)
     return RATE_LIMIT_MESSAGE;
-  const event = await q().maybe<{ cancelled: boolean }>(sql`
-    SELECT cancelled_at IS NOT NULL AS cancelled FROM events
-    WHERE id = ${eventId}`);
-  if (event?.cancelled) return "Cancelled events can't be published.";
   const result = await publishEvent(userId, eventId);
+  if (result === "cancelled") return "Cancelled events can't be published.";
   return result === "not_member"
     ? "You can't publish an event you don't organize."
     : null;

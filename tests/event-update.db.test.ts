@@ -1,5 +1,13 @@
 import { resolve } from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import { eventFormValues } from "@/lib/event-form";
 import { updateEventFromValues } from "@/lib/event-update";
@@ -111,8 +119,39 @@ describe("updateEventFromValues", () => {
       await updateEventFromValues(outsider, event, eventFormValues(event)),
     ).toEqual({
       ok: false,
-      error: "You can't edit an event you don't organize.",
+      error: "Event not found.",
     });
+    // Nor does a draft's saved date show through what the form complains about.
+    await getPool().query("UPDATE events SET published_at = NULL");
+    for (const endsLocal of ["2029-01-01T00:00", "2031-01-01T00:00"])
+      expect(
+        await updateEventFromValues(outsider, event, {
+          ...eventFormValues(event),
+          endsLocal,
+        }),
+      ).toEqual({ ok: false, error: "Event not found." });
+  });
+
+  it("won't point an event at a private channel the organizer isn't in", async () => {
+    const { organizer, event } = await setup();
+    vi.stubEnv("SLACK_BOT_TOKEN", "test");
+    vi.stubGlobal("fetch", async (url: string) =>
+      Response.json(
+        String(url).endsWith("conversations.info")
+          ? { ok: true, channel: { is_member: true, is_private: true } }
+          : { ok: true, members: ["U0SOMEONE"] },
+      ),
+    );
+    const save = () =>
+      updateEventFromValues(organizer, event, {
+        ...eventFormValues(event),
+        slackChannel: "C0123ABCD",
+      });
+    expect(await save()).toMatchObject({ ok: false, field: "slackChannel" });
+    await getPool().query("UPDATE users SET slack_id = 'U0SOMEONE'");
+    expect(await save()).toMatchObject({ ok: true });
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it("stops after 30 saves a minute, like before", async () => {

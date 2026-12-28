@@ -1,11 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { getVisitor } from "@/lib/auth";
 import { getPublishedEventBySlug } from "@/lib/events";
-import { signInUrl } from "@/lib/handoff";
+import { HANDOFF_COOKIE, handoffNonce, signInUrl } from "@/lib/handoff";
+import { cachedActiveHost } from "@/lib/host-cache";
+import { hostnameOf, isAppHost } from "@/lib/hosts";
 import {
   cancelRsvp,
   createRsvp,
@@ -26,11 +28,30 @@ async function resolve(slug: string, sub: Sub) {
   if (sub !== null && !validateSlug(sub, true).ok) return null;
   const event = await getPublishedEventBySlug(slug, sub);
   if (!event) return null;
-  const user = await getCurrentUser();
-  if (!user) {
-    redirect(signInUrl((await headers()).get("host") ?? "", pathOf(slug, sub)));
+  const host = (await headers()).get("host") ?? "";
+  const custom = !isAppHost(host);
+  // A sign-in on a custom domain only counts for the event it belongs to.
+  if (custom) {
+    const served = await cachedActiveHost(hostnameOf(host));
+    if (!served || ![event.id, event.parentId].includes(served.eventId)) {
+      return null;
+    }
   }
-  return { event, user };
+  const user = await getVisitor();
+  if (user) return { event, user };
+
+  const store = await cookies();
+  const nonce = handoffNonce(store.get(HANDOFF_COOKIE)?.value);
+  if (custom) {
+    store.set(HANDOFF_COOKIE, nonce, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: true,
+      path: "/",
+      maxAge: 3600,
+    });
+  }
+  redirect(signInUrl(host, pathOf(slug, sub), nonce));
 }
 
 export type RsvpFormState = {

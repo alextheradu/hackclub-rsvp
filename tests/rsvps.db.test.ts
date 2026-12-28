@@ -1,8 +1,18 @@
 import { resolve } from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import {
   cancelRsvp,
+  cancelRsvpById,
   createRsvp,
   deleteRsvp,
   getMyStatuses,
@@ -25,9 +35,21 @@ beforeEach(async () => {
   await resetDb();
 });
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 afterAll(async () => {
   await closePool();
 });
+
+async function makeAdmin(): Promise<number> {
+  vi.stubEnv("ADMIN_EMAILS", "admin@example.com");
+  const { rows } = await getPool().query(
+    "INSERT INTO users (hca_id, email, email_verified) VALUES ('ident!admin', 'admin@example.com', true) RETURNING id",
+  );
+  return Number(rows[0].id);
+}
 
 async function makeUsers(
   count: number,
@@ -433,7 +455,7 @@ describe("deleteRsvp", () => {
     const first = await createRsvp(eventId, a);
     await createRsvp(eventId, b);
     if (!("id" in first)) throw new Error("rsvp setup failed");
-    expect(await deleteRsvp(eventId, first.id)).toBe(true);
+    expect(await deleteRsvp(await makeAdmin(), eventId, first.id)).toBe(true);
     const { rows } = await getPool().query(
       "SELECT user_id FROM rsvps WHERE event_id = $1",
       [eventId],
@@ -447,8 +469,82 @@ describe("deleteRsvp", () => {
     const [a] = await makeUsers(1);
     const rsvp = await createRsvp(eventId, a);
     if (!("id" in rsvp)) throw new Error("rsvp setup failed");
-    expect(await deleteRsvp(eventId + 1, rsvp.id)).toBe(false);
+    const admin = await makeAdmin();
+    expect(await deleteRsvp(admin, eventId + 1, rsvp.id)).toBe(false);
     expect(await statusOf(eventId, a)).toBe("confirmed");
+  });
+
+  it("refuses anyone who isn't a site admin, or is a banned one", async () => {
+    const { eventId } = await makeEvent();
+    const [a] = await makeUsers(1);
+    const admin = await makeAdmin();
+    const rsvp = await createRsvp(eventId, a);
+    if (!("id" in rsvp)) throw new Error("rsvp setup failed");
+    expect(await deleteRsvp(a, eventId, rsvp.id)).toBe(false);
+    const verified = (value: boolean) =>
+      getPool().query("UPDATE users SET email_verified = $1 WHERE id = $2", [
+        value,
+        admin,
+      ]);
+    await verified(false);
+    expect(await deleteRsvp(admin, eventId, rsvp.id)).toBe(false);
+    await verified(true);
+    await getPool().query("UPDATE users SET banned_at = now() WHERE id = $1", [
+      admin,
+    ]);
+    expect(await deleteRsvp(admin, eventId, rsvp.id)).toBe(false);
+    expect(await statusOf(eventId, a)).toBe("confirmed");
+  });
+});
+
+describe("cancelRsvpById", () => {
+  it("only cancels for a live key that can write to that event", async () => {
+    const { eventId, orgId } = await makeEvent();
+    const [guest, organizer, stranger] = await makeUsers(3);
+    await getPool().query(
+      "INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'owner')",
+      [orgId, organizer],
+    );
+    const rsvp = await createRsvp(eventId, guest);
+    if (!("id" in rsvp)) throw new Error("rsvp setup failed");
+    let made = 0;
+    const key = async (columns: {
+      user?: number;
+      event?: number;
+      readOnly?: boolean;
+      revoked?: boolean;
+    }) => {
+      const { rows } = await getPool().query(
+        `INSERT INTO api_keys (user_id, event_id, name, key_hash, prefix, read_only, revoked_at)
+         VALUES ($1, $2, 'k', $3, 'rsvp_', $4, CASE WHEN $5 THEN now() END)
+         RETURNING id`,
+        [
+          columns.user ?? null,
+          columns.event ?? null,
+          `hash${made++}`,
+          columns.readOnly ?? false,
+          columns.revoked ?? false,
+        ],
+      );
+      return Number(rows[0].id);
+    };
+
+    for (const bad of [
+      await key({ user: stranger }),
+      await key({ user: organizer, readOnly: true }),
+      await key({ user: organizer, revoked: true }),
+      await key({ event: eventId, revoked: true }),
+    ]) {
+      expect(await cancelRsvpById(bad, eventId, rsvp.id)).toBe(false);
+    }
+    expect(await statusOf(eventId, guest)).toBe("confirmed");
+
+    const own = await key({ user: organizer });
+    expect(await cancelRsvpById(own, eventId, rsvp.id)).toBe(true);
+    const again = await createRsvp(eventId, guest);
+    if (!("id" in again)) throw new Error("rsvp setup failed");
+    const events = await key({ event: eventId });
+    expect(await cancelRsvpById(events, eventId, again.id)).toBe(true);
   });
 });
 
@@ -884,7 +980,9 @@ describe("leaving a parent that sub-RSVPs require", () => {
       "SELECT id FROM rsvps WHERE event_id = $1 AND user_id = $2",
       [parentId, ada],
     );
-    expect(await deleteRsvp(parentId, Number(rows[0].id))).toBe(true);
+    expect(
+      await deleteRsvp(await makeAdmin(), parentId, Number(rows[0].id)),
+    ).toBe(true);
     expect(await statusOf(kickoff, ada)).toBeUndefined();
     expect(await statusOf(workshop, bob)).toBe("confirmed");
   });

@@ -3,8 +3,8 @@ import { q, sql } from "@/lib/db";
 import { isAppHost } from "@/lib/hosts";
 
 // AGENTS.md: leave anything younger than 10 minutes alone. addDomain creates
-// the Cloudflare hostname before its transaction commits, so a brand new
-// hostname can exist with no visible row yet.
+// the Cloudflare hostname before it saves the hostname's id, so a brand new
+// one can exist that no row names yet.
 const MIN_AGE_MS = 10 * 60 * 1000;
 
 export type ReconcileCloudflare = Pick<

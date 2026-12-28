@@ -8,7 +8,7 @@ import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
 let currentUser: { id: number } | null = null;
-vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => currentUser }));
+vi.mock("@/lib/auth", () => ({ getVisitor: async () => currentUser }));
 
 const ORGANIZER = 1;
 const GOING = 2;

@@ -3,6 +3,7 @@ import type { Cloudflare } from "@/lib/cloudflare";
 import { expireAndWarn } from "@/jobs/expire-domains";
 import { pollPending } from "@/jobs/poll-domains";
 import { reconcile } from "@/jobs/reconcile-domains";
+import { forgetOldHits } from "@/lib/ratelimit";
 import { backfillSlackNames } from "@/lib/users";
 
 // UTC so schedules don't shift with the server's time zone. noOverlap skips
@@ -77,5 +78,20 @@ export function startSlackNameJob(): void {
       }
     },
     { ...OPTIONS, name: "slack-names" },
+  );
+}
+
+// Daily at 02:00 UTC. Every visitor's address makes rows here.
+export function startRateLimitJob(): void {
+  schedule(
+    "0 2 * * *",
+    async () => {
+      try {
+        await forgetOldHits();
+      } catch (error) {
+        console.error(`rate limits: cleanup crashed: ${errorMessage(error)}`);
+      }
+    },
+    { ...OPTIONS, name: "rate-limits" },
   );
 }

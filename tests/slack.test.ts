@@ -169,6 +169,16 @@ describe("slackApi", () => {
     expect(init.body).not.toContain("xoxb");
   });
 
+  it("sends read methods as a form, since Slack refuses JSON there", async () => {
+    const fetchMock = slackReplies({ ok: true, members: [] });
+    await slackApi("conversations.members", { channel: "C1", limit: 1000 });
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.headers["Content-Type"]).toBe(
+      "application/x-www-form-urlencoded",
+    );
+    expect(String(init.body)).toBe("channel=C1&limit=1000");
+  });
+
   it("throws a permanent SlackError carrying Slack's error code", async () => {
     slackReplies({ ok: false, error: "user_not_found" });
     const error = await slackErrorFrom(

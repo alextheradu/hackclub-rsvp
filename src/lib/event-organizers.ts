@@ -78,13 +78,20 @@ export type AddOrganizerResult =
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // No dedupe key: queued in the same transaction as the access itself, so
-// once per add, and someone removed and added again hears about it again.
+// once per add, and someone removed and added again hears about it again. Only
+// so often, though, for one event and for all: they never asked to be added.
 async function queueAdded(
   db: Queryable,
   eventId: number,
   userId: number,
   addedBy: number | null,
 ): Promise<void> {
+  for (const [key, limit] of [
+    [`organizer-added:${eventId}:${userId}`, 2],
+    [`organizer-added:${userId}`, 6],
+  ] as const)
+    if (!(await hit(key, limit, 86400, undefined, db)).allowed) return;
+
   for (const channel of ["email", "slack"] as const) {
     await enqueue(db, {
       channel,
@@ -155,15 +162,23 @@ export async function addOrganizer(
   const email = rawEmail.trim();
   if (email.length > 254 || !EMAIL.test(email)) return "invalid";
 
-  // Only a verified, unbanned account may be added on its email alone.
-  const found = await q().maybe<{ id: string }>(sql`
-    SELECT id FROM users
-    WHERE lower(trim(email)) = lower(${email})
-      AND email_verified = true AND banned_at IS NULL
-    ORDER BY created_at DESC, id DESC
-    LIMIT 1`);
-  if (found) return grant(eventId, Number(found.id), userId);
+  // Already on the list the organizer can see, so this gives nothing away.
+  const manages = await q().exec(sql`
+    SELECT 1 FROM event_managers m JOIN users u ON u.id = m.user_id
+    WHERE m.event_id = ${eventId} AND m.role <> 'admin'
+      AND u.email_verified = true AND lower(trim(u.email)) = lower(${email})`);
+  if (manages) return "already";
+  // Whoever is typing, and whatever happened to earlier invites.
+  const address = email.toLowerCase();
+  const mine = `invite-email:${userId}:${address}`;
+  if (
+    !(await hit(mine, 5, 86400)).allowed ||
+    !(await hit(`invite-email:${address}`, 30, 86400)).allowed
+  )
+    return "rate_limited";
 
+  // The same for every address. Adding people who have an account right away
+  // would tell anyone who has one, and then show their name and Slack ID.
   try {
     return await withTx(async (client) => {
       const invite = await q(client).one<{ id: string }>(sql`
@@ -186,8 +201,9 @@ export async function addOrganizer(
 }
 
 // Only people added to this event; access through the org or the program
-// is managed there. API keys and webhooks they made go too, or they could
-// still read the guest list, unless they manage the event some other way.
+// is managed there. API keys, webhooks and invites they made for it or its
+// sub-events go too, or they could still read the guest list or come back
+// through an invite, except where they manage the event some other way.
 export async function removeOrganizer(
   userId: number,
   eventId: number,
@@ -202,19 +218,25 @@ export async function removeOrganizer(
       DELETE FROM event_organizers
       WHERE event_id = ${eventId} AND user_id = ${targetUserId}`);
     if (!removed) return "not_found" as const;
-    const manages = await db.exec(sql`
-      SELECT 1 FROM event_managers
-      WHERE event_id = ${eventId} AND user_id = ${targetUserId}`);
-    if (!manages) {
-      await db.exec(sql`
-        UPDATE api_keys SET revoked_at = now()
-        WHERE event_id = ${eventId} AND created_by = ${targetUserId}
-          AND revoked_at IS NULL`);
-      await db.exec(sql`
-        UPDATE webhook_endpoints SET revoked_at = now()
-        WHERE event_id = ${eventId} AND created_by = ${targetUserId}
-          AND revoked_at IS NULL`);
-    }
+    const lost = (
+      await db.many<{ id: string }>(sql`
+        SELECT e.id FROM events e
+        WHERE (e.id = ${eventId} OR e.parent_id = ${eventId})
+          AND NOT EXISTS (
+            SELECT 1 FROM event_managers m
+            WHERE m.event_id = e.id AND m.user_id = ${targetUserId})`)
+    ).map((event) => event.id);
+    await db.exec(sql`
+      UPDATE api_keys SET revoked_at = now()
+      WHERE event_id = ANY(${lost}::bigint[]) AND created_by = ${targetUserId}
+        AND revoked_at IS NULL`);
+    await db.exec(sql`
+      UPDATE webhook_endpoints SET revoked_at = now()
+      WHERE event_id = ANY(${lost}::bigint[]) AND created_by = ${targetUserId}
+        AND revoked_at IS NULL`);
+    await db.exec(sql`
+      DELETE FROM event_invites
+      WHERE event_id = ANY(${lost}::bigint[]) AND invited_by = ${targetUserId}`);
     return "ok" as const;
   });
 }
@@ -230,7 +252,8 @@ export async function cancelInvite(
   return deleted ? "ok" : "not_found";
 }
 
-// On sign-in: every invite to this person's verified email becomes access.
+// On sign-in, or on opening the dashboard: every invite to this person's
+// verified email becomes access, if whoever sent it still runs the event.
 // One statement, so the invites can't be taken without the access landing.
 // An invite to an event they already run is just cleared, not counted.
 export async function acceptInvites(userId: number): Promise<number[]> {
@@ -250,7 +273,10 @@ export async function acceptInvites(userId: number): Promise<number[]> {
     INSERT INTO event_organizers (event_id, user_id, added_by)
     SELECT t.event_id, ${userId}, t.invited_by
     FROM taken t
-    WHERE NOT EXISTS (
+    WHERE (t.invited_by IS NULL OR EXISTS (
+        SELECT 1 FROM event_managers m
+        WHERE m.event_id = t.event_id AND m.user_id = t.invited_by))
+      AND NOT EXISTS (
       SELECT 1 FROM event_managers m
       WHERE m.event_id = t.event_id AND m.user_id = ${userId}
         AND m.role <> 'admin')
@@ -283,7 +309,7 @@ export function addOrganizerMessage(
     case "invited":
       return {
         error: null,
-        done: `Invited ${email}. They join when they sign in with it.`,
+        done: `Invited ${email}. They join when they open the dashboard signed in with it.`,
       };
     case "already":
       return error("They're already an organizer or invited.");

@@ -17,9 +17,12 @@ const WORDS = decode(W);
 const ROOTS = decode(R);
 
 // Each letter may repeat ("baaad" matches "bad"). Only for whole words:
-// inside longer words it would flag "shiitake".
+// inside longer words it would flag "shiitake". A double letter is one piece
+// ("s{2,}", not "s+s+"), or a long run of it takes quadratic time to reject.
 function pattern(word: string): string {
-  return [...word].map((c) => (c === " " ? " +" : `${c}+`)).join("");
+  return word.replace(/(.)\1*/g, (run, c) =>
+    c === " " ? " +" : `${c}{${run.length},}`,
+  );
 }
 
 const WORD_RE = new RegExp(

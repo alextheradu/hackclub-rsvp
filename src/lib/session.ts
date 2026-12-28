@@ -24,12 +24,30 @@ export function sessionCookieDomain(
   return name === base || name.endsWith(`.${base}`) ? base : undefined;
 }
 
+type CookieStore = {
+  set(name: string, value: string, options: object): unknown;
+  delete(name: string): unknown;
+};
+
+export function clearSession(store: CookieStore, host: string): void {
+  // A cookie is only removed by the same Domain it was set with.
+  store.set(SESSION_COOKIE, "", {
+    path: "/",
+    maxAge: 0,
+    domain: sessionCookieDomain(host),
+  });
+  store.delete(LEGACY_SESSION_COOKIE);
+}
+
 function sign(secret: string, signedPart: string): Buffer {
   return createHmac("sha256", secret).update(signedPart).digest();
 }
 
+// v is the person's session_version; sessions from before it have none.
+// host is set for a sign-in that only counts on that custom domain. Its owner
+// controls the DNS, so they can read any cookie or token sent there.
 export function signSession(
-  payload: { uid: number },
+  payload: { uid: number; v?: number; host?: string },
   secret: string,
   now = Date.now(),
 ): string {
@@ -43,11 +61,14 @@ export function signSession(
   return `${payloadSegment}.${expiresAt}.${signature}`;
 }
 
+// Only accepts a custom domain's session when asked for that very host, so
+// everything that doesn't ask is out of its reach.
 export function verifySession(
   token: string,
   secret: string,
   now = Date.now(),
-): { uid: number } | null {
+  host: string | null = null,
+): { uid: number; v?: number } | null {
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const [payloadSegment, expiry, signature] = parts;
@@ -69,9 +90,12 @@ export function verifySession(
       typeof payload === "object" &&
       payload !== null &&
       "uid" in payload &&
-      typeof payload.uid === "number"
+      typeof payload.uid === "number" &&
+      ("host" in payload ? payload.host : null) === host
     ) {
-      return { uid: payload.uid };
+      const v = "v" in payload ? payload.v : undefined;
+      if (v !== undefined && typeof v !== "number") return null;
+      return { uid: payload.uid, v };
     }
   } catch {}
   return null;

@@ -20,6 +20,8 @@ export function createSmtpTransport(
     host: env.SMTP_HOST,
     port,
     secure: port === 465,
+    // Other ports start in the clear; never go on without encryption.
+    requireTLS: port !== 465,
     auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
   });
 }

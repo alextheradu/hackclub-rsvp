@@ -1,25 +1,16 @@
+import { isAdmin } from "@/lib/admin-email";
 import { eventKey, type EventKind } from "@/lib/slug";
 import { q, sql, withTx } from "@/lib/db";
 import { getEventByKey } from "@/lib/events";
 import { removeDomain } from "@/lib/domains";
 import { discardLogo } from "@/lib/logo";
 import { r2FromEnv, type ObjectStorage } from "@/lib/r2";
-import { cancelRsvp } from "@/lib/rsvps";
+import { cancelAllRsvps } from "@/lib/rsvps";
 import type { OutboxChannel } from "@/lib/outbox";
 
-const LIMIT = 200;
+export { isAdmin, isAdminEmail } from "@/lib/admin-email";
 
-export function isAdminEmail(
-  email: string | null,
-  list: string | undefined = process.env.ADMIN_EMAILS,
-): boolean {
-  const wanted = (email ?? "").trim().toLowerCase();
-  if (!wanted || !list) return false;
-  return list
-    .split(",")
-    .map((entry) => entry.trim().toLowerCase())
-    .includes(wanted);
-}
+const LIMIT = 200;
 
 // "%" and "_" are wildcards in ILIKE; escape them so a search is literal.
 function likePattern(search: string): string {
@@ -303,16 +294,40 @@ export async function deleteEventForever(
 
 // Banning signs the user out everywhere (sessions check banned_at), blocks
 // new sign-ins, and gives up their seats so the waitlists move.
+// slackId finds the person when their row is gone: a Slack-only one is merged
+// away when they sign in, maybe since the admin loaded the page.
 export async function setUserBanned(
   userId: number,
   banned: boolean,
+  slackId: string | null = null,
 ): Promise<void> {
-  await q().exec(sql`
+  const changed = await q().exec(sql`
     UPDATE users
     SET banned_at = CASE WHEN ${banned}::boolean THEN coalesce(banned_at, now()) END
     WHERE id = ${userId}`);
+  if (!changed) {
+    const now = await q().maybe<{ id: string }>(sql`
+      SELECT id FROM users WHERE slack_id = ${slackId}`);
+    if (now) await setUserBanned(Number(now.id), banned);
+    return;
+  }
   if (!banned) return;
-  const live = await q().many<{ event_id: string }>(sql`
-    SELECT event_id FROM rsvps WHERE user_id = ${userId} AND status <> 'cancelled'`);
-  for (const row of live) await cancelRsvp(Number(row.event_id), userId);
+  await withTx((client) => cancelAllRsvps(client, userId));
+}
+
+// Someone taken off ADMIN_EMAILS loses the events they joined as an admin.
+// The database can't see that list, so this runs at every start.
+export async function dropFormerAdmins(): Promise<number> {
+  const joined = await q().many<{
+    id: string;
+    email: string | null;
+    emailVerified: boolean;
+  }>(sql`
+    SELECT DISTINCT u.id, u.email, u.email_verified IS TRUE AS "emailVerified"
+    FROM org_members m JOIN users u ON u.id = m.user_id
+    WHERE m.role = 'admin'`);
+  const former = joined.filter((user) => !isAdmin(user)).map((user) => user.id);
+  return q().exec(sql`
+    DELETE FROM org_members
+    WHERE role = 'admin' AND user_id = ANY(${former}::bigint[])`);
 }

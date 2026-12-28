@@ -61,6 +61,16 @@ export async function register() {
       error instanceof Error ? error.message : "unknown error",
     );
   }
+  try {
+    const { dropFormerAdmins } = await import("@/lib/admin");
+    const dropped = await dropFormerAdmins();
+    if (dropped) console.log(`admin: removed ${dropped} former admin roles`);
+  } catch (error) {
+    console.error(
+      "admin: former admin cleanup failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+  }
   startOutboxWorker({
     email: smtpConfigured()
       ? emailSender(createSmtpTransport(), process.env.MAIL_FROM!)
@@ -68,10 +78,10 @@ export async function register() {
     slack: process.env.SLACK_BOT_TOKEN ? slackSender() : undefined,
     webhook: webhookSender(),
   });
-  if (process.env.SLACK_BOT_TOKEN) {
-    const { startSlackNameJob } = await import("@/jobs/schedule");
-    startSlackNameJob();
-  }
+  const { startRateLimitJob, startSlackNameJob } =
+    await import("@/jobs/schedule");
+  startRateLimitJob();
+  if (process.env.SLACK_BOT_TOKEN) startSlackNameJob();
 
   // Production only. The weekly reconcile deletes every Cloudflare hostname
   // the connected database doesn't know, so a dev server holding the real

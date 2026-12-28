@@ -10,7 +10,8 @@ export const WEBHOOK_TIMEOUT_MS = 10_000;
 const USER_AGENT = "hackclub.rsvp-webhooks/1";
 
 // Addresses a webhook must never reach: loopback, private networks, link-local
-// (cloud metadata lives at 169.254.169.254), carrier NAT, multicast, reserved.
+// (cloud metadata lives at 169.254.169.254), carrier NAT, multicast, reserved,
+// and the IPv6 ranges that carry an IPv4 address a gateway may pass on to.
 const BLOCKED = new BlockList();
 for (const [net, prefix] of [
   ["0.0.0.0", 8],
@@ -27,8 +28,13 @@ for (const [net, prefix] of [
   BLOCKED.addSubnet(net, prefix, "ipv4");
 }
 for (const [net, prefix] of [
-  ["::", 128],
-  ["::1", 128],
+  ["::", 96], // unspecified, loopback, and IPv4-compatible
+  ["64:ff9b::", 96], // NAT64
+  ["64:ff9b:1::", 48], // NAT64, local use
+  ["2001::", 32], // Teredo
+  ["2002::", 16], // 6to4
+  ["::ffff:0:0:0", 96], // IPv4-translated
+  ["fec0::", 10], // site-local, long retired
   ["fc00::", 7],
   ["fe80::", 10],
   ["ff00::", 8],
@@ -100,27 +106,42 @@ type Post = (
   body: string,
 ) => Promise<number>;
 
-const httpsPost: Post = (url, headers, body) =>
-  new Promise((resolve, reject) => {
-    const req = https.request(
+export function httpsPost(
+  url: string,
+  headers: Record<string, string>,
+  body: string,
+  request: typeof https.request = https.request,
+  timeoutMs = WEBHOOK_TIMEOUT_MS,
+): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = request(
       url,
       {
         method: "POST",
         headers: { ...headers, "Content-Length": Buffer.byteLength(body) },
         lookup: safeLookup(),
-        timeout: WEBHOOK_TIMEOUT_MS,
+        // A deadline for the whole thing. The `timeout` option only counts
+        // silence, so a server sending a byte now and then never hits it.
+        signal: AbortSignal.timeout(timeoutMs),
       },
       (res) => {
-        res.resume(); // The body is ignored; drain it so the socket frees.
         resolve(res.statusCode ?? 0);
+        // Nothing reads the body, and it could go on forever.
+        res.destroy();
       },
     );
-    req.on("timeout", () =>
-      req.destroy(new WebhookError(`timed out after ${WEBHOOK_TIMEOUT_MS}ms`)),
+    req.on("error", (error) =>
+      reject(
+        error.name === "AbortError"
+          ? new WebhookError(`timed out after ${timeoutMs}ms`)
+          : error,
+      ),
     );
-    req.on("error", reject);
+    // An ending with neither an answer nor an error, like a 101.
+    req.on("close", () => reject(new WebhookError("closed without answering")));
     req.end(body);
   });
+}
 
 export type WebhookDeps = { post: Post; now: () => Date };
 const REAL: WebhookDeps = { post: httpsPost, now: () => new Date() };
@@ -133,9 +154,12 @@ export function webhookSender(deps: WebhookDeps = REAL): Sender {
   return async (job: OutboxJob) => {
     const payload = job.payload as WebhookPayload;
     const endpoint = await q().maybe<{ url: string; secret: string }>(sql`
-      SELECT url, secret FROM webhook_endpoints
-      WHERE id = ${payload.endpointId} AND revoked_at IS NULL`);
-    if (!endpoint) return; // Revoked or deleted since queueing: nothing to do.
+      SELECT w.url, w.secret FROM webhook_endpoints w
+      LEFT JOIN users maker ON maker.id = w.created_by
+      WHERE w.id = ${payload.endpointId} AND w.revoked_at IS NULL
+        AND maker.banned_at IS NULL`);
+    // Revoked, deleted or its maker banned since queueing: nothing to do.
+    if (!endpoint) return;
 
     const now = deps.now();
     const body = JSON.stringify({

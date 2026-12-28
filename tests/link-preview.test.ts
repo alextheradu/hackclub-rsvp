@@ -131,6 +131,24 @@ describe("logoDataUrl", () => {
     ).toBeNull();
   });
 
+  it("isn't fooled by a small PNG header inside a big JPEG", async () => {
+    const bytes = new Uint8Array(60);
+    const view = new DataView(bytes.buffer);
+    view.setUint16(0, 0xffd8);
+    // A comment holding "IHDR" and 10x10 where a PNG has them.
+    view.setUint16(2, 0xfffe);
+    view.setUint16(4, 30);
+    view.setUint32(12, 0x49484452);
+    view.setUint32(16, 10);
+    view.setUint32(20, 10);
+    // The real frame: 9000x9000.
+    view.setUint16(34, 0xffc0);
+    view.setUint16(36, 17);
+    view.setUint16(39, 9000);
+    view.setUint16(41, 9000);
+    expect(await logoDataUrl("k", storage(bytes, "image/jpeg"))).toBeNull();
+  });
+
   it("leaves out WebP, unreadable images, missing keys and storage errors", async () => {
     expect(
       await logoDataUrl("k", storage(png(10, 10), "image/webp")),
@@ -147,7 +165,7 @@ describe("logoDataUrl", () => {
         throw new Error("down");
       },
     };
-    expect(await logoDataUrl("k", down)).toBeNull();
+    expect(await logoDataUrl("k", down)).toBeUndefined();
   });
 });
 

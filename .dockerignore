@@ -1,6 +1,8 @@
 node_modules
 .next
 .git
+strix_runs
+CLAUDE-SECURITY-*
 .env
 .env.*
 !.env.example

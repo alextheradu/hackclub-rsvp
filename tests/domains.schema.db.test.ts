@@ -56,6 +56,7 @@ describe("custom_domains schema", () => {
         "activated_at",
         "cf_hostname_id",
         "created_at",
+        "created_by",
         "event_id",
         "expires_at",
         "failure_reason",
@@ -126,11 +127,13 @@ describe("custom_domains schema", () => {
     ).rejects.toThrow(/unique/i);
   });
 
-  it("removes an event's domains when the event is deleted", async () => {
+  it("keeps an event's domains as history when the event is deleted", async () => {
     const [eventId] = await makeEvents(1);
     await insertDomain(eventId, "rsvp.ysws.org");
     await getPool().query("DELETE FROM events WHERE id = $1", [eventId]);
-    const { rowCount } = await getPool().query("SELECT 1 FROM custom_domains");
-    expect(rowCount).toBe(0);
+    const { rows } = await getPool().query(
+      "SELECT host, event_id FROM custom_domains",
+    );
+    expect(rows).toEqual([{ host: "rsvp.ysws.org", event_id: null }]);
   });
 });

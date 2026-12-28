@@ -1,7 +1,11 @@
 import { createHmac } from "node:crypto";
 import type { LookupAddress } from "node:dns";
 import { describe, expect, it } from "vitest";
+import http from "node:http";
+import type https from "node:https";
+import type { AddressInfo } from "node:net";
 import {
+  httpsPost,
   isBlockedAddress,
   safeLookup,
   signWebhook,
@@ -24,6 +28,13 @@ describe("isBlockedAddress", () => {
       "fe80::1",
       "::ffff:10.0.0.1",
       "::ffff:127.0.0.1",
+      "::ffff:a00:1",
+      // Ranges that carry an IPv4 address inside the IPv6 one.
+      "::10.0.0.1",
+      "64:ff9b::a9fe:a9fe",
+      "64:ff9b:1::a00:1",
+      "2002:a00:1::1",
+      "2001:0:a00:1::1",
       "not-an-ip",
     ]) {
       expect(isBlockedAddress(ip), ip).toBe(true);
@@ -36,6 +47,7 @@ describe("isBlockedAddress", () => {
       "93.184.216.34",
       "172.32.0.1",
       "2606:4700::1111",
+      "2001:4860:4860::8888",
     ]) {
       expect(isBlockedAddress(ip), ip).toBe(false);
     }
@@ -81,5 +93,72 @@ describe("safeLookup", () => {
     expect(err?.message).toMatch(/private address/);
     expect(err).toMatchObject({ retryable: false });
     expect((await lookupWith([])).err).not.toBeNull();
+  });
+});
+
+describe("httpsPost", () => {
+  // The real thing against a local server: plain http, so no certificate.
+  async function against(
+    handler: http.RequestListener,
+    onUpgrade?: (socket: import("node:stream").Duplex) => void,
+  ) {
+    const server = http.createServer(handler);
+    if (onUpgrade) server.on("upgrade", (_req, socket) => onUpgrade(socket));
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as AddressInfo;
+    const request = ((_url: string, opts: http.RequestOptions, cb: never) =>
+      http.request(
+        { ...opts, host: "127.0.0.1", port, lookup: undefined },
+        cb,
+      )) as unknown as typeof https.request;
+    const started = Date.now();
+    const result = await httpsPost("https://x.test", {}, "{}", request, 400)
+      .then(String)
+      .catch((error: Error) => error.message);
+    server.closeAllConnections();
+    server.close();
+    return { result, ms: Date.now() - started };
+  }
+
+  it("returns the status", async () => {
+    const { result } = await against((_req, res) => res.writeHead(204).end());
+    expect(result).toBe("204");
+  });
+
+  it("gives up on a server that keeps dripping headers", async () => {
+    const { result, ms } = await against((req) => {
+      const drip = setInterval(
+        () => req.socket.write("HTTP/1.1 100 Continue\r\n\r\n"),
+        50,
+      );
+      req.socket.on("close", () => clearInterval(drip));
+    });
+    expect(result).toBe("timed out after 400ms");
+    expect(ms).toBeLessThan(2000);
+  });
+
+  it("hangs up instead of reading a body that never ends", async () => {
+    let closed: (value: string) => void;
+    const hungUp = new Promise<string>((resolve) => (closed = resolve));
+    const { result } = await against((_req, res) => {
+      res.writeHead(200);
+      const flood = setInterval(() => res.write("x".repeat(1000)), 5);
+      res.on("close", () => {
+        clearInterval(flood);
+        closed("closed");
+      });
+    });
+    expect(result).toBe("200");
+    expect(await hungUp).toBe("closed");
+  });
+
+  it("ends when the server switches protocols", async () => {
+    const { result } = await against(
+      (req) =>
+        void req.socket.write(
+          "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n",
+        ),
+    );
+    expect(result).toMatch(/closed without answering|socket hang up/);
   });
 });

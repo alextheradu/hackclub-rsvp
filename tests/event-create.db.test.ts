@@ -72,6 +72,39 @@ describe("createEventFromValues", () => {
     expect(row.published_at).toBeNull();
   });
 
+  it("says nothing about a program someone else runs", async () => {
+    const user = await makeUser();
+    const theirs = await makeOrg("theirs");
+    await getPool().query(
+      `WITH p AS (
+         INSERT INTO events (org_id, slug, title, kind)
+         VALUES ($1, 'secret', 'Secret', 'ysws') RETURNING id)
+       INSERT INTO events (org_id, parent_id, slug, title, kind, starts_at)
+       SELECT $1, id, 'kickoff', 'Kickoff', 'irl', now() FROM p`,
+      [theirs],
+    );
+    const answers = [];
+    for (const [parent, slug] of [
+      ["secret", "kickoff"],
+      ["secret", "free-name"],
+      ["nothing-here", "kickoff"],
+    ])
+      answers.push(await createEventFromValues(user, { ...IRL, parent, slug }));
+    expect(answers[0]).toMatchObject({ ok: false });
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[2]).toEqual(answers[0]);
+  });
+
+  it("keeps organization names to the form's length", async () => {
+    const user = await makeUser();
+    const orgName = "x".repeat(81);
+    expect(await createEventFromValues(user, { ...IRL, orgName })).toEqual({
+      ok: false,
+      error: "Keep it to 80 characters.",
+      field: "orgName",
+    });
+  });
+
   it("makes a new org when the user has none", async () => {
     const user = await makeUser();
     const result = await createEventFromValues(user, {

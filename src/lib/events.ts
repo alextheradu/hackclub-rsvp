@@ -467,7 +467,8 @@ export async function getPublishedEventBySlug(
   return event;
 }
 
-export type PublishEventResult = "ok" | "not_member" | "already_published";
+export type PublishEventResult =
+  "ok" | "not_member" | "cancelled" | "already_published";
 
 // One-way: there is no unpublish, since people may already have RSVPed.
 export async function publishEvent(
@@ -475,6 +476,10 @@ export async function publishEvent(
   eventId: number,
 ): Promise<PublishEventResult> {
   if (!(await canManageEvent(userId, eventId))) return "not_member";
+  const event = await q().maybe<{ cancelled: boolean }>(sql`
+    SELECT cancelled_at IS NOT NULL AS cancelled FROM events
+    WHERE id = ${eventId}`);
+  if (event?.cancelled) return "cancelled";
   const updated = await q().exec(sql`
     UPDATE events SET published_at = now()
     WHERE id = ${eventId} AND published_at IS NULL`);
@@ -536,8 +541,15 @@ export async function queueBroadcast(
       return { ok: false as const, reason: "cancelled" as const };
     // Per event, not per organizer, so co-organizers share the budget.
     if (
-      !(await hit(`broadcast:event:${eventId}`, BROADCASTS_PER_DAY, 86400))
-        .allowed
+      !(
+        await hit(
+          `broadcast:event:${eventId}`,
+          BROADCASTS_PER_DAY,
+          86400,
+          undefined,
+          client,
+        )
+      ).allowed
     )
       return { ok: false as const, reason: "rate_limited" as const };
 
@@ -601,16 +613,36 @@ export async function cancelEvent(
 // Debounced: a notice nobody has picked up yet (attempts = 0) is pushed back
 // instead of duplicated, so a burst of edits sends one message, rendered
 // with the final details when it goes out.
+// Returns false when today's limit kept the notice from going out.
 async function queueChangeNotices(
   client: Queryable,
   eventId: number,
-): Promise<void> {
+): Promise<boolean> {
   const db = q(client);
-  await db.exec(sql`
+  const guests = await db.exec(sql`
+    SELECT 1 FROM rsvps
+    WHERE event_id = ${eventId} AND status IN ('confirmed', 'waitlisted') LIMIT 1`);
+  if (!guests) return true;
+  const waiting = await db.exec(sql`
     UPDATE outbox SET run_after = now() + ${CHANGE_NOTICE_DELAY}::interval
     WHERE kind = 'event_changed' AND status = 'pending' AND attempts = 0
       AND (payload->>'rsvpId')::bigint IN (
         SELECT id FROM rsvps WHERE event_id = ${eventId})`);
+  // The notice quotes the event, so it can't be a way around the daily limit
+  // on messages to attendees.
+  if (
+    !waiting &&
+    !(
+      await hit(
+        `event-changed:${eventId}`,
+        CHANGE_NOTICES_PER_DAY,
+        86400,
+        undefined,
+        client,
+      )
+    ).allowed
+  )
+    return false;
   await db.exec(sql`
     INSERT INTO outbox (channel, kind, payload, dedupe_key, run_after)
     SELECT c.channel, 'event_changed', json_build_object('rsvpId', r.id),
@@ -627,9 +659,11 @@ async function queueChangeNotices(
           AND (o.payload->>'rsvpId')::bigint = r.id)
     ORDER BY r.id, c.channel
     ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`);
+  return true;
 }
 
 const CHANGE_NOTICE_DELAY = "10 minutes";
+const CHANGE_NOTICES_PER_DAY = 6;
 
 export type EventChanges = {
   title: string;
@@ -652,7 +686,8 @@ export type EventChanges = {
 };
 
 export type UpdateEventResult =
-  | { ok: true; promoted: number; invited: number }
+  // unannounced: guests aren't told, since they heard of enough changes today.
+  | { ok: true; promoted: number; invited: number; unannounced?: true }
   | { ok: false; reason: "title" | "dates" | "not_member" | "cancelled" }
   | { ok: false; reason: "capacity"; confirmedCount: number };
 
@@ -736,7 +771,8 @@ export async function updateEvent(
       },
       changes,
     );
-    if (changed.length > 0) await queueChangeNotices(client, eventId);
+    const told =
+      changed.length === 0 || (await queueChangeNotices(client, eventId));
 
     // Promotions queue their own invites (to the new channel, since the row
     // is already updated), so backfill after promoting to avoid counting them.
@@ -748,7 +784,12 @@ export async function updateEvent(
       changes.slackChannelId !== null
         ? await queueChannelInvites(client, { eventId })
         : 0;
-    return { ok: true as const, promoted: promoted.length, invited };
+    return {
+      ok: true as const,
+      promoted: promoted.length,
+      invited,
+      ...(!told && { unannounced: true as const }),
+    };
   });
 }
 

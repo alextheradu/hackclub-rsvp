@@ -73,6 +73,13 @@ export function mergeEventForm(
   };
 }
 
+// The same limits as the form's fields, for callers that aren't the form.
+const MAX_LENGTH = {
+  title: 120,
+  description: 4000,
+  locationDisplay: 160,
+} as const;
+
 export function parseEventChanges(
   values: EventFormValues,
   kind: EventKind,
@@ -84,10 +91,16 @@ export function parseEventChanges(
     field,
   });
 
-  const title = get("title");
+  // One line: it goes into email subjects and texts to people who don't know
+  // the organizer.
+  const title = get("title").replace(/\s+/g, " ");
   if (!title) return fail("title", "Give the event a title.");
 
   for (const field of ["title", "description", "locationDisplay"] as const) {
+    // A browser counts a line break as one character but sends two.
+    const max = MAX_LENGTH[field];
+    if (get(field).replace(/\r\n/g, "\n").length > max)
+      return fail(field, `Keep it to ${max} characters.`);
     if (containsProfanity(get(field))) return fail(field, PROFANITY_MESSAGE);
   }
 

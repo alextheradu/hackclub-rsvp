@@ -41,6 +41,7 @@ export type ChannelCheck =
   | "ok"
   | "not_found"
   | "not_member"
+  | "not_yours"
   | "archived"
   | "unavailable";
 
@@ -53,14 +54,40 @@ export type ChannelApi = (
   body: Record<string, unknown>,
 ) => Promise<unknown>;
 
+async function isInChannel(
+  channelId: string,
+  slackId: string,
+  api: ChannelApi,
+): Promise<boolean> {
+  let cursor: string | undefined;
+  do {
+    const page = (await api("conversations.members", {
+      channel: channelId,
+      limit: 1000,
+      ...(cursor && { cursor }),
+    })) as {
+      members?: string[];
+      response_metadata?: { next_cursor?: string };
+    };
+    if (page.members?.includes(slackId)) return true;
+    cursor = page.response_metadata?.next_cursor;
+  } while (cursor);
+  return false;
+}
+
 // The bot can only invite people to channels it's in. It joins public ones by
 // itself when it sends the first invite, so only a private channel it isn't in
 // is refused here. If the token can't read channel info (no token in dev, or missing
 // channels:read/groups:read) we let it through and failed invites show up in
 // the outbox dead-job log instead.
+// organizer is the Slack ID of whoever is choosing the channel (null when they
+// have none): a private one has to be a channel they're in themselves, or
+// anyone who knew its ID could have the bot let people into it. Leave it out
+// for a channel that is already set.
 export async function checkSlackChannel(
   channelId: string,
   api: ChannelApi = slackApi,
+  organizer?: string | null,
 ): Promise<ChannelCheck> {
   try {
     const info = (await api("conversations.info", {
@@ -69,6 +96,12 @@ export async function checkSlackChannel(
     if (info.channel?.is_archived) return "archived";
     if (info.channel?.is_member === false && info.channel.is_private !== false)
       return "not_member";
+    if (
+      organizer !== undefined &&
+      info.channel?.is_private !== false &&
+      !(organizer && (await isInChannel(channelId, organizer, api)))
+    )
+      return "not_yours";
     return "ok";
   } catch (error) {
     if (!(error instanceof SlackError)) throw error;
@@ -86,6 +119,8 @@ export const CHANNEL_CHECK_MESSAGES: Record<
     "Couldn't find that Slack channel. If it's private, add the RSVP bot to it first.",
   not_member:
     "That channel is private. Add the RSVP bot to it first (type /invite in the channel), then save again.",
+  not_yours:
+    "That channel is private, so only someone who is in it can use it here.",
   archived: "That Slack channel is archived.",
   unavailable: "Couldn't reach Slack to check the channel. Try again.",
 };

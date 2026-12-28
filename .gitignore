@@ -10,6 +10,7 @@
 
 # testing
 /coverage
+strix_runs
 
 # next.js
 /.next/
@@ -35,6 +36,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+
+# security scan output, which can quote .env
+strix_runs
+CLAUDE-SECURITY-*
 
 # env files (can opt-in for committing if needed)
 .env*

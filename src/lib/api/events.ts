@@ -1,4 +1,10 @@
-import { apiError, json, rateLimited, serializeEvent } from "@/lib/api/http";
+import {
+  json,
+  NOT_JSON,
+  rateLimited,
+  readJson,
+  serializeEvent,
+} from "@/lib/api/http";
 import { apiField, parseEventInput, toFormTime } from "@/lib/api/event-input";
 import { rootDomain } from "@/lib/domain";
 import { createEventFromValues } from "@/lib/event-create";
@@ -67,17 +73,6 @@ function invalidEvent(message: string, field?: string): Response {
     422,
   );
 }
-
-async function readJson(request: Request): Promise<unknown> {
-  try {
-    return await request.json();
-  } catch {
-    return undefined;
-  }
-}
-
-const NOT_JSON = () =>
-  apiError(400, "invalid_request", "The body must be JSON.");
 
 export async function createEventFromApi(
   request: Request,

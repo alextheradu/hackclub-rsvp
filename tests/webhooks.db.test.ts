@@ -1,5 +1,13 @@
 import { resolve } from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import { enqueue } from "@/lib/outbox";
 import { cancelRsvp, createRsvp, letIn, updateAnswers } from "@/lib/rsvps";
@@ -453,6 +461,38 @@ describe("queued webhook events", () => {
     const subId = await addSub(Number(other.rows[0].id));
     await createRsvp(subId, await makeUser("ada"));
     expect(await webhookJobs()).toEqual([]);
+  });
+});
+
+describe("a banned organizer's webhook", () => {
+  it("hears nothing more until the ban is lifted", async () => {
+    const { eventId, organizer, outsider } = await setup();
+    await createWebhook(organizer, eventId, "https://example.com/hook");
+    const jobs = async () =>
+      (
+        await getPool().query(
+          "SELECT id, channel, kind, payload FROM outbox WHERE channel = 'webhook' ORDER BY id",
+        )
+      ).rows;
+    await createRsvp(eventId, outsider);
+    const [before] = await jobs();
+    const ban = (on: boolean) =>
+      getPool().query(
+        "UPDATE users SET banned_at = CASE WHEN $1 THEN now() END WHERE id = $2",
+        [on, organizer],
+      );
+    const post = vi.fn(async () => 200);
+    const send = webhookSender({ post, now: () => new Date() });
+
+    await ban(true);
+    await send(before);
+    expect(post).not.toHaveBeenCalled();
+    await cancelRsvp(eventId, outsider);
+    expect(await jobs()).toHaveLength(1);
+
+    await ban(false);
+    await send(before);
+    expect(post).toHaveBeenCalledOnce();
   });
 });
 

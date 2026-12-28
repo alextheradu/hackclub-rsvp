@@ -1,4 +1,4 @@
-import { getCurrentUser } from "@/lib/auth";
+import { getVisitor } from "@/lib/auth";
 import { canManageEvent, type PublicEvent } from "@/lib/events";
 import { canSeeOnlineLink } from "@/lib/rsvp-state";
 import { rsvpWindow } from "@/lib/rsvp-window";
@@ -10,7 +10,7 @@ import styles from "./page.module.css";
 // it, so it is never in the HTML anyone else gets.
 export async function OnlineFact({ event }: { event: PublicEvent }) {
   if (!event.onlineUrl) return null;
-  const user = await getCurrentUser();
+  const user = await getVisitor();
   const [statuses, isOrganizer] = user
     ? await Promise.all([
         getMyStatuses([event.id], user.id),

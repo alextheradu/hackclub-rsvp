@@ -29,7 +29,10 @@ export async function GET(
   }
   // An unescaped + in a query string arrives as a space, and would quietly
   // answer "not registered" for someone who is.
-  if (email && (!/^\S+@\S+$/.test(email) || email.length > EMAIL_MAX_LENGTH)) {
+  if (
+    email &&
+    (email.length > EMAIL_MAX_LENGTH || !/^[^\s@]+@[^\s@]+$/.test(email))
+  ) {
     return apiError(
       400,
       "invalid_request",

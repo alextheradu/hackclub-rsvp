@@ -129,6 +129,19 @@ describe("exchangeCode", () => {
     expect(body.get("client_secret")).toBe(CLIENT_SECRET);
   });
 
+  it("refuses a token granted without slack_id, which a browser can drop", async () => {
+    const granted = (scope?: string) => {
+      vi.stubGlobal("fetch", async () =>
+        Response.json({ access_token: "t", scope }),
+      );
+      return exchangeCode("c");
+    };
+    await expect(granted("openid email name")).rejects.toThrow("slack_id");
+    await expect(granted("openid email slack_id")).resolves.toBeDefined();
+    // No scope in the answer means the ones that were asked for.
+    await expect(granted()).resolves.toBeDefined();
+  });
+
   it("throws on a non-200 response without leaking the client secret", async () => {
     vi.stubGlobal(
       "fetch",

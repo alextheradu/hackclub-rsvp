@@ -97,6 +97,14 @@ export async function exchangeCode(
   if (typeof data.access_token !== "string") {
     throw new Error("HCA token response had no access_token");
   }
+  // The scopes go through the visitor's browser, which can drop one. Without
+  // slack_id we couldn't tell who they are on Slack, or that they're banned.
+  if (
+    typeof data.scope === "string" &&
+    !data.scope.split(/\s+/).includes("slack_id")
+  ) {
+    throw new Error("HCA token was granted without slack_id");
+  }
   return { accessToken: data.access_token };
 }
 

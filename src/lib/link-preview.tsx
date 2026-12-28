@@ -63,10 +63,13 @@ function imageSize(
   bytes: Uint8Array,
 ): { width: number; height: number } | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (bytes.length >= 24 && view.getUint32(12) === 0x49484452) {
+  // Each only by its own first bytes, or a JPEG could carry a small fake PNG
+  // header in a comment and be drawn at its real, huge size.
+  if (bytes.length >= 24 && view.getUint32(0) === 0x89504e47) {
     return { width: view.getUint32(16), height: view.getUint32(20) };
   }
   // JPEG: walk the segments to the start-of-frame marker.
+  if (bytes.length < 2 || view.getUint16(0) !== 0xffd8) return null;
   let i = 2;
   while (i + 9 <= bytes.length && bytes[i] === 0xff) {
     const marker = bytes[i + 1];
@@ -85,11 +88,12 @@ function imageSize(
 const LOGO_MAX_SIDE = 1024;
 
 // Satori draws PNG and JPEG only; anything else, or storage being down,
-// leaves the logo off rather than failing the card.
+// leaves the logo off rather than failing the card. undefined means storage
+// was down, so the next try may well have it.
 export async function logoDataUrl(
   key: string | null,
   storage: ObjectStorage | null,
-): Promise<string | null> {
+): Promise<string | null | undefined> {
   if (!key || !storage) return null;
   try {
     const object = await storage.get(key);
@@ -101,7 +105,7 @@ export async function logoDataUrl(
     const base64 = Buffer.from(object.bytes).toString("base64");
     return `data:${object.contentType};base64,${base64}`;
   } catch {
-    return null;
+    return undefined;
   }
 }
 

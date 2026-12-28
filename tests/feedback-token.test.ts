@@ -41,7 +41,12 @@ describe("signFeedbackToken / verifyFeedbackToken", () => {
   it("does not accept session or handoff tokens", () => {
     for (const other of [
       signSession({ uid: 42 }, SECRET, NOW),
-      signHandoff(42, "rsvp.theirysws.org", SECRET, NOW),
+      signHandoff(
+        { uid: 42, v: 0 },
+        { host: "rsvp.theirysws.org", nonce: "n" },
+        SECRET,
+        NOW,
+      ),
     ]) {
       expect(verifyFeedbackToken(other, SECRET, NOW)).toBeNull();
     }

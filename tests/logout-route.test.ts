@@ -12,6 +12,12 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
+vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => ({ id: 7 }) }));
+const endSessions = vi.fn(async (_userId: number) => {});
+vi.mock("@/lib/users", () => ({
+  endSessions: (userId: number) => endSessions(userId),
+}));
+
 const logout = (host: string) =>
   POST(
     new Request(`https://${host}/logout`, {
@@ -35,6 +41,11 @@ describe("POST /logout", () => {
       maxAge: 0,
       domain: "hackclub.rsvp",
     });
+  });
+
+  it("ends every other session they have", async () => {
+    await expect(logout("hackclub.rsvp")).rejects.toThrow();
+    expect(endSessions).toHaveBeenCalledWith(7);
   });
 
   it("also clears a sign-in from before the cookie was shared", async () => {

@@ -19,10 +19,17 @@ import { resetDb, wipeSchema } from "./helpers/db";
 
 let currentUser: { id: number } | null = null;
 const revalidatePath = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => currentUser }));
-vi.mock("next/cache", () => ({ revalidatePath }));
+let host = "hackclub.rsvp";
+const jar = new Map<string, string>();
+vi.mock("@/lib/auth", () => ({ getVisitor: async () => currentUser }));
+vi.mock("next/cache", () => ({ revalidatePath, cacheLife: () => {} }));
 vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ host: "hackclub.rsvp" }),
+  headers: async () => new Headers({ host }),
+  cookies: async () => ({
+    get: (name: string) =>
+      jar.has(name) ? { name, value: jar.get(name) } : undefined,
+    set: (name: string, value: string) => void jar.set(name, value),
+  }),
 }));
 
 const GOING = 1;
@@ -37,6 +44,8 @@ beforeEach(async () => {
   await resetDb();
   revalidatePath.mockClear();
   currentUser = { id: GOING };
+  host = "hackclub.rsvp";
+  jar.clear();
   await getPool().query(`
     INSERT INTO users (hca_id, email) VALUES
       ('ident!g', 'g@example.com'), ('ident!n', 'n@example.com');
@@ -114,4 +123,34 @@ it("counts toward the same limit as RSVPing", async () => {
     values: { diet: "vegan" },
   });
   expect(await savedDiet()).toBe("none");
+});
+
+it("on a custom domain, only acts on that domain's event", async () => {
+  await getPool().query(`
+    INSERT INTO events (org_id, slug, title, kind, starts_at, published_at)
+      VALUES (1, 'other', 'Other', 'irl', now() + interval '1 day', now());
+    INSERT INTO custom_domains (event_id, host, status, expires_at) VALUES
+      (1, 'rsvp.party.org', 'active', now() + interval '9 days'),
+      (2, 'rsvp.other.org', 'active', now() + interval '9 days');`);
+  host = "rsvp.other.org";
+  expect((await submit("vegan")).message).toBe("Event not found.");
+  host = "rsvp.gone.org";
+  expect((await submit("vegan")).message).toBe("Event not found.");
+  expect(await savedDiet()).toBe("none");
+  host = "rsvp.party.org";
+  expect((await submit("vegan")).message).toBeNull();
+  expect(await savedDiet()).toBe("vegan");
+});
+
+it("starts a custom domain's sign-in in that browser", async () => {
+  await getPool().query(`
+    INSERT INTO custom_domains (event_id, host, status, expires_at) VALUES
+      (1, 'rsvp.party.org', 'active', now() + interval '9 days');`);
+  host = "rsvp.party.org";
+  currentUser = null;
+  const error = await submit("vegan").catch((thrown) => thrown);
+  expect(jar.get("__Host-rsvp_handoff")).toMatch(/^[\w-]{22}$/);
+  expect(error.digest).toContain(
+    encodeURIComponent(`nonce=${jar.get("__Host-rsvp_handoff")}`),
+  );
 });

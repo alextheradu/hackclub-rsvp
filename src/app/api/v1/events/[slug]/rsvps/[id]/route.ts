@@ -30,10 +30,11 @@ export async function DELETE(request: Request, ctx: Ctx) {
   if (!access.ok) return access.response;
 
   const rsvpId = parseId(id);
-  if (!rsvpId || !(await cancelRsvpById(access.event.id, rsvpId))) {
+  const { auth, event } = access;
+  if (!rsvpId || !(await cancelRsvpById(auth.keyId, event.id, rsvpId))) {
     return RSVP_NOT_FOUND();
   }
-  const rsvp = await getRsvpRecord(access.event.id, rsvpId);
+  const rsvp = await getRsvpRecord(event.id, rsvpId);
   if (!rsvp) return RSVP_NOT_FOUND();
   return json({ rsvp: serializeRsvp(rsvp) });
 }

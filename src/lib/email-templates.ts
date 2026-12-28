@@ -149,7 +149,7 @@ export function renderDomainExpiring(ctx: DomainExpiringContext) {
   });
   const body = `The custom domain ${ctx.host} for ${ctx.eventTitle} expires on ${date}. Custom domains last 90 days.`;
   const after =
-    "After that the domain stops working. The event stays up at the link below, and you can add the domain again from the event's dashboard.";
+    "After that the domain stops working. The event stays up at the link below, and you can add the domain again from the event's dashboard. If you don't, delete its CNAME record.";
 
   const text = [greeting, "", body, "", after, "", ctx.fallbackUrl].join("\n");
   const html = [
@@ -197,7 +197,10 @@ export function renderOrganizerNotice(ctx: OrganizerNoticeContext) {
   ].join("\n");
 
   return {
-    subject: `You're an organizer of ${ctx.eventTitle} on hackclub.rsvp`,
+    // An invite can go to anyone's address, so its subject is only ours.
+    subject: ctx.invited
+      ? "You're invited to organize an event on hackclub.rsvp"
+      : `You're an organizer of ${ctx.eventTitle} on hackclub.rsvp`,
     body,
     text,
     html,

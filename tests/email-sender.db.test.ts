@@ -14,6 +14,7 @@ import { emailSender } from "@/lib/email-sender";
 import { cancelEvent } from "@/lib/events";
 import {
   addOrganizer,
+  addOrganizerById,
   cancelInvite,
   removeOrganizer,
 } from "@/lib/event-organizers";
@@ -530,8 +531,8 @@ describe("co-organizer emails", () => {
   }
 
   it("tells someone they were added, with a link to manage it", async () => {
-    const { ada, eventId } = await organizers();
-    await addOrganizer(ada, eventId, "grace@example.com");
+    const { ada, grace, eventId } = await organizers();
+    await addOrganizerById(ada, eventId, grace);
     const [mail] = await send();
     expect(mail).toMatchObject({
       to: "grace@example.com",
@@ -547,6 +548,8 @@ describe("co-organizer emails", () => {
     await addOrganizer(ada, eventId, "new@school.org");
     const [mail] = await send();
     expect(mail.to).toBe("new@school.org");
+    // An organizer writes the title, and this goes to a stranger.
+    expect(mail.subject).not.toContain("Hack Night");
     expect(mail.text).toContain("Sign in with this email address to start.");
     expect(mail.text).toContain(
       `/login?returnTo=${encodeURIComponent("/dashboard/events/hack-night")}`,
@@ -555,7 +558,7 @@ describe("co-organizer emails", () => {
 
   it("sends nothing to someone removed before it went out", async () => {
     const { ada, grace, eventId } = await organizers();
-    await addOrganizer(ada, eventId, "grace@example.com");
+    await addOrganizerById(ada, eventId, grace);
     await removeOrganizer(ada, eventId, grace);
     expect(await send()).toEqual([]);
   });

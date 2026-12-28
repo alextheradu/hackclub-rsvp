@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { revokeApiKey } from "@/lib/api-keys";
-import { isAdminEmail } from "@/lib/admin";
+import { isAdmin } from "@/lib/admin";
 import { getCurrentUser } from "@/lib/auth";
 import { reinviteEvent } from "@/lib/channel-invites";
 import { getPool } from "@/lib/db";
@@ -59,6 +59,18 @@ import { parseThemeForm } from "@/lib/theme";
 // for a sub-RSVP, whose public page is /e/my-ysws/kickoff.
 const publicPath = (key: string) => `/e/${key.replace(".", "/")}`;
 
+// The event at this dashboard key, for someone who runs it. Anyone else gets
+// null, as if there were none: an answer of its own would give away the names
+// of other people's drafts.
+async function managed(
+  userId: number,
+  slug: string,
+  find: typeof getEventByKey = getEventByKey,
+) {
+  const event = await find(slug);
+  return event && (await canManageEvent(userId, event.id)) ? event : null;
+}
+
 // Site admins only: organizers can't delete RSVPs, so this checks the admin
 // list rather than org membership.
 export async function deleteRsvpAction(
@@ -66,11 +78,11 @@ export async function deleteRsvpAction(
   formData: FormData,
 ): Promise<void> {
   const user = await getCurrentUser();
-  if (!user || !isAdminEmail(user.email)) return;
+  if (!user || !isAdmin(user)) return;
   const rsvpId = Number(formData.get("rsvpId"));
   if (!Number.isSafeInteger(rsvpId) || rsvpId <= 0) return;
   const event = await getEventByKey(slug);
-  if (!event || !(await deleteRsvp(event.id, rsvpId))) return;
+  if (!event || !(await deleteRsvp(user.id, event.id, rsvpId))) return;
   revalidatePath(`/dashboard/events/${slug}`, "layout");
   revalidatePath("/dashboard");
 }
@@ -86,7 +98,7 @@ async function changeGuest(
   if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/roster`);
   const rsvpId = Number(formData.get("rsvpId"));
   if (!Number.isSafeInteger(rsvpId) || rsvpId <= 0) return;
-  const event = await getEventByKey(slug);
+  const event = await managed(user.id, slug);
   if (!event) return;
   await change(user.id, event.id, rsvpId);
   revalidatePath(`/dashboard/events/${slug}`, "layout");
@@ -120,12 +132,12 @@ export async function cancelEventAction(
     return { error: RATE_LIMIT_MESSAGE };
   }
 
-  const event = await getEventByKey(slug);
+  const event = await managed(user.id, slug);
   if (!event) return { error: "Event not found." };
 
   const result = await cancelEvent(user.id, event.id);
   if (result === "not_member")
-    return { error: "You can't cancel an event you don't organize." };
+    return { error: "Event not found." };
 
   revalidatePath(`/dashboard/events/${slug}`, "layout");
   revalidatePath("/dashboard");
@@ -145,13 +157,13 @@ export async function publishEventAction(
     return { error: RATE_LIMIT_MESSAGE };
   }
 
-  const event = await getEventByKey(slug);
+  const event = await managed(user.id, slug);
   if (!event) return { error: "Event not found." };
   if (event.cancelled) return { error: "Cancelled events can't be published." };
 
   const result = await publishEvent(user.id, event.id);
   if (result === "not_member")
-    return { error: "You can't publish an event you don't organize." };
+    return { error: "Event not found." };
 
   revalidatePath(`/dashboard/events/${slug}`, "layout");
   revalidatePath("/dashboard");
@@ -184,7 +196,7 @@ export async function updateEventAction(
     saved: null,
   });
 
-  const event = await getEventByKey(slug);
+  const event = await managed(user.id, slug);
   if (!event) return fail("Event not found.");
 
   const values = mergeEventForm(eventFormValues(event), sent);
@@ -210,9 +222,8 @@ export async function reinviteChannelAction(
     return fail(RATE_LIMIT_MESSAGE);
   }
 
-  const event = await getEventByKey(slug);
-  if (!event || !(await canManageEvent(user.id, event.id)))
-    return fail("Event not found.");
+  const event = await managed(user.id, slug);
+  if (!event) return fail("Event not found.");
   if (event.cancelled) return fail("This event is cancelled.");
   if (!event.slackChannelId) return fail("Set a Slack channel first.");
 
@@ -239,7 +250,7 @@ export async function broadcastAction(
   const user = await getCurrentUser();
   if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
 
-  const event = await getEventByKey(slug);
+  const event = await managed(user.id, slug);
   if (!event) return { error: "Event not found.", done: null };
 
   // Missing or empty is everyone. Anything unknown must not become everyone.
@@ -281,7 +292,7 @@ export async function updateThemeAction(
     return fail(RATE_LIMIT_MESSAGE);
   }
 
-  const event = await getTopLevelEventByKey(slug);
+  const event = await managed(user.id, slug, getTopLevelEventByKey);
   if (!event) return fail("Event not found.");
 
   const values = Object.fromEntries(
@@ -298,7 +309,7 @@ export async function updateThemeAction(
 
   const result = await updateEventTheme(user.id, event.id, parsed.theme);
   if (result === "not_member")
-    return fail("You can't edit an event you don't organize.");
+    return fail("Event not found.");
 
   revalidatePath(`/dashboard/events/${slug}`, "layout");
   revalidatePath(publicPath(slug));
@@ -327,7 +338,7 @@ export async function updateQuestionsAction(
     return fail(RATE_LIMIT_MESSAGE);
   }
 
-  const event = await getEventByKey(slug);
+  const event = await managed(user.id, slug);
   if (!event) return fail("Event not found.");
 
   const json = formData.get("questions");
@@ -342,7 +353,7 @@ export async function updateQuestionsAction(
     parsed.questions,
   );
   if (result === "not_member")
-    return fail("You can't edit an event you don't organize.");
+    return fail("Event not found.");
 
   revalidatePath(`/dashboard/events/${slug}`, "layout");
   revalidatePath(publicPath(slug));
@@ -357,7 +368,7 @@ export async function revokeApiKeyAction(
   if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
   if (!(await hit(`api-key:user:${user.id}`, 10, 60)).allowed) return;
 
-  const event = await getEventByKey(slug);
+  const event = await managed(user.id, slug);
   if (!event) return;
   await revokeApiKey(user.id, event.id, keyId);
   revalidatePath(`/dashboard/events/${slug}/settings`);
@@ -369,7 +380,7 @@ export type DomainState = { error: string | null; done: string | null };
 async function manageDomain(
   slug: string,
 ): Promise<
-  | { ok: true; eventId: number; cancelled: boolean }
+  | { ok: true; userId: number; eventId: number; cancelled: boolean }
   | { ok: false; error: string }
 > {
   const user = await getCurrentUser();
@@ -378,11 +389,14 @@ async function manageDomain(
     return { ok: false, error: RATE_LIMIT_MESSAGE };
   }
   // addDomain and removeDomain don't check membership themselves.
-  const event = await getTopLevelEventByKey(slug);
-  if (!event || !(await canManageEvent(user.id, event.id))) {
-    return { ok: false, error: "Event not found." };
-  }
-  return { ok: true, eventId: event.id, cancelled: event.cancelled };
+  const event = await managed(user.id, slug, getTopLevelEventByKey);
+  if (!event) return { ok: false, error: "Event not found." };
+  return {
+    ok: true,
+    userId: user.id,
+    eventId: event.id,
+    cancelled: event.cancelled,
+  };
 }
 
 function revalidateDomain(slug: string): void {
@@ -404,6 +418,7 @@ export async function addDomainAction(
   const result = await addDomain(
     ctx.eventId,
     typeof host === "string" ? host : "",
+    { userId: ctx.userId },
   );
   if (!result.ok) return fail(ADD_DOMAIN_MESSAGES[result.reason]);
 
@@ -444,7 +459,7 @@ async function webhookContext(slug: string) {
   const user = await getCurrentUser();
   if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
   const allowed = (await hit(`webhook:user:${user.id}`, 10, 60)).allowed;
-  const event = await getTopLevelEventByKey(slug);
+  const event = await managed(user.id, slug, getTopLevelEventByKey);
   return { user, allowed, event };
 }
 
@@ -524,7 +539,7 @@ async function uploadContext(slug: string) {
   const user = await getCurrentUser();
   if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/design`);
   const allowed = (await hit(`upload:user:${user.id}`, 10, 60)).allowed;
-  const event = await getTopLevelEventByKey(slug);
+  const event = await managed(user.id, slug, getTopLevelEventByKey);
   return { user, allowed, event, storage: r2FromEnv() };
 }
 
@@ -568,7 +583,7 @@ export async function uploadFileAction(
         empty: "Choose a file first.",
         too_big: tooBig,
         type: upload.wrongType,
-        not_member: "You can't edit an event you don't organize.",
+        not_member: "Event not found.",
         storage: "The upload didn't go through. Try again.",
       }[result.reason],
     );
@@ -596,7 +611,7 @@ export async function addOrganizerAction(
   const user = await getCurrentUser();
   if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
 
-  const event = await getEventByKey(slug);
+  const event = await managed(user.id, slug);
   if (!event) return { error: "Event not found.", done: null };
 
   const email = formData.get("email");
@@ -617,7 +632,7 @@ export async function removeOrganizerAction(
   const user = await getCurrentUser();
   if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
 
-  const event = await getEventByKey(slug);
+  const event = await managed(user.id, slug);
   if (!event) return { error: "Event not found.", done: null };
 
   const result = await removeOrganizer(user.id, event.id, targetUserId);
@@ -643,7 +658,7 @@ export async function cancelInviteAction(
   const user = await getCurrentUser();
   if (!user) redirect(`/login?returnTo=/dashboard/events/${slug}/settings`);
 
-  const event = await getEventByKey(slug);
+  const event = await managed(user.id, slug);
   if (!event) return { error: "Event not found.", done: null };
 
   const result = await cancelInvite(user.id, event.id, inviteId);

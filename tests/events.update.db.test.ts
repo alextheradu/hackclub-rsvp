@@ -459,6 +459,38 @@ describe("updateEvent change notices", () => {
     return ctx;
   }
 
+  it("says when guests have had enough for today, and only counts real notices", async () => {
+    const { organizer, eventId } = await setup();
+    const move = (n: number) =>
+      updateEvent(
+        organizer,
+        eventId,
+        changes({ locationDisplay: `Room ${n}` }),
+      );
+    // With nobody going there is nobody to tell, so this costs nothing.
+    for (let n = 0; n < 8; n++) await move(n);
+    const { rowCount } = await getPool().query(
+      "SELECT 1 FROM rate_limits WHERE key LIKE 'event-changed:%'",
+    );
+    expect(rowCount).toBe(0);
+
+    await createRsvp(eventId, await makeUser("guest"));
+    expect(await move(10)).not.toHaveProperty("unannounced");
+    const day = Math.floor(Date.now() / 86400000) * 86400000;
+    for (const start of [day, day + 86400000])
+      await getPool().query(
+        `INSERT INTO rate_limits (key, window_start, count) VALUES ($1, $2, 6)
+         ON CONFLICT (key, window_start) DO UPDATE SET count = 6`,
+        [`event-changed:${eventId}`, new Date(start)],
+      );
+    // The one still waiting takes this change with it.
+    expect(await move(11)).not.toHaveProperty("unannounced");
+    await getPool().query(
+      "UPDATE outbox SET attempts = 1 WHERE kind = 'event_changed'",
+    );
+    expect(await move(12)).toMatchObject({ ok: true, unannounced: true });
+  });
+
   it("sends nothing when only the title or description changes", async () => {
     const { organizer, eventId } = await settled();
     await rsvpUsers(eventId, 2);

@@ -153,7 +153,8 @@ export async function authenticateApiKey(
            COALESCE(u.slack_name, u.name) AS name, u.email,
            (k.last_used_at IS NULL OR k.last_used_at < now() - interval '1 minute') AS stale
     FROM api_keys k
-    LEFT JOIN users u ON u.id = k.user_id
+    -- An event's own key has no user_id, but goes with whoever made it.
+    LEFT JOIN users u ON u.id = COALESCE(k.user_id, k.created_by)
     WHERE k.key_hash = ${hashKey(key)} AND k.revoked_at IS NULL
       AND u.banned_at IS NULL`);
   if (!row) return null;

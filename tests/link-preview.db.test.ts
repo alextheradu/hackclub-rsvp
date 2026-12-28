@@ -16,7 +16,7 @@ import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
 let currentUser: { id: number } | null = null;
-vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => currentUser }));
+vi.mock("@/lib/auth", () => ({ getVisitor: async () => currentUser }));
 // Every next/font/google loader, as the page imports them for its fonts.
 vi.mock(
   "next/font/google",

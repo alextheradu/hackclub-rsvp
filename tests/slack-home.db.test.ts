@@ -83,12 +83,6 @@ function fakeSlack() {
 }
 
 describe("findSlackUser", () => {
-  it("picks the most recent login", async () => {
-    await user("old", "U0ADA", "2026-11-01T00:00:00Z");
-    const newer = await user("new", "U0ADA", "2026-12-01T00:00:00Z");
-    expect(await findSlackUser("U0ADA")).toBe(newer);
-  });
-
   it("returns null for an unknown or banned user", async () => {
     expect(await findSlackUser("U0NOPE")).toBeNull();
     const id = await user("a", "U0ADA", "2026-12-01T00:00:00Z");
@@ -102,15 +96,6 @@ describe("findSlackUser", () => {
     await getPool().query(
       "INSERT INTO users (hca_id, slack_id) VALUES ('slack:U0ADA', 'U0ADA')",
     );
-    expect(await findSlackUser("U0ADA")).toBeNull();
-  });
-
-  it("doesn't fall back to an older account when the newest is banned", async () => {
-    await user("old", "U0ADA", "2026-11-01T00:00:00Z");
-    const newer = await user("new", "U0ADA", "2026-12-01T00:00:00Z");
-    await getPool().query("UPDATE users SET banned_at = now() WHERE id = $1", [
-      newer,
-    ]);
     expect(await findSlackUser("U0ADA")).toBeNull();
   });
 });

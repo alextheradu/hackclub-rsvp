@@ -1,4 +1,5 @@
 import { authenticateApiKey, type ApiKeyAuth } from "@/lib/api-keys";
+import { readText } from "@/lib/body";
 import { rootDomain } from "@/lib/domain";
 import {
   canManageEvent,
@@ -54,6 +55,20 @@ export function apiError(
 ): Response {
   return json({ error: { code, message } }, status, headers);
 }
+
+const MAX_BODY_BYTES = 64 * 1024;
+
+// The body, or undefined when it isn't JSON or is far bigger than any real one.
+export async function readJson(request: Request): Promise<unknown> {
+  try {
+    return JSON.parse((await readText(request, MAX_BODY_BYTES)) ?? "");
+  } catch {
+    return undefined;
+  }
+}
+
+export const NOT_JSON = () =>
+  apiError(400, "invalid_request", "The body must be JSON, up to 64 KB.");
 
 export function rateLimited(retryAfterSeconds = 60): Response {
   const minutes = Math.ceil(retryAfterSeconds / 60);

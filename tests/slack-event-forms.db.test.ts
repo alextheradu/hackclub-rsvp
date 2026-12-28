@@ -359,7 +359,7 @@ describe("submitEditEventView", () => {
         ),
       ).toEqual({
         ok: false,
-        errors: { title: "You can't edit an event you don't organize." },
+        errors: { title: "Event not found." },
       });
     }
     expect(await titleOf(theirs)).toBe("Hack Night");

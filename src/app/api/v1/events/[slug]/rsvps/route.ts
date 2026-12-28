@@ -2,8 +2,11 @@ import {
   apiError,
   authorizeEvent,
   json,
+  NOT_JSON,
   parseId,
   parsePageLimit,
+  rateLimited,
+  readJson,
   serializeRsvp,
 } from "@/lib/api/http";
 import { attendeeFromHcaToken } from "@/lib/attendee";
@@ -76,12 +79,8 @@ export async function POST(request: Request, ctx: Ctx) {
   const access = await authorizeEvent(request, slug, { write: true });
   if (!access.ok) return access.response;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError(400, "invalid_request", "The body must be JSON.");
-  }
+  const body = await readJson(request);
+  if (body === undefined) return NOT_JSON();
   const token =
     typeof body === "object" && body !== null && "hca_access_token" in body
       ? body.hca_access_token
@@ -124,7 +123,7 @@ export async function POST(request: Request, ctx: Ctx) {
       ? apiError(
           422,
           "attendee_email_missing",
-          "The access token needs the email scope for someone who has never used hackclub.rsvp.",
+          "The access token needs the email scope.",
         )
       : apiError(
           401,
@@ -148,6 +147,7 @@ export async function POST(request: Request, ctx: Ctx) {
         422,
       );
     }
+    if (result.error === "too_many") return rateLimited(3600);
     const [status, code] = CREATE_ERRORS[result.error];
     return apiError(status, code, RSVP_ERROR_MESSAGES[result.error]);
   }

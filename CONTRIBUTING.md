@@ -12,11 +12,18 @@ thanks for wanting to help out! here's how to get your changes approved into the
 
 follow [local development](README.md#local-development) in the readme to get the app running, and [tests](README.md#tests) to get a test database.
 
+then turn on the check that stops you committing a secret by accident:
+
+```bash
+ln -s ../../scripts/pre-commit .git/hooks/pre-commit
+```
+
 ## making a change
 
 - keep prs small: one feature or fix per pr
 - add or update tests for what you change. anything touching rsvp capacity, the waitlist, or custom domains (the cap and expiry) **needs** tests
 - ask in an issue before adding a new dependency
+- sql that writes to an event or its rsvps checks who is asking in that same query or transaction (look for `event_managers` in `src/lib/rsvps.ts`), even if the page or route already checked
 - never commit secrets or `.env` files, and never prefix a secret env var with `NEXT_PUBLIC_` (that ships it to the browser)
 - new env vars go in `.env.example` (blank) and the env table in the readme
 - schema changes go in a new numbered file in `migrations/`. don't edit migrations that already shipped

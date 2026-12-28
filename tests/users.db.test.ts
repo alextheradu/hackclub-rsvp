@@ -1,12 +1,16 @@
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { setUserBanned } from "@/lib/admin";
+import { userFromSessionToken } from "@/lib/auth";
 import { closePool, getPool } from "@/lib/db";
 import type { HcaProfile } from "@/lib/hca";
 import { attendeeFromHcaToken } from "@/lib/attendee";
 import { cancelRsvp, createRsvp } from "@/lib/rsvps";
+import { signSession } from "@/lib/session";
 import {
   backfillSlackNames,
   createSlackOnlyUser,
+  endSessions,
   upsertUser,
 } from "@/lib/users";
 import { runMigrations } from "../scripts/migrate.mjs";
@@ -71,7 +75,11 @@ describe("upsertUser", () => {
       name: "Ada L.",
       ysws_eligible: false,
     });
-    expect(second).toEqual({ id: first.id, isNew: false, banned: false });
+    expect(second).toMatchObject({
+      id: first.id,
+      isNew: false,
+      banned: false,
+    });
 
     const { rows } = await getPool().query("SELECT * FROM users");
     expect(rows).toHaveLength(1);
@@ -330,5 +338,189 @@ describe("signing in after RSVPing from Slack", () => {
     await ban(await createSlackOnlyUser("U0NEW", noProfile));
     const fresh = { sub: "ident!n", email: "n@x.co", slack_id: "U0NEW" };
     expect((await upsertUser(fresh)).banned).toBe(true);
+  });
+
+  it.each(["real", "slack"] as const)(
+    "gives up the seats when the %s account was the banned one",
+    async (banned) => {
+      const event = await makeEvent("full", 1);
+      const { id: real } = await upsertUser({
+        ...profile,
+        slack_id: undefined,
+      });
+      const { id: other } = await upsertUser({
+        sub: "ident!o",
+        email: "o@x.co",
+      });
+      if (banned === "real") await setUserBanned(real, true);
+      const slackOnly = await createSlackOnlyUser("U0ADA", noProfile);
+      // The seat is held by the account that isn't banned yet.
+      await createRsvp(event, banned === "real" ? slackOnly : real);
+      await createRsvp(event, other);
+      if (banned === "slack") await setUserBanned(slackOnly, true);
+
+      expect((await upsertUser(profile)).banned).toBe(true);
+      expect(await liveRsvps()).toEqual([
+        { event, user: other, status: "confirmed" },
+      ]);
+    },
+  );
+
+  it("never deadlocks with RSVPs made while signing in", async () => {
+    const a = await makeEvent("race-a", 1);
+    const b = await makeEvent("race-b", 1);
+    for (let i = 0; i < 25; i++) {
+      const who = { ...profile, sub: `ident!${i}`, slack_id: `U${i}` };
+      const { id: real } = await upsertUser({ ...who, slack_id: undefined });
+      const slackOnly = await createSlackOnlyUser(`U${i}`, noProfile);
+      await createRsvp(i % 2 ? a : b, slackOnly);
+      const results = await Promise.allSettled([
+        createRsvp(a, slackOnly),
+        createRsvp(b, slackOnly),
+        createRsvp(a, real),
+        createRsvp(b, real),
+        upsertUser(who),
+        upsertUser(who),
+        setUserBanned(real, i % 3 === 0),
+      ]);
+      // An RSVP for the account being merged away may find it gone.
+      const errors = results.flatMap((r) =>
+        r.status === "rejected" ? [String(r.reason)] : [],
+      );
+      expect(errors.filter((e) => !e.includes("foreign key"))).toEqual([]);
+    }
+    const { rows } = await getPool().query(
+      "SELECT count(*)::int AS n FROM rsvps r JOIN users u ON u.id = r.user_id WHERE u.banned_at IS NOT NULL AND r.status <> 'cancelled'",
+    );
+    expect(rows[0].n).toBe(0);
+  });
+
+  it("changes nothing when the sign-in fails partway", async () => {
+    const event = await makeEvent("one");
+    const slackOnly = await createSlackOnlyUser("U0ADA", noProfile);
+    await createRsvp(event, slackOnly);
+    // Postgres refuses NUL in text, so this fails after the merge.
+    await expect(upsertUser({ ...profile, name: "\0" })).rejects.toThrow();
+    const { rows } = await getPool().query("SELECT hca_id FROM users");
+    expect(rows).toEqual([{ hca_id: "slack:U0ADA" }]);
+  });
+
+  it("makes one person when RSVP is pressed twice at once", async () => {
+    const ids = await Promise.all(
+      Array.from({ length: 10 }, () => createSlackOnlyUser("U0ADA", noProfile)),
+    );
+    expect(new Set(ids).size).toBe(1);
+  });
+});
+
+describe("one account per Slack ID", () => {
+  const holders = async () =>
+    (
+      await getPool().query(
+        "SELECT hca_id FROM users WHERE slack_id = 'U0ADA'",
+      )
+    ).rows.map((row) => row.hca_id);
+
+  it("goes to whoever signed in with it last", async () => {
+    await upsertUser(profile);
+    await upsertUser({ ...profile, sub: "ident!other" });
+    expect(await holders()).toEqual(["ident!other"]);
+    await upsertUser(profile);
+    expect(await holders()).toEqual(["ident!abc123"]);
+  });
+
+  it("moves for a sign-in through the API too", async () => {
+    await upsertUser({ ...profile, sub: "ident!other" });
+    await attendeeFromHcaToken("t", async () => Response.json(profile));
+    expect(await holders()).toEqual(["ident!abc123"]);
+  });
+
+  it("doesn't treat a blank Slack ID as one people share", async () => {
+    await upsertUser({ ...profile, slack_id: "" });
+    await upsertUser({ ...profile, sub: "ident!other", slack_id: "" });
+    const { rows } = await getPool().query("SELECT slack_id FROM users");
+    expect(rows).toEqual([{ slack_id: null }, { slack_id: null }]);
+  });
+});
+
+describe("a ban on someone who changes accounts", () => {
+  const isBanned = async (id: number) =>
+    (
+      await getPool().query("SELECT banned_at FROM users WHERE id = $1", [id])
+    ).rows[0].banned_at !== null;
+
+  it("follows their Slack ID to the next account, and frees its seats", async () => {
+    const { id: old } = await upsertUser(profile);
+    await setUserBanned(old, true);
+    const next = { ...profile, sub: "ident!next" };
+    const { id } = await upsertUser({ ...next, slack_id: undefined });
+    const { rows } = await getPool().query(
+      `WITH org AS (INSERT INTO orgs (name, slug) VALUES ('c', 'club') RETURNING id)
+       INSERT INTO events (published_at, org_id, slug, title, starts_at, kind)
+       SELECT now(), id, 'party', 'Party', now() + interval '7 days', 'irl' FROM org RETURNING id`,
+    );
+    await createRsvp(Number(rows[0].id), id);
+    expect(await upsertUser(next)).toMatchObject({ id, banned: true });
+    expect(await isBanned(id)).toBe(true);
+    const live = await getPool().query(
+      "SELECT 1 FROM rsvps WHERE status <> 'cancelled'",
+    );
+    expect(live.rowCount).toBe(0);
+  });
+
+  it("follows it through the API too", async () => {
+    const { id: old } = await upsertUser(profile);
+    await setUserBanned(old, true);
+    const result = await attendeeFromHcaToken("t", async () =>
+      Response.json({ ...profile, sub: "ident!next" }),
+    );
+    if (!result.ok) throw new Error(result.reason);
+    expect(await isBanned(result.userId)).toBe(true);
+  });
+
+  it("keeps their Slack ID when they sign in without one", async () => {
+    const { id } = await upsertUser(profile);
+    await setUserBanned(id, true);
+    await upsertUser({ ...profile, slack_id: undefined });
+    // Otherwise an RSVP from Slack would start a clean account.
+    expect(await createSlackOnlyUser("U0ADA", async () => ({
+      slackName: null,
+      avatarUrl: null,
+      timeZone: null,
+    }))).toBe(id);
+  });
+
+  it("keeps their old Slack ID taken when they switch to another", async () => {
+    const { id } = await upsertUser(profile);
+    await setUserBanned(id, true);
+    await upsertUser({ ...profile, slack_id: "U0SECOND" });
+    // Otherwise a new account linked to the first one would start clean.
+    const next = { ...profile, sub: "ident!next" };
+    expect((await upsertUser(next)).banned).toBe(true);
+  });
+
+  it("finds them when signing in merged away the row being banned", async () => {
+    const slackOnly = await createSlackOnlyUser("U0ADA", async () => ({
+      slackName: null,
+      avatarUrl: null,
+      timeZone: null,
+    }));
+    const { id } = await upsertUser({ ...profile, slack_id: undefined });
+    await upsertUser(profile);
+    await setUserBanned(slackOnly, true, "U0ADA");
+    expect(await isBanned(id)).toBe(true);
+  });
+});
+
+describe("endSessions", () => {
+  it("ends the sessions they have, but not the next one", async () => {
+    const { id, sessionVersion: before } = await upsertUser(profile);
+    const user = (v: number) =>
+      userFromSessionToken(signSession({ uid: id, v }, "secret"), "secret");
+    expect((await user(before))?.id).toBe(id);
+    await endSessions(id);
+    expect(await user(before)).toBeNull();
+    const { sessionVersion: after } = await upsertUser(profile);
+    expect((await user(after))?.id).toBe(id);
   });
 });
