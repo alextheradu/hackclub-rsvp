@@ -102,6 +102,15 @@ export function validateAnswers(
     : { ok: true, answers };
 }
 
+// Everything someone answered on one line: "XL · octocat · Taking the bus". A
+// ticked box goes by its label, since "Yes" alone says nothing.
+export function answerSummary(questions: Question[], answers: Answers): string {
+  return questions
+    .map(({ id, label }) => (answers[id] === true ? label : answers[id]))
+    .filter((answer) => typeof answer === "string" && answer !== "")
+    .join(" · ");
+}
+
 // The way back: saved answers as the form values that would post them. An
 // answer its question can't show any more, like a removed option, is left out.
 export function answersToForm(

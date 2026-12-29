@@ -1,13 +1,21 @@
 import { randomBytes } from "node:crypto";
-import { parseEventChanges } from "@/lib/event-form";
 import {
+  eventFormValues,
+  parseEventChanges,
+  type EventFormValues,
+} from "@/lib/event-form";
+import {
+  canHaveSubRsvps,
   canManageEvent,
+  copySetup,
   createEvent,
   createOrg,
+  getEventByKey,
   getEventBySlug,
   isEventSlugTaken,
   listOrgsForUser,
   type CreateEventResult,
+  type PublicEvent,
 } from "@/lib/events";
 import { containsProfanity, PROFANITY_MESSAGE } from "@/lib/profanity";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
@@ -62,6 +70,70 @@ async function createOrgForUser(
   return null;
 }
 
+// The same name with the next free number: hack-night, hack-night-2,
+// camp-2026, camp-2027. Empty when the next 20 are all taken.
+async function nextFreeSlug(
+  slug: string,
+  parentId: number | null,
+): Promise<string> {
+  const [, base, number] = slug.match(/^(.*?)(?:-(\d{1,6}))?$/)!;
+  const first = number ? Number(number) + 1 : 2;
+  for (let n = first; n < first + 20; n++) {
+    // 40 characters is the most a URL name can have.
+    const start = base.slice(0, 39 - String(n).length).replace(/-+$/, "");
+    const next = `${start}-${n}`;
+    if (!(await isEventSlugTaken(next, parentId))) return next;
+  }
+  return "";
+}
+
+// What the new-event form starts with when it duplicates the event with this
+// dashboard key, or null when the person doesn't run it. The dates are left
+// for them to pick. orgs are the ones they can create in; parentId is the
+// program the copy goes in, if any.
+export async function copyEventValues(
+  userId: number,
+  key: string,
+  orgs: { id: number }[],
+  parentId: number | null = null,
+): Promise<EventFormValues | null> {
+  const event = await getEventByKey(key);
+  if (!event || !(await canManageEvent(userId, event.id))) return null;
+  const saved = eventFormValues(event);
+  return {
+    // Posted back, so createEventFromValues can bring over the rest.
+    copy: key,
+    kind: event.kind,
+    slug: await nextFreeSlug(event.slug, parentId),
+    title: saved.title,
+    description: saved.description,
+    timezone: saved.timezone,
+    capacity: saved.capacity,
+    website: saved.website,
+    locationDisplay: saved.locationDisplay,
+    onlineUrl: saved.onlineUrl,
+    ...(orgs.some((org) => org.id === event.orgId) && {
+      org: String(event.orgId),
+    }),
+  };
+}
+
+// Where "Duplicate" goes. A sub-RSVP's copy lands in the same program, so it's
+// null when that program is cancelled or the person doesn't run it.
+export async function duplicateHref(
+  userId: number,
+  event: PublicEvent,
+): Promise<string | null> {
+  const href = `/dashboard/events/new?copy=${eventKey(event)}`;
+  if (!event.parentSlug) return href;
+  const program = await getEventBySlug(event.parentSlug);
+  return program &&
+    canHaveSubRsvps(program) &&
+    (await canManageEvent(userId, program.id))
+    ? `${href}&parent=${program.slug}`
+    : null;
+}
+
 // Shared by the dashboard's new-event form and the Slack create form, so both
 // run the same checks. key is the dashboard path segment for the new event.
 export async function createEventFromValues(
@@ -96,6 +168,14 @@ export async function createEventFromValues(
   // Before the name is checked: whether it's taken shows a program's drafts.
   if (parentSlug && !(parent && (await canManageEvent(user.id, parent.id))))
     return fail(EVENT_ERRORS.parent);
+
+  // Set when this duplicates an event: that event's dashboard key.
+  const original = get("copy") ? await getEventByKey(get("copy")) : null;
+  if (
+    get("copy") &&
+    !(original && (await canManageEvent(user.id, original.id)))
+  )
+    return fail("The event you're duplicating is gone, or you don't run it.");
 
   const slug = get("slug") || slugify(parsed.changes.title);
   const slugCheck = validateSlug(slug, parent !== null);
@@ -137,6 +217,7 @@ export async function createEventFromValues(
   });
   if (!result.ok)
     return fail(EVENT_ERRORS[result.reason], ERROR_FIELD[result.reason]);
+  if (original) await copySetup(user.id, original.id, result.id);
 
   return {
     ok: true,

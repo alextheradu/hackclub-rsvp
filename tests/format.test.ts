@@ -29,7 +29,22 @@ describe("formatEventWhen", () => {
         new Date("2026-12-03T15:00:00Z"),
         "America/New_York",
       ),
-    ).toBe("Tue, Dec 1, 2026 · 6:30 PM EST to Thu, Dec 3, 2026 · 10:00 AM EST");
+    ).toBe("Dec 1 – 3, 2026 · Tue 6:30 PM – Thu 10:00 AM EST");
+  });
+
+  it("names both months, years and zones only when they differ", () => {
+    const when = (start: string, end: string) =>
+      formatEventWhen(new Date(start), new Date(end), "America/New_York");
+    expect(when("2026-11-30T17:00:00Z", "2026-12-02T17:00:00Z")).toBe(
+      "Nov 30 – Dec 2, 2026 · Mon 12:00 PM – Wed 12:00 PM EST",
+    );
+    expect(when("2026-12-31T17:00:00Z", "2027-01-01T17:00:00Z")).toBe(
+      "Dec 31, 2026 – Jan 1, 2027 · Thu 12:00 PM – Fri 12:00 PM EST",
+    );
+    // The clocks go forward in between.
+    expect(when("2027-03-13T17:00:00Z", "2027-03-14T16:00:00Z")).toBe(
+      "Mar 13 – 14, 2027 · Sat 12:00 PM EST – Sun 12:00 PM EDT",
+    );
   });
 
   it("uses the event's timezone, not the server's", () => {
@@ -47,7 +62,11 @@ describe("formatEventWhen", () => {
   it("handles an event without a start", () => {
     expect(formatEventWhen(null, null, "UTC")).toBe("Date to be announced");
     expect(
-      formatEventWhen(null, new Date("2026-12-21T04:59:00Z"), "America/New_York"),
+      formatEventWhen(
+        null,
+        new Date("2026-12-21T04:59:00Z"),
+        "America/New_York",
+      ),
     ).toBe("Until Sun, Dec 20, 2026 · 11:59 PM EST");
   });
 });

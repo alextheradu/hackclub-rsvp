@@ -1,7 +1,12 @@
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
-import { createEventFromValues } from "@/lib/event-create";
+import {
+  copyEventValues,
+  createEventFromValues,
+  duplicateHref,
+} from "@/lib/event-create";
+import { getEventByKey } from "@/lib/events";
 import { RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
@@ -194,5 +199,225 @@ describe("createEventFromValues", () => {
         org: String(orgId),
       }),
     ).toEqual({ ok: false, error: RATE_LIMIT_MESSAGE });
+  });
+});
+
+describe("copyEventValues", () => {
+  async function hackNight(orgId: number) {
+    await getPool().query(
+      `INSERT INTO events (org_id, slug, title, kind, starts_at, ends_at, timezone,
+         description, location_display, online_url, capacity, slack_channel_id, rsvps_close_at)
+       VALUES ($1, 'hack-night', 'Hack Night', 'irl', '2027-01-10T23:00:00Z', '2027-01-11T02:00:00Z',
+         'America/New_York', 'Bring a laptop', 'Brooklyn, NY', 'https://example.com/join', 40,
+         'C0123ABCD', '2027-01-09T00:00:00Z')`,
+      [orgId],
+    );
+  }
+
+  it("fills in everything but the dates, with a URL name of its own", async () => {
+    const user = await makeUser();
+    const orgId = await makeOrg("club", user.id);
+    await hackNight(orgId);
+    expect(
+      await copyEventValues(user.id, "hack-night", [{ id: orgId }]),
+    ).toEqual({
+      copy: "hack-night",
+      kind: "irl",
+      slug: "hack-night-2",
+      title: "Hack Night",
+      description: "Bring a laptop",
+      timezone: "America/New_York",
+      capacity: "40",
+      website: "",
+      locationDisplay: "Brooklyn, NY",
+      onlineUrl: "https://example.com/join",
+      org: String(orgId),
+    });
+  });
+
+  // Someone added to just the event can't create in its organization.
+  it("leaves the organization alone when the person isn't in it", async () => {
+    const user = await makeUser();
+    await hackNight(await makeOrg("club"));
+    await getPool().query(
+      "INSERT INTO event_organizers (event_id, user_id) SELECT id, $1 FROM events",
+      [user.id],
+    );
+    const values = await copyEventValues(user.id, "hack-night", []);
+    expect(values?.title).toBe("Hack Night");
+    expect(values).not.toHaveProperty("org");
+  });
+
+  it("copies a sub-RSVP by its program's name and its own", async () => {
+    const user = await makeUser();
+    const orgId = await makeOrg("club", user.id);
+    const { rows } = await getPool().query(
+      "INSERT INTO events (org_id, slug, title, kind) VALUES ($1, 'my-ysws', 'My YSWS', 'ysws') RETURNING id",
+      [orgId],
+    );
+    await getPool().query(
+      "INSERT INTO events (org_id, parent_id, slug, title, kind) VALUES ($1, $2, 'kickoff', 'Kickoff', 'ysws')",
+      [orgId, rows[0].id],
+    );
+    expect((await copyEventValues(user.id, "my-ysws.kickoff", []))?.title).toBe(
+      "Kickoff",
+    );
+  });
+
+  it("counts up to a URL name nobody has", async () => {
+    const user = await makeUser();
+    const orgId = await makeOrg("club", user.id);
+    const long = "a".repeat(40);
+    const cut = `${"b".repeat(37)}-cc`;
+    for (const slug of [
+      "party",
+      "party-2",
+      "party-3",
+      "camp-2026",
+      long,
+      cut,
+    ]) {
+      await getPool().query(
+        "INSERT INTO events (org_id, slug, title, kind) VALUES ($1, $2, 'E', 'ysws')",
+        [orgId, slug],
+      );
+    }
+    const next = async (key: string) =>
+      (await copyEventValues(user.id, key, []))?.slug;
+    expect(await next("party")).toBe("party-4");
+    expect(await next("party-2")).toBe("party-4");
+    expect(await next("camp-2026")).toBe("camp-2027");
+    expect(await next(long)).toBe(`${"a".repeat(38)}-2`);
+    expect(await next(cut)).toBe(`${"b".repeat(37)}-2`);
+  });
+
+  it("looks for a free name inside the program the copy goes in", async () => {
+    const user = await makeUser();
+    const orgId = await makeOrg("club", user.id);
+    const add = async (slug: string, parentId: number | null = null) =>
+      Number(
+        (
+          await getPool().query(
+            "INSERT INTO events (org_id, parent_id, slug, title, kind) VALUES ($1, $2, $3, 'E', 'ysws') RETURNING id",
+            [orgId, parentId, slug],
+          )
+        ).rows[0].id,
+      );
+    const program = await add("my-ysws");
+    await add("kickoff", program);
+    await add("kickoff-2", program);
+    const next = async (parentId?: number) =>
+      (await copyEventValues(user.id, "my-ysws.kickoff", [], parentId))?.slug;
+    expect(await next(program)).toBe("kickoff-3");
+    expect(await next()).toBe("kickoff-2");
+  });
+
+  it("gives away nothing about an event they don't run", async () => {
+    const user = await makeUser();
+    await hackNight(await makeOrg("club"));
+    for (const key of ["hack-night", "no-such-event", "Not A Key!", ""]) {
+      expect(await copyEventValues(user.id, key, [])).toBeNull();
+    }
+  });
+});
+
+describe("createEventFromValues with copy", () => {
+  async function original(orgId: number) {
+    await getPool().query(
+      `INSERT INTO events (org_id, slug, title, kind, theme, questions, requires_verification, feedback_enabled)
+       VALUES ($1, 'first-night', 'First Night', 'ysws', '{"accent":"#33d6a6"}',
+         '[{"id":"gh","label":"GitHub","type":"text"}]', true, true)`,
+      [orgId],
+    );
+  }
+  const setupOf = async (slug: string) =>
+    (
+      await getPool().query(
+        "SELECT theme, questions, requires_verification, feedback_enabled FROM events WHERE slug = $1",
+        [slug],
+      )
+    ).rows[0];
+
+  it("brings over the design, questions and settings", async () => {
+    const user = await makeUser();
+    const orgId = await makeOrg("club", user.id);
+    await original(orgId);
+    expect(
+      await createEventFromValues(user, {
+        ...IRL,
+        org: String(orgId),
+        copy: "first-night",
+      }),
+    ).toEqual({ ok: true, key: "hack-night" });
+    expect(await setupOf("hack-night")).toEqual(await setupOf("first-night"));
+    expect((await eventRow("hack-night")).published_at).toBeNull();
+  });
+
+  // Otherwise the copy would quietly lose its questions and verified-only.
+  it("makes nothing when the original isn't theirs or is gone", async () => {
+    const user = await makeUser();
+    const orgId = await makeOrg("club", user.id);
+    await original(await makeOrg("strangers"));
+    for (const copy of ["first-night", "no-such-event"]) {
+      expect(
+        await createEventFromValues(user, {
+          ...IRL,
+          org: String(orgId),
+          copy,
+        }),
+      ).toEqual({
+        ok: false,
+        error: "The event you're duplicating is gone, or you don't run it.",
+        field: undefined,
+      });
+    }
+    expect(await eventRow("hack-night")).toBeUndefined();
+  });
+});
+
+describe("duplicateHref", () => {
+  async function kickoff(orgId: number) {
+    const add = async (slug: string, parentId: number | null) =>
+      Number(
+        (
+          await getPool().query(
+            "INSERT INTO events (org_id, parent_id, slug, title, kind) VALUES ($1, $2, $3, 'E', 'ysws') RETURNING id",
+            [orgId, parentId, slug],
+          )
+        ).rows[0].id,
+      );
+    const program = await add("my-ysws", null);
+    return { program, sub: await add("kickoff", program) };
+  }
+  const href = async (userId: number, key: string) =>
+    duplicateHref(userId, (await getEventByKey(key))!);
+
+  it("keeps a sub-RSVP's copy in its program", async () => {
+    const user = await makeUser();
+    await kickoff(await makeOrg("club", user.id));
+    expect(await href(user.id, "my-ysws")).toBe(
+      "/dashboard/events/new?copy=my-ysws",
+    );
+    expect(await href(user.id, "my-ysws.kickoff")).toBe(
+      "/dashboard/events/new?copy=my-ysws.kickoff&parent=my-ysws",
+    );
+  });
+
+  it("offers a cancelled event, but no sub-RSVP of a cancelled program", async () => {
+    const user = await makeUser();
+    await kickoff(await makeOrg("club", user.id));
+    await getPool().query("UPDATE events SET cancelled_at = now()");
+    expect(await href(user.id, "my-ysws")).not.toBeNull();
+    expect(await href(user.id, "my-ysws.kickoff")).toBeNull();
+  });
+
+  it("offers nothing to someone who runs only the sub-RSVP", async () => {
+    const user = await makeUser();
+    const { sub } = await kickoff(await makeOrg("club"));
+    await getPool().query(
+      "INSERT INTO event_organizers (event_id, user_id) VALUES ($1, $2)",
+      [sub, user.id],
+    );
+    expect(await href(user.id, "my-ysws.kickoff")).toBeNull();
   });
 });

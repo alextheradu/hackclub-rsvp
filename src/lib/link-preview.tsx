@@ -109,8 +109,8 @@ export async function logoDataUrl(
   }
 }
 
-// A multi-day event's full line ("Tue, Jan 5, 2027 · 12:00 AM EST to Sun,
-// Feb 28, ...") runs into the corner text, so the card shows just its days.
+// A multi-day event's full line runs into the corner text, so the card shows
+// just its days.
 export function cardWhen(
   event: Pick<CardFields, "startsAt" | "endsAt" | "timezone">,
 ): string | null {
@@ -125,11 +125,7 @@ export function cardWhen(
     `${to.month} ${to.day} ${to.year}`
   )
     return full;
-  const start =
-    from.year === to.year
-      ? `${from.month} ${from.day}`
-      : `${from.month} ${from.day}, ${from.year}`;
-  return `${start} – ${to.month} ${to.day}, ${to.year}`;
+  return full.split(" · ")[0];
 }
 
 // Satori can't read oklch, so the page's neutrals are written out as hex.

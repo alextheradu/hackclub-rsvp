@@ -5,6 +5,7 @@ import buttons from "@/components/buttons.module.css";
 import { listApiKeys } from "@/lib/api-keys";
 import { rootDomain } from "@/lib/domain";
 import { getEventDomain } from "@/lib/domains";
+import { duplicateHref } from "@/lib/event-create";
 import { eventFormValues } from "@/lib/event-form";
 import { listOrganizers } from "@/lib/event-organizers";
 import { eventKey } from "@/lib/slug";
@@ -54,13 +55,15 @@ async function Settings({ params }: Pick<Props, "params">) {
   const key = eventKey(event);
   // A sub-RSVP has no custom domain, embed, API keys or webhooks of its own.
   const top = event.parentSlug === null;
-  const [counts, organizers, apiKeys, webhooks, domain] = await Promise.all([
-    getEventCounts(event.id),
-    listOrganizers(user.id, event.id),
-    top ? listApiKeys(user.id, event.id) : null,
-    top ? listWebhooks(user.id, event.id) : null,
-    top ? getEventDomain(event.id) : null,
-  ]);
+  const [counts, organizers, apiKeys, webhooks, domain, copyHref] =
+    await Promise.all([
+      getEventCounts(event.id),
+      listOrganizers(user.id, event.id),
+      top ? listApiKeys(user.id, event.id) : null,
+      top ? listWebhooks(user.id, event.id) : null,
+      top ? getEventDomain(event.id) : null,
+      duplicateHref(user.id, event),
+    ]);
 
   return (
     <div className={styles.settings}>
@@ -194,18 +197,31 @@ async function Settings({ params }: Pick<Props, "params">) {
         </details>
       )}
 
-      {!event.cancelled && (
+      {(copyHref || !event.cancelled) && (
         <div className={form.group}>
-          <FormRow
-            label="Cancel event"
-            hint="Closes RSVPs and emails everyone going or waitlisted. Can't be undone."
-            inline
-          >
-            <CancelEventButton
-              slug={key}
-              notifyCount={counts.confirmedCount + counts.waitlistedCount}
-            />
-          </FormRow>
+          {copyHref && (
+            <FormRow
+              label="Duplicate event"
+              hint="Starts a new event with the same details, design, questions and settings. Guests, dates, the logo and the Slack channel aren't copied."
+              inline
+            >
+              <Link href={copyHref} className={buttons.btn}>
+                Duplicate
+              </Link>
+            </FormRow>
+          )}
+          {!event.cancelled && (
+            <FormRow
+              label="Cancel event"
+              hint="Closes RSVPs and emails everyone going or waitlisted. Can't be undone."
+              inline
+            >
+              <CancelEventButton
+                slug={key}
+                notifyCount={counts.confirmedCount + counts.waitlistedCount}
+              />
+            </FormRow>
+          )}
         </div>
       )}
     </div>

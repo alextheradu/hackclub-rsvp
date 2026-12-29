@@ -5,6 +5,8 @@
   --accent: #ec3750;
   --accent-hover: #f4495f;
   --accent-lip: #701a2c;
+  /* None: the button is large here and follows the hat. */
+  --accent-fill: initial;
   --on-accent: #fff;
   --chalk: #f1f1f2;
   position: relative;
@@ -167,6 +169,12 @@
   margin-top: 22px;
   padding-inline: 26px;
   font-size: 17px;
+}
+
+@media (hover: hover) {
+  .pitch .cta:hover {
+    --fill: var(--accent-hover);
+  }
 }
 
 .cta img {

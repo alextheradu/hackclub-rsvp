@@ -1,8 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { Description } from "@/app/e/[slug]/Description";
+import page from "@/app/e/[slug]/page.module.css";
+import { RsvpAction } from "@/app/e/[slug]/RsvpAction";
 import buttons from "@/components/buttons.module.css";
 import { applyPalette, matchingPalette, PALETTES } from "@/lib/palettes";
 import {
@@ -13,6 +16,7 @@ import {
   THEME_FONTS,
   customFontFace,
   normalizeHex,
+  themeMode,
   themeVars,
   type EventTheme,
   type ThemeFont,
@@ -26,9 +30,15 @@ import styles from "../design.module.css";
 type PreviewData = {
   title: string;
   orgName: string;
-  date: string;
-  time: string | null;
+  // When, where and so on, in the order the page lists them.
+  facts: { label: string; main: string; sub: string | null }[];
+  description: string | null;
+  countdown: string | null;
   capacity: number | null;
+  confirmedCount: number;
+  waitlistedCount: number;
+  verifiedOnly: boolean;
+  hasDate: boolean;
 };
 
 type Props = {
@@ -178,21 +188,33 @@ const STOCK = { dark: "#17171c", light: "#f7f7f8" } as const;
 // The color a custom background starts on: warm paper.
 const FIRST_BACKGROUND = "#f4efe6";
 
+// The window the desktop view is drawn in, before it is shrunk to fit.
+const DESKTOP = { width: 1080, height: 800 };
+
+// The event page itself, as someone who hasn't signed in sees it: the same
+// styles and the same RSVP box, so it can't drift from the real one. Left
+// out: the online link and a program's list of events.
 function Preview({
   theme,
   data,
   logoSrc,
   fontSrc,
+  scale,
 }: {
   theme: EventTheme;
   data: PreviewData;
   logoSrc: string | null;
   fontSrc: string | null;
+  // Set for the desktop view: how far to shrink it.
+  scale: number | null;
 }) {
-  const going = data.capacity === null ? 42 : Math.round(data.capacity * 0.6);
+  const facts = theme.showHost
+    ? [...data.facts, { label: "Hosted by", main: data.orgName, sub: null }]
+    : data.facts;
   return (
     <div
-      className={styles.preview}
+      className={page.shell}
+      inert
       data-base-theme
       data-layout={theme.layout}
       data-backdrop={theme.backdrop}
@@ -201,54 +223,78 @@ function Preview({
       style={
         {
           ...themeVars(theme),
+          colorScheme: themeMode(theme),
           fontFamily: fontFamily(theme.font),
           "--title-font": theme.titleFont
             ? fontFamily(theme.titleFont)
             : "inherit",
+          // Not zoom: browsers disagree on how wide a zoomed container is. A
+          // transform leaves the space behind, which the margin takes back.
+          ...(scale && {
+            ...DESKTOP,
+            overflow: "hidden",
+            transform: `scale(${scale})`,
+            transformOrigin: "0 0",
+            marginBottom: (scale - 1) * DESKTOP.height,
+          }),
         } as CSSProperties
       }
-      aria-hidden="true"
     >
       <style>{customFontFace(fontSrc)}</style>
-      <div className={styles.previewHead}>
-        {logoSrc && (
-          <Image
-            className={styles.previewLogo}
-            src={logoSrc}
-            alt=""
-            width={32}
-            height={32}
-            unoptimized
+      <div className={page.page}>
+        <div className={page.head}>
+          {logoSrc && (
+            <Image
+              className={page.logo}
+              src={logoSrc}
+              alt=""
+              width={56}
+              height={56}
+              unoptimized
+            />
+          )}
+          <p className={page.title}>{data.title}</p>
+        </div>
+        <dl className={page.facts}>
+          {facts.map((fact) => (
+            <div key={fact.label}>
+              <dt>{fact.label}</dt>
+              <dd>
+                <span className={page.factMain}>{fact.main}</span>
+                {fact.sub && <span className={page.factSub}>{fact.sub}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <div className={page.panel}>
+          <RsvpAction
+            slug=""
+            sub={null}
+            parent={null}
+            state="signed_out"
+            opens={null}
+            ended={false}
+            leavingEndsSubs={false}
+            capacity={data.capacity}
+            confirmedCount={data.confirmedCount}
+            waitlistedCount={data.waitlistedCount}
+            buttonLabel={theme.buttonLabel}
+            showCount={theme.showCount}
+            countdown={theme.showCountdown ? data.countdown : null}
+            verifiedOnly={data.verifiedOnly}
+            muted={false}
+            questions={[]}
+            savedAnswers={null}
+            title={data.title}
+            url=""
+            calendarUrl={data.hasDate ? "#" : null}
           />
+        </div>
+        {data.description && (
+          <div className={page.about}>
+            <Description text={data.description} />
+          </div>
         )}
-        <p className={styles.previewTitle}>{data.title}</p>
-        <p className={styles.previewDate}>{data.date}</p>
-        {data.time && <p className={styles.previewTime}>{data.time}</p>}
-        {theme.showHost && (
-          <p className={styles.previewTime}>Hosted by {data.orgName}</p>
-        )}
-      </div>
-      <div className={styles.previewPanel}>
-        {theme.showCountdown && (
-          <p className={styles.previewSmall}>Starts in 12 days</p>
-        )}
-        {theme.showCount && (
-          <>
-            <p className={styles.previewCount}>
-              <strong>{going}</strong> going
-            </p>
-            {data.capacity !== null && (
-              <span className={styles.previewMeter}>
-                <span />
-              </span>
-            )}
-          </>
-        )}
-        <span
-          className={`${buttons.btn} ${buttons.primary} ${styles.previewCta}`}
-        >
-          {theme.buttonLabel ?? "RSVP"}
-        </span>
       </div>
     </div>
   );
@@ -280,6 +326,10 @@ export function DesignForm({ slug, initial, url, preview, uploads }: Props) {
   >(updateThemeAction.bind(null, slug), { error: null, saved: null });
   const [theme, setTheme] = useState(initial);
   const [dirty, setDirty] = useState(false);
+  // A refused save leaves the changes unsaved.
+  const unsaved = dirty || pending || state.error !== null;
+  const frame = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState<number | null>(null);
 
   function set<K extends keyof EventTheme>(key: K, value: EventTheme[K]) {
     setTheme((current) => ({ ...current, [key]: value }));
@@ -596,34 +646,64 @@ export function DesignForm({ slug, initial, url, preview, uploads }: Props) {
             </p>
           )}
 
-          <div className={styles.save}>
-            <button
-              type="button"
-              className={`${buttons.btn} ${buttons.ghost}`}
-              onClick={() => {
-                setTheme(DEFAULT_THEME);
-                setDirty(true);
-              }}
-            >
-              Reset
-            </button>
-            <p className={styles.saved} role="status">
-              {!pending && !dirty && state.saved}
-            </p>
-            <button
-              type="submit"
-              className={`${buttons.btn} ${buttons.primary}`}
-              disabled={pending}
-              aria-busy={pending}
-            >
-              {pending ? "Saving…" : "Save"}
-            </button>
-          </div>
+          <button
+            type="button"
+            className={styles.reset}
+            onClick={() => {
+              setTheme(DEFAULT_THEME);
+              setDirty(true);
+            }}
+          >
+            Reset to the Hack Club look
+          </button>
+
+          {/* Stays in sight while anything is unsaved, however far down the
+              controls go. */}
+          {(unsaved || state.saved) && (
+            <div className={styles.save}>
+              <p className={styles.saved} role="status">
+                {unsaved ? "Not saved yet" : state.saved}
+              </p>
+              {unsaved && (
+                <button
+                  type="submit"
+                  className={`${buttons.btn} ${buttons.primary}`}
+                  disabled={pending}
+                  aria-busy={pending}
+                >
+                  {pending ? "Saving…" : "Save"}
+                </button>
+              )}
+            </div>
+          )}
         </form>
       </div>
 
       <div className={styles.previewCol}>
         <div className={styles.previewBar}>
+          <div
+            className={styles.choices}
+            role="radiogroup"
+            aria-label="Preview size"
+          >
+            {(["Phone", "Desktop"] as const).map((size) => (
+              <label key={size} className={styles.choice}>
+                <input
+                  type="radio"
+                  name="previewSize"
+                  checked={(size === "Phone") === (scale === null)}
+                  onChange={() =>
+                    setScale(
+                      size === "Phone"
+                        ? null
+                        : frame.current!.clientWidth / DESKTOP.width,
+                    )
+                  }
+                />
+                <span>{size}</span>
+              </label>
+            ))}
+          </div>
           <a
             className={styles.open}
             href={url}
@@ -634,12 +714,15 @@ export function DesignForm({ slug, initial, url, preview, uploads }: Props) {
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
         </div>
-        <Preview
-          theme={theme}
-          data={preview}
-          logoSrc={uploads.logo.src}
-          fontSrc={uploads.font.src}
-        />
+        <div ref={frame} className={styles.preview} aria-hidden="true">
+          <Preview
+            theme={theme}
+            data={preview}
+            logoSrc={uploads.logo.src}
+            fontSrc={uploads.font.src}
+            scale={scale}
+          />
+        </div>
       </div>
     </div>
   );

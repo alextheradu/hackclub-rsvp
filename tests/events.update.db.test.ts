@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import {
   cancelEvent,
+  copySetup,
   getEventBySlug,
   updateEvent,
   updateEventQuestions,
@@ -610,5 +611,67 @@ describe("updateEventQuestions", () => {
       "not_member",
     );
     expect((await eventRow(eventId)).questions).toEqual([]);
+  });
+});
+
+describe("copySetup", () => {
+  // A second event in another org the organizer belongs to, set up differently
+  // from my-event in every way copySetup should leave alone.
+  async function twoEvents() {
+    const { organizer, outsider, eventId: from } = await setup(5);
+    await getPool().query(
+      `UPDATE events SET theme = '{"accent":"#33d6a6","buttonLabel":"I am in"}',
+         questions = '[{"id":"gh","label":"GitHub","type":"text"}]',
+         requires_verification = true, feedback_enabled = true,
+         slack_channel_id = 'C0OLD', logo_key = 'logos/old.png', font_key = 'fonts/old.woff2',
+         rsvps_close_at = '2030-05-01T00:00:00Z', subs_require_parent = true
+       WHERE id = $1`,
+      [from],
+    );
+    const { rows: orgs } = await getPool().query(
+      "INSERT INTO orgs (name, slug) VALUES ('Other', 'other') RETURNING id",
+    );
+    await getPool().query(
+      "INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'owner')",
+      [orgs[0].id, organizer],
+    );
+    const { rows } = await getPool().query(
+      `INSERT INTO events (org_id, slug, title, starts_at, kind)
+       VALUES ($1, 'the-copy', 'The Copy', '2031-01-01T00:00:00Z', 'irl') RETURNING id`,
+      [orgs[0].id],
+    );
+    return { organizer, outsider, from, to: Number(rows[0].id) };
+  }
+
+  it("copies the design, questions, verified-only and feedback, and nothing else", async () => {
+    const { organizer, from, to } = await twoEvents();
+    const source = await eventRow(from);
+    const before = await eventRow(to);
+    expect(await copySetup(organizer, from, to)).toBe("ok");
+    expect(await eventRow(to)).toEqual({
+      ...before,
+      theme: source.theme,
+      questions: source.questions,
+      requires_verification: true,
+      feedback_enabled: true,
+    });
+    expect(await eventRow(from)).toEqual(source);
+  });
+
+  it("needs both events to be theirs", async () => {
+    const { outsider, from, to } = await twoEvents();
+    const before = await eventRow(to);
+    const orgOf = async (id: number) => (await eventRow(id)).org_id;
+    for (const theirs of [from, to]) {
+      await getPool().query("DELETE FROM org_members WHERE user_id = $1", [
+        outsider,
+      ]);
+      await getPool().query(
+        "INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'owner')",
+        [await orgOf(theirs), outsider],
+      );
+      expect(await copySetup(outsider, from, to)).toBe("not_member");
+      expect(await eventRow(to)).toEqual(before);
+    }
   });
 });

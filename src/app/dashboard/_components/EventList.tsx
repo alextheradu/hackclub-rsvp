@@ -8,7 +8,6 @@ import {
 import type { EventSummary } from "@/lib/events";
 import { dateTile, formatEventWhen } from "@/lib/format";
 import { eventKey } from "@/lib/slug";
-import buttons from "@/components/buttons.module.css";
 import { Segmented } from "@/components/Segmented";
 import styles from "../page.module.css";
 
@@ -132,15 +131,11 @@ export function EventListView({
 
   if (events.length === 0) {
     return (
-      <div className={styles.empty}>
-        <p className={styles.emptyTitle}>No events yet</p>
-        <Link
-          className={`${buttons.btn} ${buttons.primary}`}
-          href="/dashboard/events/new"
-        >
-          Create your first event
-        </Link>
-      </div>
+      // "New event" is right above. Plenty of people land here only because
+      // they RSVPed to something.
+      <p className={styles.emptyTab}>
+        No events yet. <Link href="/dashboard/rsvps">See your RSVPs</Link>
+      </p>
     );
   }
 

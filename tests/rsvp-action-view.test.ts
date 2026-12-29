@@ -24,9 +24,12 @@ const questions: Question[] = [
   { id: "bus", label: "Bus", type: "checkbox", required: false, options: [] },
 ];
 
+type Props = Parameters<typeof RsvpAction>[0];
+
 const html = (
   state: RsvpButtonState,
-  savedAnswers: Record<string, string> | null,
+  savedAnswers: Record<string, string> | null = null,
+  props: Partial<Props> = {},
 ) =>
   renderToStaticMarkup(
     createElement(RsvpAction, {
@@ -35,6 +38,7 @@ const html = (
       parent: null,
       state,
       opens: null,
+      ended: false,
       leavingEndsSubs: false,
       capacity: null,
       confirmedCount: 1,
@@ -46,8 +50,52 @@ const html = (
       muted: false,
       questions,
       savedAnswers,
+      title: "Party",
+      url: "https://hackclub.rsvp/party",
+      calendarUrl: "https://hackclub.rsvp/party/calendar.ics",
+      ...props,
     }),
   );
+
+const FULL = { capacity: 3, confirmedCount: 3, showCount: true };
+
+describe("RsvpAction before RSVPing", () => {
+  it("says a full event means the waitlist, signed in or not", () => {
+    for (const state of ["full", "signed_out"] as const) {
+      const out = html(state, null, { ...FULL, buttonLabel: "I'm in" });
+      expect(out).toContain(">Join waitlist</button>");
+    }
+    expect(
+      html("signed_out", null, { ...FULL, capacity: 4, buttonLabel: "Go" }),
+    ).toContain(">Go</button>");
+  });
+
+  it("draws the bar only while there are spots to show", () => {
+    expect(html("full", null, FULL)).not.toContain('role="meter"');
+    expect(html("open", null, { ...FULL, capacity: 4 })).toContain(
+      'role="meter"',
+    );
+  });
+});
+
+describe("RsvpAction once it's over", () => {
+  it("only says so, whoever is looking", () => {
+    for (const state of ["closed", "confirmed", "waitlisted"] as const) {
+      const out = html(state, null, {
+        ...FULL,
+        capacity: 9,
+        ended: true,
+        countdown: "Ended",
+      }).replace(/<[^>]+>/g, "\n");
+      expect(out).toContain("This event has ended");
+      expect(out).toContain("3 RSVPs");
+      expect(out).toContain("Share");
+      expect(out).not.toMatch(
+        /left|going|^Ended$|closed|calendar|Cancel|Leave|Mute/m,
+      );
+    }
+  });
+});
 
 describe("RsvpAction edit answers", () => {
   it("offers a closed form filled with the saved answers", () => {

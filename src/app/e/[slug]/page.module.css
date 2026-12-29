@@ -1,4 +1,7 @@
+/* A container, so the layout follows this box and not the window: the Design
+   tab shows this same page at the width of a phone. */
 .shell {
+  container-type: inline-size;
   position: relative;
   flex: 1;
   display: flex;
@@ -73,6 +76,8 @@
     "facts panel"
     "about panel";
   grid-template-rows: auto auto 1fr;
+  /* The page fills the window; its rows don't stretch to. */
+  align-content: start;
   align-items: start;
   gap: 40px 72px;
 }
@@ -95,7 +100,7 @@
 
 .title {
   font-family: var(--title-font, inherit);
-  font-size: calc(clamp(2.25rem, 7vw, 3.75rem) * var(--title-scale, 1));
+  font-size: calc(clamp(2.25rem, 7cqi, 3.75rem) * var(--title-scale, 1));
   font-weight: var(--title-weight, 700);
   /* A font with one weight stays as drawn instead of being smeared bold. */
   font-synthesis: none;
@@ -144,8 +149,9 @@
   gap: 14px;
 }
 
+/* About what the box holds before anyone signs in. */
 .panelFallback {
-  height: 132px;
+  height: 176px;
 }
 
 .countdown {
@@ -173,6 +179,13 @@
 
 .status[data-state="waitlisted"] {
   color: var(--yellow);
+}
+
+.tally {
+  margin-top: -10px;
+  color: var(--muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
 
 .count {
@@ -226,50 +239,83 @@
   font-size: 17px;
 }
 
-.panel .secondary {
-  width: 100%;
-  height: 40px;
+/* Once you're going: save the date, bring a friend. */
+.keep {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
 }
 
-.note {
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.45;
+.keep > * {
+  height: 44px;
+  padding-inline: 8px;
+  font-size: 14px;
 }
 
-.textButton {
-  align-self: flex-start;
+/* The quiet row under a hairline: what you rarely need, each a full 44px to
+   tap. The margin gives back what that adds under the text. */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 16px;
+  margin-bottom: -14px;
+  border-top: 1px solid var(--border);
+}
+
+.foot + .note {
+  margin-top: 6px;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
   padding: 0;
   border: 0;
   background: none;
   color: var(--muted);
   font: inherit;
   font-size: 13px;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  font-weight: 600;
+  white-space: nowrap;
+  list-style: none;
   cursor: pointer;
+  transition: color 150ms var(--ease-out);
 }
 
-.textButton:hover {
+.action::-webkit-details-marker {
+  display: none;
+}
+
+.action:hover {
   color: var(--foreground);
 }
 
-.textButton:disabled {
-  cursor: wait;
+.action[data-armed] {
+  color: var(--danger);
+}
+
+.action:disabled {
+  cursor: progress;
   opacity: 0.6;
 }
 
-.edit > summary {
-  width: fit-content;
-}
-
-.edit[open] > summary {
-  margin-bottom: 14px;
+.edit[open] {
+  flex: 1 0 100%;
+  padding-bottom: 16px;
 }
 
 /* "Answers saved." is old news once the form is open again. */
-.edit[open] + .note {
+.foot:has(.edit[open]) + [role="status"] {
   display: none;
+}
+
+.note {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .formError {
@@ -339,36 +385,6 @@ textarea.questionInput {
   margin: 1px 0 0;
   flex: none;
   accent-color: var(--accent);
-}
-
-.panelFoot {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-}
-
-.link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-underline-offset: 4px;
-  transition:
-    color 150ms var(--ease-out),
-    text-decoration-color 150ms var(--ease-out);
-}
-
-.link:hover {
-  color: var(--foreground);
-  text-decoration-color: var(--foreground);
 }
 
 /* Facts */
@@ -501,10 +517,18 @@ textarea.questionInput {
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     "head"
-    "panel"
     "facts"
+    "panel"
     "about";
   grid-template-rows: none;
+}
+
+/* A cancelled event has no box, and shouldn't leave a gap for one. */
+.shell[data-solo] .page {
+  grid-template-areas:
+    "head"
+    "facts"
+    "about";
 }
 
 .shell[data-layout="center"] .panel {
@@ -543,20 +567,65 @@ textarea.questionInput {
   margin-inline: auto;
 }
 
-@media (max-width: 860px) {
+/* One column: what, when and where, then the box. When and where go beside
+   their names so the button stays on the first screen of a phone. */
+@container (max-width: 860px) {
   .page {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "head"
-      "panel"
       "facts"
+      "panel"
       "about";
     grid-template-rows: none;
-    gap: 32px;
-    padding: 72px 20px 56px;
+    gap: 24px;
+    padding: 56px 20px;
   }
 
   .panel {
     position: static;
+  }
+
+  .facts,
+  .shell[data-layout="center"] .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding-top: 0;
+    border-top: 0;
+    text-align: left;
+  }
+
+  /* The rows stay lined up; the block as a whole is centered. */
+  .shell[data-layout="center"] .facts {
+    width: fit-content;
+    margin-inline: auto;
+  }
+
+  .facts > div {
+    display: grid;
+    grid-template-columns: 68px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .facts dt {
+    margin: 0;
+    font-weight: 500;
+  }
+
+  .shell[data-layout="center"] .facts dd {
+    align-items: flex-start;
+  }
+
+  .facts .factMain {
+    font-size: 16px;
+  }
+
+  .facts .factSub {
+    font-size: 14px;
+  }
+
+  .about {
+    margin-top: 8px;
   }
 }

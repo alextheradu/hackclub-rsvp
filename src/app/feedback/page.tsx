@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { FEEDBACK_COMMENT_MAX, getFeedbackContext } from "@/lib/feedback";
 import { verifyFeedbackToken } from "@/lib/feedback-token";
@@ -23,6 +24,8 @@ function Dead({ text }: { text: string }) {
 
 async function Feedback({ searchParams }: Pick<Props, "searchParams">) {
   const { t } = await searchParams;
+  // The link's expiry is checked against the clock.
+  await connection();
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error("SESSION_SECRET is not set");
   const rsvpId = typeof t === "string" ? verifyFeedbackToken(t, secret) : null;

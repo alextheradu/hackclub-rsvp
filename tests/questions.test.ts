@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   answersFromJson,
+  answerSummary,
   answersToForm,
   MAX_QUESTIONS,
   parseQuestions,
@@ -294,5 +295,21 @@ describe("answersToForm", () => {
         { size: "XL", "now-text": true, "now-box": "yes", removed: "x" },
       ),
     ).toEqual({});
+  });
+});
+
+describe("answerSummary", () => {
+  const questions = parseQuestions([
+    { id: "size", label: "Shirt size", type: "select", options: ["S", "XL"] },
+    { id: "gh", label: "GitHub", type: "text" },
+    { id: "bus", label: "Taking the bus", type: "checkbox" },
+  ]);
+  it("puts the answers on one line, and a ticked box by its label", () => {
+    expect(
+      answerSummary(questions, { gh: "octocat", size: "XL", bus: true }),
+    ).toBe("XL · octocat · Taking the bus");
+  });
+  it("skips blanks, unticked boxes and questions that are gone", () => {
+    expect(answerSummary(questions, { gh: "", bus: false, old: "x" })).toBe("");
   });
 });

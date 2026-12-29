@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import buttons from "@/components/buttons.module.css";
+import { ConfirmButton } from "@/components/ConfirmButton";
 import { Hint } from "@/components/Hint";
 import { ANSWER_MAX, type Question } from "@/lib/questions";
 import type { RsvpButtonState } from "@/lib/rsvp-state";
@@ -14,6 +15,7 @@ import {
   type RsvpFormState,
 } from "./actions";
 import styles from "./page.module.css";
+import { ShareButton } from "./ShareButton";
 
 type Props = {
   slug: string;
@@ -24,6 +26,8 @@ type Props = {
   state: RsvpButtonState;
   // When RSVPs open, in words, while the state is "soon".
   opens: string | null;
+  // The event is over, so there is nothing left to do but look.
+  ended: boolean;
   // True on a program whose sub-RSVPs are cancelled for whoever leaves it.
   leavingEndsSubs: boolean;
   capacity: number | null;
@@ -37,6 +41,10 @@ type Props = {
   questions: Question[];
   // The person's answers as form values, or null when they can't edit them.
   savedAnswers: Record<string, string> | null;
+  title: string;
+  url: string;
+  // Null for an event with no date yet.
+  calendarUrl: string | null;
 };
 
 const STATUS: Partial<Record<RsvpButtonState, string>> = {
@@ -45,21 +53,13 @@ const STATUS: Partial<Record<RsvpButtonState, string>> = {
   closed: "RSVPs are closed",
 };
 
-function SubmitButton({
-  idle,
-  pending,
-  variant,
-}: {
-  idle: string;
-  pending: string;
-  variant: "primary" | "ghost";
-}) {
+function SubmitButton({ idle, pending }: { idle: string; pending: string }) {
   const status = useFormStatus();
 
   return (
     <button
       type="submit"
-      className={`${buttons.btn} ${buttons[variant]} ${variant === "primary" ? styles.cta : styles.secondary}`}
+      className={`${buttons.btn} ${buttons.primary} ${styles.cta}`}
       disabled={status.pending}
       aria-busy={status.pending}
     >
@@ -152,11 +152,12 @@ function MuteButton({ muted }: { muted: boolean }) {
   return (
     <button
       type="submit"
-      className={styles.textButton}
+      className={styles.action}
       disabled={status.pending}
       aria-busy={status.pending}
+      title="Emails and Slack DMs about this event"
     >
-      {muted ? "Unmute emails and DMs" : "Mute emails and DMs"}
+      {muted ? "Unmute updates" : "Mute updates"}
     </button>
   );
 }
@@ -167,6 +168,7 @@ export function RsvpAction({
   parent,
   state,
   opens,
+  ended,
   leavingEndsSubs,
   capacity,
   confirmedCount,
@@ -178,6 +180,9 @@ export function RsvpAction({
   muted,
   questions,
   savedAnswers,
+  title,
+  url,
+  calendarUrl,
 }: Props) {
   const [form, formAction] = useActionState(rsvpAction.bind(null, slug, sub), {
     message: null,
@@ -192,19 +197,24 @@ export function RsvpAction({
   const spotsLeft =
     capacity === null ? null : Math.max(capacity - confirmedCount, 0);
   const canRsvp =
-    state === "open" || state === "signed_out" || state === "full";
-  const mine = state === "confirmed" || state === "waitlisted";
+    !ended && (state === "open" || state === "signed_out" || state === "full");
+  const mine = !ended && (state === "confirmed" || state === "waitlisted");
+  const status = ended ? "This event has ended" : STATUS[state];
 
   return (
     <div className={styles.panelBody}>
-      {countdown && <p className={styles.countdown}>{countdown}</p>}
+      {countdown && !ended && <p className={styles.countdown}>{countdown}</p>}
 
-      {STATUS[state] && (
+      {status && (
         <div className={styles.statusRow}>
-          <p className={styles.status} data-state={state} role="status">
-            {STATUS[state]}
+          <p
+            className={styles.status}
+            data-state={ended ? "closed" : state}
+            role="status"
+          >
+            {status}
           </p>
-          {state === "waitlisted" && (
+          {mine && state === "waitlisted" && (
             <Hint>You get the spot automatically if one opens.</Hint>
           )}
         </div>
@@ -220,17 +230,29 @@ export function RsvpAction({
         </p>
       )}
 
-      {showCount && (
+      {/* Someone deciding wants to know if there's room. Anyone else gets the
+          number and nothing more. */}
+      {showCount && (mine || ended || state === "closed") && (
+        <p className={styles.tally}>
+          {confirmedCount} {ended ? "RSVPs" : "going"}
+          {!ended && waitlistedCount > 0 && ` · ${waitlistedCount} waitlisted`}
+        </p>
+      )}
+      {showCount && (canRsvp || state === "parent_required") && (
         <div className={styles.count}>
           <p className={styles.countLine}>
             <span className={styles.countNum}>{confirmedCount}</span> going
             {capacity !== null && (
               <span className={styles.countRest}>
-                {spotsLeft === 0 ? "Full" : `${spotsLeft} left`}
+                {spotsLeft === 0
+                  ? waitlistedCount > 0
+                    ? `Full · ${waitlistedCount} waitlisted`
+                    : "Full"
+                  : `${spotsLeft} left`}
               </span>
             )}
           </p>
-          {capacity !== null && (
+          {capacity !== null && spotsLeft !== 0 && (
             <span
               className={styles.meter}
               role="meter"
@@ -240,14 +262,9 @@ export function RsvpAction({
               aria-valuenow={confirmedCount}
             >
               <span
-                style={{
-                  transform: `scaleX(${Math.min(confirmedCount / capacity, 1)})`,
-                }}
+                style={{ transform: `scaleX(${confirmedCount / capacity})` }}
               />
             </span>
-          )}
-          {waitlistedCount > 0 && (
-            <p className={styles.note}>{waitlistedCount} on the waitlist</p>
           )}
         </div>
       )}
@@ -264,9 +281,8 @@ export function RsvpAction({
               />
             ))}
           <SubmitButton
-            idle={state === "full" ? "Join waitlist" : (buttonLabel ?? "RSVP")}
+            idle={spotsLeft === 0 ? "Join waitlist" : (buttonLabel ?? "RSVP")}
             pending="One sec…"
-            variant="primary"
           />
         </form>
       )}
@@ -283,72 +299,94 @@ export function RsvpAction({
         </>
       )}
 
-      {mine && (
-        <form action={cancelAction.bind(null, slug, sub)}>
-          <SubmitButton
-            idle={state === "confirmed" ? "Cancel RSVP" : "Leave waitlist"}
-            pending="Cancelling…"
-            variant="ghost"
-          />
-        </form>
-      )}
-      {mine && leavingEndsSubs && (
-        <p className={styles.note}>
-          Cancelling also cancels your RSVPs to its events.
-        </p>
-      )}
-
-      {savedAnswers && (
-        // A new key after each save closes it and refills the fields.
-        <details
-          key={edit.savedAt}
-          className={styles.edit}
-          open={edit.message !== null || undefined}
-        >
-          <summary className={styles.textButton}>Edit answers</summary>
-          <form action={editAction} className={styles.rsvpForm}>
-            {questions.map((question) => (
-              <QuestionField
-                key={question.id}
-                question={question}
-                value={(edit.values ?? savedAnswers)[question.id]}
-                error={edit.fieldErrors?.[question.id]}
-              />
-            ))}
-            <SubmitButton
-              idle="Save answers"
-              pending="Saving…"
-              variant="primary"
-            />
-          </form>
-        </details>
-      )}
-      {edit.message && (
-        <p className={styles.formError} role="alert">
-          {edit.message}
-        </p>
-      )}
-      {mine && edit.savedAt && !edit.message && (
-        <p className={styles.note} role="status">
-          Answers saved.
-        </p>
-      )}
-
-      {mine && (
-        // Turns notifications on when muted, off when not.
-        <form action={notificationsAction.bind(null, slug, sub, muted)}>
-          <MuteButton muted={muted} />
-        </form>
-      )}
-
       {form.message && (
         <p className={styles.formError} role="alert">
           {form.message}
         </p>
       )}
-
       {verifiedOnly && canRsvp && (
         <p className={styles.note}>Verified Hack Club members only.</p>
+      )}
+
+      {/* Once you're in, saving the date and bringing a friend come first. */}
+      {mine && (
+        <div className={styles.keep}>
+          {calendarUrl && (
+            <a className={buttons.btn} href={calendarUrl}>
+              Add to calendar
+            </a>
+          )}
+          <ShareButton className={buttons.btn} url={url} title={title} />
+        </div>
+      )}
+
+      <div className={styles.foot}>
+        {!mine && calendarUrl && !ended && (
+          <a className={styles.action} href={calendarUrl}>
+            Add to calendar
+          </a>
+        )}
+        {!mine && (
+          <ShareButton className={styles.action} url={url} title={title} />
+        )}
+        {mine && savedAnswers && (
+          // A new key after each save closes it and refills the fields.
+          <details
+            key={edit.savedAt}
+            className={styles.edit}
+            open={edit.message !== null || undefined}
+          >
+            <summary className={styles.action}>Edit answers</summary>
+            <form action={editAction} className={styles.rsvpForm}>
+              {questions.map((question) => (
+                <QuestionField
+                  key={question.id}
+                  question={question}
+                  value={(edit.values ?? savedAnswers)[question.id]}
+                  error={edit.fieldErrors?.[question.id]}
+                />
+              ))}
+              {edit.message && (
+                <p className={styles.formError} role="alert">
+                  {edit.message}
+                </p>
+              )}
+              <SubmitButton idle="Save answers" pending="Saving…" />
+            </form>
+          </details>
+        )}
+        {mine && (
+          // Turns notifications on when muted, off when not.
+          <form action={notificationsAction.bind(null, slug, sub, muted)}>
+            <MuteButton muted={muted} />
+          </form>
+        )}
+        {mine && (
+          <form action={cancelAction.bind(null, slug, sub)}>
+            <ConfirmButton
+              className={styles.action}
+              label={state === "confirmed" ? "Cancel RSVP" : "Leave waitlist"}
+              // No longer than the label, so it stays under the finger.
+              confirmLabel={
+                state === "confirmed" ? "Yes, cancel" : "Yes, leave"
+              }
+              pendingLabel="Cancelling…"
+              ariaLabel={
+                state === "confirmed" ? "Cancel RSVP" : "Leave waitlist"
+              }
+            />
+          </form>
+        )}
+      </div>
+      {mine && edit.savedAt && !edit.message && (
+        <p className={styles.note} role="status">
+          Answers saved.
+        </p>
+      )}
+      {mine && leavingEndsSubs && (
+        <p className={styles.note}>
+          Cancelling also cancels your RSVPs to its events.
+        </p>
       )}
     </div>
   );

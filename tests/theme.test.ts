@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { eventCountdown } from "@/lib/format";
 import {
   DEFAULT_THEME,
+  accentFill,
   onAccent,
   parseTheme,
   parseThemeForm,
@@ -334,5 +335,24 @@ describe("Slack preview settings", () => {
     expect(
       parseThemeForm({ accent: "#338eda", slackBlurb: "x".repeat(201) }),
     ).toMatchObject({ ok: false, field: "slackBlurb" });
+  });
+});
+
+describe("accentFill", () => {
+  const light = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+  };
+  it("lets every label be read at 4.5:1, changing the accent only if it has to", () => {
+    for (const hex of ["#ec3750", "#338eda", "#a633d6", "#f1c40f", "#ff8c37"]) {
+      const [a, b] = [light(accentFill(hex)), light(onAccent(hex))];
+      expect(Math.max(a, b) / Math.min(a, b), hex).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(accentFill("#a633d6")).toBe("#a633d6");
+    expect(accentFill("#f1c40f")).toBe("#f1c40f");
+    expect(accentFill("#ec3750")).not.toBe("#ec3750");
   });
 });

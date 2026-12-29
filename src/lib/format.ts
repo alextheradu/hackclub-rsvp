@@ -23,6 +23,11 @@ function parts(date: Date, timeZone: string) {
     formatter.formatToParts(date).map((part) => [part.type, part.value]),
   );
   return {
+    weekday: map.weekday,
+    monthDay: `${map.month} ${map.day}`,
+    month: map.month,
+    dayOfMonth: map.day,
+    year: map.year,
     day: `${map.weekday}, ${map.month} ${map.day}, ${map.year}`,
     time: `${map.hour}:${map.minute} ${map.dayPeriod}`,
     zone: map.timeZoneName,
@@ -44,7 +49,13 @@ export function formatEventWhen(
   const to = parts(end, timeZone);
   if (from.day === to.day)
     return `${from.day} · ${from.time} – ${to.time} ${to.zone}`;
-  return `${from.day} · ${from.time} ${from.zone} to ${to.day} · ${to.time} ${to.zone}`;
+  // Several days: "Jan 10 – 11, 2027 · Sun 1:00 PM – Mon 1:00 PM EST".
+  const sameYear = from.year === to.year;
+  const first = sameYear ? from.monthDay : `${from.monthDay}, ${from.year}`;
+  const last =
+    sameYear && from.month === to.month ? to.dayOfMonth : to.monthDay;
+  const zone = from.zone === to.zone ? "" : ` ${from.zone}`;
+  return `${first} – ${last}, ${to.year} · ${from.weekday} ${from.time}${zone} – ${to.weekday} ${to.time} ${to.zone}`;
 }
 
 export function dateTile(date: Date, timeZone: string) {

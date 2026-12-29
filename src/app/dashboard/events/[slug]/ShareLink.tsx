@@ -4,17 +4,21 @@ import { useEffect, useId, useRef, useState } from "react";
 import buttons from "@/components/buttons.module.css";
 import styles from "./overview.module.css";
 
-// Also copies the widget embed code; that has no page to open.
+// Also copies the widget embed code; that has no page to open. A draft's link
+// is the other way round: it opens for organizers, and copying it would only
+// hand people a page that isn't there yet.
 export function ShareLink({
   url,
   label = "Public link",
   copyLabel = "Copy link",
   openable = true,
+  draft = false,
 }: {
   url: string;
   label?: string;
   copyLabel?: string;
   openable?: boolean;
+  draft?: boolean;
 }) {
   const id = useId();
   const [copied, setCopied] = useState(false);
@@ -49,21 +53,23 @@ export function ShareLink({
         onFocus={(event) => event.currentTarget.select()}
       />
       <div className={styles.shareActions}>
-        <button
-          type="button"
-          className={`${buttons.btn} ${styles.copy}`}
-          onClick={copy}
-        >
-          {copied ? "Copied" : copyLabel}
-        </button>
+        {!draft && (
+          <button
+            type="button"
+            className={`${buttons.btn} ${styles.copy}`}
+            onClick={copy}
+          >
+            {copied ? "Copied" : copyLabel}
+          </button>
+        )}
         {openable && (
           <a
-            className={`${buttons.btn} ${buttons.ghost}`}
+            className={`${buttons.btn} ${draft ? "" : buttons.ghost}`}
             href={url}
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open
+            {draft ? "Preview" : "Open"}
             <span aria-hidden="true">↗</span>
             <span className="sr-only"> (opens in a new tab)</span>
           </a>

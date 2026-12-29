@@ -329,6 +329,16 @@ describe("getRsvpDays", () => {
     ]);
   });
 
+  // The chart draws these against capacity, which the waitlist is beyond.
+  it("leaves the waitlist out", async () => {
+    const { organizer, eventId } = await setup();
+    await rsvpAt(eventId, "a", "2026-11-03T15:00:00Z");
+    await rsvpAt(eventId, "b", "2026-11-03T16:00:00Z", "waitlisted");
+    expect(await getRsvpDays(organizer, eventId)).toEqual([
+      { day: "2026-11-03", count: 1 },
+    ]);
+  });
+
   it("returns nothing to someone outside the event's org", async () => {
     const { outsider, eventId } = await setup();
     await rsvpAt(eventId, "a", "2026-11-03T15:00:00Z");

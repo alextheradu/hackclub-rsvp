@@ -182,27 +182,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  max-width: 44ch;
-  padding: 8px 0;
-  color: var(--muted);
-  font-size: var(--text-base);
-}
-
-.empty a {
-  margin-top: 8px;
-}
-
-.emptyTitle {
-  color: var(--foreground);
-  font-size: var(--text-lg);
-  font-weight: 600;
-}
-
 .emptyTab {
   padding: 40px 20px;
   border: 1px dashed var(--border);
@@ -274,8 +253,16 @@
     padding: 48px 16px 48px;
   }
 
+  /* The count goes under the rest, so a title is never cut short for it. */
   .event {
-    gap: 16px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .eventName {
+    white-space: normal;
+    text-wrap: balance;
   }
 
   .eventMeta {

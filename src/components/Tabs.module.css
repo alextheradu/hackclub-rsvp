@@ -70,6 +70,35 @@
   text-underline-offset: 15px;
 }
 
+/* All five of an event's tabs fit on a phone, edge to edge. */
+@media (max-width: 640px) {
+  .list {
+    gap: 14px;
+  }
+
+  .list:has(> .tab:nth-child(5)) {
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .tab {
+    position: relative;
+    padding: 0;
+    font-size: 14px;
+  }
+
+  /* The gap between two tabs still belongs to one of them. */
+  .tab::after {
+    content: "";
+    position: absolute;
+    inset: 0 -5px;
+  }
+
+  .count {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .list[data-ready] .line {
     transition: none;

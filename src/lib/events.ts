@@ -839,3 +839,28 @@ export async function updateEventQuestions(
       WHERE m.event_id = e.id AND m.user_id = ${userId})`);
   return rows > 0 ? "ok" : "not_member";
 }
+
+// For duplicating an event: the settings the New event form doesn't ask about.
+// Uploaded logo and font files stay behind, so a custom font shows as Geist
+// until one is uploaded to the copy.
+export async function copySetup(
+  userId: number,
+  fromId: number,
+  toId: number,
+): Promise<"ok" | "not_member"> {
+  const rows = await q().exec(sql`
+    UPDATE events t SET
+      theme = s.theme,
+      questions = s.questions,
+      requires_verification = s.requires_verification,
+      feedback_enabled = s.feedback_enabled
+    FROM events s
+    WHERE s.id = ${fromId} AND t.id = ${toId}
+      AND EXISTS (
+        SELECT 1 FROM event_managers m
+        WHERE m.event_id = s.id AND m.user_id = ${userId})
+      AND EXISTS (
+        SELECT 1 FROM event_managers m
+        WHERE m.event_id = t.id AND m.user_id = ${userId})`);
+  return rows > 0 ? "ok" : "not_member";
+}

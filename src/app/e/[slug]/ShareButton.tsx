@@ -1,9 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import styles from "./page.module.css";
-
-export function ShareButton({ url, title }: { url: string; title: string }) {
+export function ShareButton({
+  url,
+  title,
+  className,
+}: {
+  url: string;
+  title: string;
+  className: string;
+}) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -27,7 +33,7 @@ export function ShareButton({ url, title }: { url: string; title: string }) {
   }
 
   return (
-    <button type="button" className={styles.link} onClick={share}>
+    <button type="button" className={className} onClick={share}>
       <span aria-live="polite">{copied ? "Link copied" : "Share"}</span>
     </button>
   );

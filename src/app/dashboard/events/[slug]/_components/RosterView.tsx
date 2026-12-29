@@ -1,8 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { PublicEvent } from "@/lib/events";
-import type { Question } from "@/lib/questions";
-import type { RosterCounts, RosterEntry } from "@/lib/roster";
+import { answerSummary, type Question } from "@/lib/questions";
+import type { AnswerCounts, RosterCounts, RosterEntry } from "@/lib/roster";
 import { eventKey } from "@/lib/slug";
 import {
   rosterHref,
@@ -31,8 +31,7 @@ const EMPTY_STATUS: Record<RosterStatus, string> = {
   cancelled: "No cancelled RSVPs.",
 };
 
-const STATUS_TONE: Record<RosterStatus, ChipTone> = {
-  confirmed: "green",
+const STATUS_TONE: Record<Exclude<RosterStatus, "confirmed">, ChipTone> = {
   waitlisted: "yellow",
   cancelled: "neutral",
 };
@@ -52,6 +51,34 @@ function formatDate(
       timeZone: "UTC",
     }).format(date);
   }
+}
+
+// How many picked each option of each dropdown, among the people listed.
+function Totals({
+  questions,
+  status,
+}: {
+  questions: AnswerCounts[];
+  status: "confirmed" | "waitlisted" | undefined;
+}) {
+  if (questions.length === 0) return null;
+  return (
+    <dl className={styles.totals} data-totals>
+      {questions.map((question) => (
+        <div key={question.id}>
+          <dt>{question.label}</dt>
+          {question.options.map((option) => (
+            <dd key={option.answer}>
+              {option.answer}{" "}
+              <strong>
+                {status ? option[status] : option.confirmed + option.waitlisted}
+              </strong>
+            </dd>
+          ))}
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 // Someone who only ever used Slack has no email.
@@ -91,7 +118,11 @@ function Answers({
   if (answered.length === 0) return null;
   return (
     <details className={styles.answers}>
-      <summary>Answers</summary>
+      {/* Only unticked boxes leave nothing to show on the line. */}
+      <summary>
+        <span>{answerSummary(questions, entry.answers) || "Answers"}</span>
+        <span>Hide answers</span>
+      </summary>
       <dl>
         {answered.map((q) => {
           const answer = entry.answers[q.id];
@@ -131,23 +162,36 @@ function RosterRow({
       className={styles.row}
       data-status={entry.status}
       data-actions={canChange || canDelete ? "" : undefined}
+      data-asks={questions.length > 0 ? "" : undefined}
     >
       <Avatar entry={entry} />
       <div className={styles.person}>
-        <span className={styles.name}>{name}</span>
+        <span className={styles.nameLine}>
+          {entry.slackId ? (
+            <a
+              className={styles.name}
+              href={`https://hackclub.slack.com/team/${entry.slackId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`${entry.slackId} on Slack`}
+            >
+              {name}
+            </a>
+          ) : (
+            <span className={styles.name}>{name}</span>
+          )}
+          {/* Most people are going, so only the others are marked. */}
+          {entry.status !== "confirmed" && (
+            <Chip tone={STATUS_TONE[entry.status]}>
+              {STATUS_LABEL[entry.status]}
+            </Chip>
+          )}
+        </span>
         {entry.name && entry.email && (
           <span className={styles.email}>{entry.email}</span>
         )}
       </div>
-      <span className={styles.slack}>
-        {entry.slackId && <span className="sr-only">Slack ID </span>}
-        {entry.slackId}
-      </span>
-      <span className={styles.status}>
-        <Chip tone={STATUS_TONE[entry.status]}>
-          {STATUS_LABEL[entry.status]}
-        </Chip>
-      </span>
+      <Answers entry={entry} questions={questions} />
       <time
         className={styles.date}
         dateTime={entry.rsvpedAt.toISOString()}
@@ -171,6 +215,7 @@ function RosterRow({
                 confirmLabel="Remove guest"
                 pendingLabel="Removing…"
                 ariaLabel={`Remove ${name}`}
+                tone="quiet"
               />
             </form>
           )}
@@ -202,7 +247,6 @@ function RosterRow({
           )}
         </div>
       )}
-      <Answers entry={entry} questions={questions} />
     </li>
   );
 }
@@ -302,6 +346,10 @@ export function RosterView({
           Export CSV
         </a>
       </RosterSearch>
+
+      {!filter.q && filter.status !== "cancelled" && (
+        <Totals questions={recipients?.answers ?? []} status={filter.status} />
+      )}
 
       {roster.length === 0 ? (
         <p className={styles.emptyRoster}>

@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import styles from "@/app/docs/page.module.css";
 
@@ -7,7 +8,16 @@ export function SiteHeader() {
     <header className={styles.top}>
       <div className={styles.topInner}>
         <Link href="/" className={styles.brand}>
-          hackclub<span>.rsvp</span>
+          <Image
+            src="/icon-rounded.svg"
+            alt=""
+            width={24}
+            height={24}
+            unoptimized
+          />
+          <span>
+            hackclub<span>.rsvp</span>
+          </span>
         </Link>
         <nav className={styles.topLinks} aria-label="Site">
           <a href="/api/v1/openapi.json" className={styles.topLink}>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Fragment, type ReactNode } from "react";
 import { Code, MethodTag } from "@/components/api/parts";
 import { SiteHeader } from "@/components/api/SiteHeader";
+import buttons from "@/components/buttons.module.css";
 import { DitherWord } from "@/components/dither/DitherWord";
 import {
   API_BASE as BASE,
@@ -152,10 +153,13 @@ export default function ApiDocs() {
               handle capacity, the waitlist and confirmations behind it.
             </p>
             <div className={styles.actions}>
-              <a className={styles.primary} href="/dashboard/api">
+              <a
+                className={`${buttons.btn} ${buttons.primary}`}
+                href="/dashboard/api"
+              >
                 Get an API key
               </a>
-              <a className={styles.secondary} href="#start">
+              <a className={buttons.btn} href="#start">
                 Quick start
               </a>
             </div>

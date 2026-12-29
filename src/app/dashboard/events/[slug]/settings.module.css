@@ -26,15 +26,63 @@
   list-style: none;
 }
 
+.questionList > li + li {
+  border-top: 1px solid var(--border);
+}
+
+/* One question: a line saying what it asks, and the fields once opened. */
+.questionLine {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 8px 16px;
+  font-size: var(--text-sm);
+  list-style: none;
+  cursor: pointer;
+}
+
+.questionLine::-webkit-details-marker {
+  display: none;
+}
+
+.questionLine::after {
+  content: "";
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin: -3px 4px 0 0;
+  border-right: 2px solid var(--faint);
+  border-bottom: 2px solid var(--faint);
+  transform: rotate(45deg);
+  transition: transform 200ms var(--ease-out);
+}
+
+.question[open] > .questionLine::after {
+  margin-top: 3px;
+  transform: rotate(225deg);
+}
+
+.questionName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.questionType {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
 .questionCard {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px;
-}
-
-.questionCard + .questionCard {
-  border-top: 1px solid var(--border);
+  padding: 4px 16px 16px;
 }
 
 .questionActions {
@@ -136,7 +184,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .groupTitle::after {
+  .groupTitle::after,
+  .questionLine::after {
     transition: none;
   }
 }
@@ -223,7 +272,6 @@
   height: 40px;
   border-radius: var(--radius);
 }
-
 
 .keyActions {
   display: flex;

@@ -172,7 +172,7 @@ export async function getRsvpDays(
     SELECT r.created_at, e.timezone
     FROM rsvps r
     JOIN events e ON e.id = r.event_id
-    WHERE r.event_id = ${eventId} AND r.status <> 'cancelled'
+    WHERE r.event_id = ${eventId} AND r.status = 'confirmed'
       AND EXISTS (
         SELECT 1 FROM event_managers m
         WHERE m.event_id = e.id AND m.user_id = ${userId})

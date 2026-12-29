@@ -246,6 +246,20 @@ export function onAccent(hex: string): string {
   return withWhite >= 3 ? ON_ACCENT_LIGHT : ON_ACCENT_DARK;
 }
 
+// What a button is filled with: the accent, darkened only as far as a white
+// label needs to be read at 4.5:1. Dark labels already are.
+export function accentFill(hex: string): string {
+  if (onAccent(hex) !== ON_ACCENT_LIGHT) return hex;
+  let fill = hex;
+  while (1.05 / (luminance(fill) + 0.05) < 4.5) {
+    fill = `#${[1, 3, 5]
+      .map((i) => Math.floor(parseInt(fill.slice(i, i + 2), 16) * 0.98))
+      .map((channel) => channel.toString(16).padStart(2, "0"))
+      .join("")}`;
+  }
+  return fill;
+}
+
 const LIGHT_VARS: Record<string, string> = {
   "--background": "oklch(0.985 0.002 285)",
   "--surface": "oklch(0.955 0.003 285)",
@@ -326,7 +340,7 @@ export function themeVars(theme: EventTheme): Record<string, string> {
     "--title-tracking": upper ? "-0.01em" : "-0.04em",
     "--logo-height": LOGO_HEIGHT[theme.logoSize],
     "--accent": theme.accent,
-    "--accent-hover": `color-mix(in oklch, ${theme.accent} 86%, white)`,
+    "--accent-fill": accentFill(theme.accent),
     "--accent-lip": `color-mix(in oklch, ${theme.accent} 62%, black)`,
     "--on-accent": onAccent(theme.accent),
   };

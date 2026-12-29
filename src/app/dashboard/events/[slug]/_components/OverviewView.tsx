@@ -65,60 +65,63 @@ export function OverviewView({
           <h2 id="share-heading" className="sr-only">
             Public page
           </h2>
-          <ShareLink url={eventUrl(event)} />
+          <ShareLink url={eventUrl(event)} draft={!event.published} />
         </section>
       )}
 
-      <dl className={styles.stats}>
-        <div>
-          <dt>Going</dt>
-          <dd>
-            {going}
+      {/* Nobody can RSVP to a draft, so there is nothing to count yet. */}
+      {event.published && (
+        <dl className={styles.stats}>
+          <div>
+            <dt>Going</dt>
+            <dd>
+              {going}
+              {event.capacity !== null && (
+                <span className={styles.statRest}> / {event.capacity}</span>
+              )}
+            </dd>
             {event.capacity !== null && (
-              <span className={styles.statRest}> / {event.capacity}</span>
-            )}
-          </dd>
-          {event.capacity !== null && (
-            <span
-              className={styles.bar}
-              data-tone={capacityTone(going, event.capacity)}
-              role="meter"
-              aria-label="Seats taken"
-              aria-valuemin={0}
-              aria-valuemax={event.capacity}
-              aria-valuenow={going}
-            >
               <span
-                style={{
-                  transform: `scaleX(${Math.min(going / event.capacity, 1)})`,
-                }}
-              />
-            </span>
-          )}
-          {views.droppedOut > 0 && (
-            <p className={styles.statNote}>{views.droppedOut} dropped out</p>
-          )}
-        </div>
-        <div>
-          <dt>Waitlist</dt>
-          <dd data-tone={counts.waitlistedCount > 0 ? "yellow" : undefined}>
-            {counts.waitlistedCount}
-          </dd>
-        </div>
-        <div>
-          <dt>
-            Visitors
-            <Hint>
-              People who opened the public page, once a day each. Organizers and
-              link previews aren&apos;t counted.
-            </Hint>
-          </dt>
-          <dd>{views.visitors}</dd>
-          {rate !== null && <p className={styles.statNote}>{rate}% RSVPed</p>}
-        </div>
-      </dl>
+                className={styles.bar}
+                data-tone={capacityTone(going, event.capacity)}
+                role="meter"
+                aria-label="Seats taken"
+                aria-valuemin={0}
+                aria-valuemax={event.capacity}
+                aria-valuenow={going}
+              >
+                <span
+                  style={{
+                    transform: `scaleX(${Math.min(going / event.capacity, 1)})`,
+                  }}
+                />
+              </span>
+            )}
+            {views.droppedOut > 0 && (
+              <p className={styles.statNote}>{views.droppedOut} dropped out</p>
+            )}
+          </div>
+          <div>
+            <dt>Waitlist</dt>
+            <dd data-tone={counts.waitlistedCount > 0 ? "yellow" : undefined}>
+              {counts.waitlistedCount}
+            </dd>
+          </div>
+          <div>
+            <dt>
+              Visitors
+              <Hint>
+                People who opened the public page, once a day each. Organizers
+                and link previews aren&apos;t counted.
+              </Hint>
+            </dt>
+            <dd>{views.visitors}</dd>
+            {rate !== null && <p className={styles.statNote}>{rate}% RSVPed</p>}
+          </div>
+        </dl>
+      )}
 
-      {recent.length === 0 ? (
+      {!event.published ? null : recent.length === 0 ? (
         <p className={styles.empty}>
           {event.cancelled ? "Nobody RSVPed." : "No RSVPs yet."}
         </p>
@@ -205,7 +208,17 @@ export function OverviewView({
             {feedback.latest.map((entry) => (
               <li key={entry.rsvpId} className={styles.feedbackRow}>
                 <span className={styles.recentName}>
-                  <Chip tone="green">{entry.rating}/5</Chip>{" "}
+                  <Chip
+                    tone={
+                      entry.rating > 3
+                        ? "green"
+                        : entry.rating === 3
+                          ? "yellow"
+                          : "red"
+                    }
+                  >
+                    {entry.rating}/5
+                  </Chip>{" "}
                   {entry.name ?? entry.email ?? "Someone"}
                   <time
                     className={styles.recentTime}

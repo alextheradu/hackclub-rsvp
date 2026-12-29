@@ -186,8 +186,14 @@
   border-radius: var(--radius-card) var(--radius-card) 0 0;
 }
 
-.addRow + .addRow {
+.addRow:not(:first-child) {
   border-top: 1px solid var(--border);
+}
+
+.addRow::before {
+  content: "+" / "";
+  margin-right: 8px;
+  color: var(--faint);
 }
 
 @media (hover: hover) and (pointer: fine) {

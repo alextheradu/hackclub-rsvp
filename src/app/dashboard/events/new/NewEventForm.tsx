@@ -9,6 +9,7 @@ import {
 } from "react";
 import buttons from "@/components/buttons.module.css";
 import { Hint } from "@/components/Hint";
+import type { EventFormValues } from "@/lib/event-form";
 import type { OrgSummary } from "@/lib/events";
 import {
   eventUrl,
@@ -27,9 +28,7 @@ import {
 } from "../_components/EventFields";
 import { FormRow } from "../_components/FormRow";
 import styles from "../_components/form.module.css";
-import { createEventAction, type FormState } from "./actions";
-
-const INITIAL: FormState = { values: {} };
+import { createEventAction } from "./actions";
 
 const SLUG_PROBLEM: Partial<Record<SlugStatus, string>> = {
   reserved: "That URL name is reserved. Try another.",
@@ -78,16 +77,18 @@ export function NewEventForm({
   orgs,
   root,
   parent,
+  initial = {},
 }: {
   orgs: OrgSummary[];
   root: string;
   // Set when the new event is a sub-RSVP of this program.
   parent?: { slug: string; title: string; customHost: string | null } | null;
+  // What the fields start with when this duplicates an event.
+  initial?: EventFormValues;
 }) {
-  const [state, formAction, pending] = useActionState(
-    createEventAction,
-    INITIAL,
-  );
+  const [state, formAction, pending] = useActionState(createEventAction, {
+    values: initial,
+  });
   const { values } = state;
   const error: FieldError = useMemo(
     () =>
@@ -185,6 +186,7 @@ export function NewEventForm({
       }}
     >
       {parent && <input type="hidden" name="parent" value={parent.slug} />}
+      {values.copy && <input type="hidden" name="copy" value={values.copy} />}
       <section className={styles.section} aria-labelledby="kind-heading">
         <div className={styles.labelRow}>
           <h2 id="kind-heading" className={styles.sectionTitle}>
@@ -237,7 +239,11 @@ export function NewEventForm({
           values={values}
           error={error}
           afterTitle={slugField}
-          onTitleChange={setTitle}
+          onTitleChange={(next) => {
+            setTitle(next);
+            // A copy's filled-in URL name goes with the old title.
+            if (slug === initial.slug) setSlug("");
+          }}
           compact
         />
       </section>

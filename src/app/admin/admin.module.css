@@ -176,7 +176,26 @@
 @media (max-width: 640px) {
   .row {
     flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 16px;
     padding: 14px 16px;
+  }
+
+  /* The text gets the whole width; dates and buttons go under it. */
+  .row > .main {
+    flex: 1 0 100%;
+  }
+
+  /* All four on one line, their words lined up with the text above. */
+  .row > .actions {
+    flex: 1 0 100%;
+    justify-content: flex-start;
+    gap: 0;
+    margin-left: -14px;
+  }
+
+  .row > .actions :is(a, button) {
+    padding-inline: 12px;
   }
 }
 

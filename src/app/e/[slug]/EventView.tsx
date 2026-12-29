@@ -18,7 +18,7 @@ import { answersToForm } from "@/lib/questions";
 import { hit, ipKey } from "@/lib/ratelimit";
 import { withoutBold } from "@/lib/rich-text";
 import { rsvpButtonState } from "@/lib/rsvp-state";
-import { rsvpWindow } from "@/lib/rsvp-window";
+import { eventEnded, rsvpWindow } from "@/lib/rsvp-window";
 import { getMyStatuses, getRsvpSummary } from "@/lib/rsvps";
 import {
   eventKey,
@@ -36,7 +36,6 @@ import { ExternalLink } from "./ExternalLink";
 import { OnlineFact } from "./OnlineFact";
 import styles from "./page.module.css";
 import { RsvpAction } from "./RsvpAction";
-import { ShareButton } from "./ShareButton";
 
 // The page for /e/[slug] and, with sub, for the sub-RSVP at /e/[slug]/[sub].
 
@@ -111,7 +110,7 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof loadEvent>>>;
 async function RsvpSection({
   slug,
   sub,
-  loaded: { event, parent },
+  loaded: { event, parent, url },
   hasSubs,
 }: {
   slug: string;
@@ -166,6 +165,7 @@ async function RsvpSection({
             )
           : null
       }
+      ended={eventEnded(event, now)}
       leavingEndsSubs={hasSubs && event.subsRequireParent}
       capacity={event.capacity}
       confirmedCount={summary.confirmedCount}
@@ -181,6 +181,9 @@ async function RsvpSection({
           ? answersToForm(event.questions, summary.myAnswers)
           : null
       }
+      title={event.title}
+      url={url}
+      calendarUrl={event.startsAt && `${url}/calendar.ics`}
     />
   );
 }
@@ -251,7 +254,7 @@ export async function EventView({
 }) {
   const loaded = await loadEvent(slug, sub);
   if (!loaded) notFound();
-  const { event, parent, published, url } = loaded;
+  const { event, parent, published } = loaded;
 
   // A sub-RSVP wears its program's design, logo and font.
   const look = parent ?? event;
@@ -333,27 +336,6 @@ export async function EventView({
           )}
         </header>
 
-        {!event.cancelled && (
-          <aside className={styles.panel} aria-label="RSVP">
-            <Suspense fallback={<div className={styles.panelFallback} />}>
-              <RsvpSection
-                slug={slug}
-                sub={sub}
-                loaded={loaded}
-                hasSubs={subs.length > 0}
-              />
-            </Suspense>
-            <div className={styles.panelFoot}>
-              {event.startsAt && (
-                <a className={styles.link} href={`${url}/calendar.ics`}>
-                  Add to calendar
-                </a>
-              )}
-              <ShareButton url={url} title={event.title} />
-            </div>
-          </aside>
-        )}
-
         <dl className={styles.facts}>
           {parent && (
             <div>
@@ -414,6 +396,19 @@ export async function EventView({
             </div>
           )}
         </dl>
+
+        {!event.cancelled && (
+          <aside className={styles.panel} aria-label="RSVP">
+            <Suspense fallback={<div className={styles.panelFallback} />}>
+              <RsvpSection
+                slug={slug}
+                sub={sub}
+                loaded={loaded}
+                hasSubs={subs.length > 0}
+              />
+            </Suspense>
+          </aside>
+        )}
 
         {(event.description || subs.length > 0) && (
           <div className={styles.about}>

@@ -6,6 +6,7 @@ import buttons from "@/components/buttons.module.css";
 
 const TONES = {
   danger: `${buttons.ghost} ${buttons.danger}`,
+  quiet: buttons.ghost,
   primary: buttons.primary,
   default: "",
 };
@@ -17,6 +18,8 @@ type Props = {
   // Screen reader label for the first click, e.g. "Delete Ada's RSVP".
   ariaLabel: string;
   tone?: keyof typeof TONES;
+  // Replaces the house button's look, for a place with its own.
+  className?: string;
 };
 
 // A submit button for actions that are hard to take back: the first click
@@ -28,13 +31,15 @@ export function ConfirmButton({
   pendingLabel,
   ariaLabel,
   tone = "danger",
+  className = `${buttons.btn} ${TONES[tone]}`,
 }: Props) {
   const [armed, setArmed] = useState(false);
   const { pending } = useFormStatus();
   return (
     <button
       type={armed ? "submit" : "button"}
-      className={`${buttons.btn} ${TONES[tone]}`}
+      className={className}
+      data-armed={armed || undefined}
       onClick={(event) => {
         if (armed) {
           // The second half of a double-click isn't a confirmation.

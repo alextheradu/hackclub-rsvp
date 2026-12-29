@@ -25,14 +25,19 @@
   padding: 14px 32px;
 }
 
+/* The dashboard's own mark, so it's plainly the same place. */
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-family: var(--font-mono);
+  font-size: var(--text-sm);
   font-weight: 600;
   letter-spacing: -0.02em;
 }
 
-.brand span {
-  color: var(--accent);
+.brand span span {
+  color: var(--faint);
 }
 
 .topLinks {
@@ -108,40 +113,10 @@
   margin-top: 24px;
 }
 
-.primary,
-.secondary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 48px;
-  padding: 6px 22px;
-  border-radius: 10px;
-  font-weight: 500;
-  transition:
-    transform 120ms ease,
-    background-color 120ms ease,
-    box-shadow 120ms ease;
-}
-
-.primary {
-  background: #ec3750;
-  color: #fff;
-}
-
-.primary:hover {
-  background: #f4495f;
-}
-
-.secondary {
-  box-shadow: inset 0 0 0 2px var(--line-strong);
-}
-
-.secondary:hover {
-  box-shadow: inset 0 0 0 2px var(--foreground);
-}
-
-.primary:active,
-.secondary:active {
-  transform: translateY(2px);
+.actions > a {
+  height: 48px;
+  padding-inline: 24px;
+  font-size: 16px;
 }
 
 .layout {

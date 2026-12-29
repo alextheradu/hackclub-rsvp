@@ -3,14 +3,18 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Code } from "@/components/api/parts";
+import buttons from "@/components/buttons.module.css";
 import { mcpCommand, mcpConfig, MCP_URL } from "@/lib/api/endpoints";
 import { listAccountKeys } from "@/lib/api-keys";
 import { getCurrentUser } from "@/lib/auth";
 import { EventListSkeleton } from "../_components/EventList";
 import { TopBar, type Crumb } from "../_components/TopBar";
+import { SettingsSection } from "../events/[slug]/_components/SettingsSection";
+import settings from "../events/[slug]/settings.module.css";
+import { FormRow } from "../events/_components/FormRow";
+import form from "../events/_components/form.module.css";
 import dash from "../page.module.css";
 import { Keys } from "./Keys";
-import styles from "./page.module.css";
 
 export const metadata: Metadata = { title: "Developer · hackclub.rsvp" };
 
@@ -47,44 +51,58 @@ export default function ApiPage() {
       <main id="main" className={dash.column}>
         <div className={dash.heading}>
           <h1 className={dash.title}>Developer</h1>
+          <Link href="/docs" className={buttons.btn}>
+            Docs
+          </Link>
         </div>
 
-        <section className={styles.section} aria-labelledby="keys">
-          <h2 id="keys">Your keys</h2>
-          <p>
-            A key works on every event you organize, now and later. Keep it on
-            your server, never in browser code. See{" "}
-            <Link href="/docs">the docs</Link> for what it can do.
-          </p>
-          <Suspense fallback={<EventListSkeleton tabs={false} />}>
-            <YourKeys />
-          </Suspense>
-        </section>
+        <div className={settings.settings}>
+          <SettingsSection
+            id="keys"
+            title="Keys"
+            description="A key works on every event you organize, now and later. One that only reads sees your events and who registered; the other can also create, edit and publish events, and add or cancel RSVPs. Keep it on your server, never in browser code."
+          >
+            <Suspense fallback={<EventListSkeleton tabs={false} />}>
+              <YourKeys />
+            </Suspense>
+          </SettingsSection>
 
-        <section className={styles.section} aria-labelledby="mcp">
-          <h2 id="mcp">Connect an AI app</h2>
-          <p>
-            With MCP, an AI app can check RSVPs and run your events for you.
-            Make a key for it above. With a key that only reads, it can&apos;t
-            change anything.
-          </p>
-          <Code label="Claude Code">{mcpCommand}</Code>
-          <Code label="Cursor, in mcp.json">{mcpConfig}</Code>
-          <p>
-            Set <code>RSVP_KEY</code> to your key first. For another app, use
-            the address <code>{MCP_URL}</code> and send the key as a bearer
-            token. Apps that can only connect by signing in don&apos;t work yet.
-          </p>
-        </section>
+          <SettingsSection
+            id="mcp"
+            title="Connect an AI app"
+            description={
+              <>
+                With MCP, an AI app can check RSVPs and run your events for you.
+                Set <code>RSVP_KEY</code> to a key from above; one that only
+                reads can&apos;t change anything. For another app, use{" "}
+                <code>{MCP_URL}</code> and send the key as a bearer token. Apps
+                that can only connect by signing in don&apos;t work yet.
+              </>
+            }
+          >
+            <Code label="Claude Code">{mcpCommand}</Code>
+            <Code label="Cursor, in mcp.json">{mcpConfig}</Code>
+          </SettingsSection>
 
-        <section className={styles.section} aria-labelledby="feed">
-          <h2 id="feed">RSS feed</h2>
-          <p>
-            Follow <a href="/api/v1/feed.xml">every event</a> in a feed reader,
-            or <Link href="/docs#feed">just one</Link>. No key needed. Feeds are
-            public, so they never say who registered.
-          </p>
-        </section>
+          <SettingsSection
+            id="feed"
+            title="RSS"
+            description="Follow events in a feed reader, no key needed. Feeds are public, so they never say who registered."
+          >
+            <div className={form.group}>
+              <FormRow label="Every event" inline>
+                <a href="/api/v1/feed.xml" className={buttons.btn}>
+                  Open feed
+                </a>
+              </FormRow>
+              <FormRow label="One event" inline>
+                <Link href="/docs#feed" className={buttons.btn}>
+                  How to
+                </Link>
+              </FormRow>
+            </div>
+          </SettingsSection>
+        </div>
       </main>
     </div>
   );

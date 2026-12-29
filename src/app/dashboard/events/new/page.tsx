@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { rootDomain } from "@/lib/domain";
+import { copyEventValues } from "@/lib/event-create";
 import {
   canHaveSubRsvps,
   canManageEvent,
@@ -18,9 +19,10 @@ export const metadata: Metadata = { title: "New event · hackclub.rsvp" };
 
 type Props = PageProps<"/dashboard/events/new">;
 
-// With ?parent=<slug> the new event is a sub-RSVP of that program.
+// With ?parent=<slug> the new event is a sub-RSVP of that program. With
+// ?copy=<dashboard key> the form starts filled in from that event.
 async function NewEventContent({ searchParams }: Pick<Props, "searchParams">) {
-  const parentSlug = (await searchParams).parent;
+  const { parent: parentSlug, copy } = await searchParams;
   const user = await getCurrentUser();
   if (!user) {
     redirect("/login?returnTo=/dashboard/events/new");
@@ -40,6 +42,15 @@ async function NewEventContent({ searchParams }: Pick<Props, "searchParams">) {
     ) {
       notFound();
     }
+  }
+
+  let initial;
+  if (copy !== undefined) {
+    initial =
+      typeof copy === "string"
+        ? await copyEventValues(user.id, copy, orgs, parent?.id)
+        : null;
+    if (!initial) notFound();
   }
 
   return (
@@ -66,6 +77,10 @@ async function NewEventContent({ searchParams }: Pick<Props, "searchParams">) {
           </h1>
         </div>
         <NewEventForm
+          // The router keeps a form's state between visits. This starts it
+          // over for another event, or once this copy's URL name is used.
+          key={`${copy} ${initial?.slug}`}
+          initial={initial}
           orgs={orgs}
           root={rootDomain()}
           parent={

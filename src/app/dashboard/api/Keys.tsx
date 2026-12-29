@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import buttons from "@/components/buttons.module.css";
+import { ConfirmButton } from "@/components/ConfirmButton";
 import settings from "../events/[slug]/settings.module.css";
 import form from "../events/_components/form.module.css";
 import {
@@ -36,35 +37,30 @@ export function Keys({ keys }: { keys: Key[] }) {
         </div>
       )}
 
-      {keys.length > 0 && (
-        <ul className={settings.keyList}>
-          {keys.map((key) => (
-            <li key={key.id} className={settings.keyRow}>
-              <div className={settings.keyInfo}>
-                <span className={settings.keyName}>{key.name}</span>
-                <span className={settings.keyMeta}>
-                  <code>{key.prefix}…</code>
-                  {key.readOnly ? ", read only, " : ", read and change, "}
-                  {key.lastUsed ? `last used ${key.lastUsed}` : "never used"}
-                </span>
-              </div>
-              <form action={revokeKeyAction.bind(null, key.id)}>
-                <button
-                  type="submit"
-                  className={`${buttons.btn} ${buttons.ghost} ${buttons.danger}`}
-                  aria-label={`Revoke ${key.name}`}
-                >
-                  Revoke
-                </button>
-              </form>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className={form.group}>
+        {keys.map((key) => (
+          <div key={key.id} className={styles.key}>
+            <div className={settings.keyInfo}>
+              <span className={settings.keyName}>{key.name}</span>
+              <span className={settings.keyMeta}>
+                <code>{key.prefix}…</code>
+                {key.readOnly ? ", read only, " : ", read and change, "}
+                {key.lastUsed ? `last used ${key.lastUsed}` : "never used"}
+              </span>
+            </div>
+            <form action={revokeKeyAction.bind(null, key.id)}>
+              <ConfirmButton
+                label="Revoke"
+                confirmLabel="Revoke key"
+                pendingLabel="Revoking…"
+                ariaLabel={`Revoke ${key.name}`}
+                tone="quiet"
+              />
+            </form>
+          </div>
+        ))}
 
-      <form action={formAction} className={styles.newKey} aria-busy={pending}>
-        <label className={form.field}>
-          <span className={styles.label}>New key</span>
+        <form action={formAction} className={styles.newKey} aria-busy={pending}>
           <input
             name="name"
             className={form.input}
@@ -72,35 +68,27 @@ export function Keys({ keys }: { keys: Key[] }) {
             maxLength={60}
             required
             autoComplete="off"
+            aria-label="What the new key is for"
             aria-invalid={state.error ? true : undefined}
           />
-        </label>
-        <fieldset className={styles.access}>
-          <legend className={styles.label}>It can</legend>
-          <label>
-            <input type="radio" name="access" value="read" defaultChecked />
-            <span>
-              <strong>Only read</strong>
-              See your events and who registered.
-            </span>
-          </label>
-          <label>
-            <input type="radio" name="access" value="full" />
-            <span>
-              <strong>Read and change</strong>
-              Also create, edit and publish events, and add or cancel RSVPs.
-            </span>
-          </label>
-        </fieldset>
-        <button
-          type="submit"
-          className={buttons.btn}
-          disabled={pending}
-          aria-busy={pending}
-        >
-          {pending ? "Creating…" : "Create key"}
-        </button>
-      </form>
+          <select
+            name="access"
+            className={form.input}
+            aria-label="What the new key can do"
+          >
+            <option value="read">Only read</option>
+            <option value="full">Read and change</option>
+          </select>
+          <button
+            type="submit"
+            className={`${buttons.btn} ${buttons.primary}`}
+            disabled={pending}
+            aria-busy={pending}
+          >
+            {pending ? "Creating…" : "Create key"}
+          </button>
+        </form>
+      </div>
       {state.error && (
         <p className={form.fieldError} role="alert">
           {state.error}

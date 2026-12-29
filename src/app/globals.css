@@ -29,7 +29,8 @@
   --faint: oklch(0.62 0.008 285);
 
   --accent: oklch(0.64 0.21 15);
-  --accent-hover: oklch(0.69 0.21 15);
+  /* The accent as a button's fill: white on it is 4.5:1 or better. */
+  --accent-fill: oklch(0.591 0.206 19);
   --danger: oklch(0.68 0.19 22);
   --danger-text: oklch(0.83 0.09 22);
   --green: oklch(0.8 0.14 165);

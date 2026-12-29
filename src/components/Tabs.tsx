@@ -46,6 +46,14 @@ export function Tabs({ label, items }: Props) {
         delete list.dataset.ready;
         return;
       }
+      // Narrow windows scroll the tabs sideways; keep the open one in sight.
+      const nav = list.parentElement!;
+      const end = item.offsetLeft + item.offsetWidth;
+      if (
+        item.offsetLeft < nav.scrollLeft ||
+        end > nav.scrollLeft + nav.clientWidth
+      )
+        nav.scrollLeft = end - nav.clientWidth;
       const style = getComputedStyle(item);
       const left = item.offsetLeft + parseFloat(style.paddingLeft);
       const right =

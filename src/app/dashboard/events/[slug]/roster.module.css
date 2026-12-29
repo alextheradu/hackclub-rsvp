@@ -177,13 +177,64 @@
   color: var(--foreground);
 }
 
+/* What everyone picked, so nobody has to count shirts. */
+.totals {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding-left: 4px;
+  font-size: var(--text-xs);
+}
+
+.totals > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+
+.totals dt,
+.totals dd {
+  color: var(--muted);
+}
+
+.totals strong {
+  margin-left: 2px;
+  color: var(--foreground);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* One person: who, what they answered, when. */
 .row {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) minmax(0, 120px) 88px 56px;
-  grid-template-areas: "avatar person slack status date";
+  grid-template-columns: 32px minmax(0, 1fr) 46px;
+  grid-template-areas: "avatar person date";
   align-items: center;
   column-gap: 16px;
-  padding: 14px 20px 14px 16px;
+  padding: 10px 20px 10px 16px;
+}
+
+.row[data-asks] {
+  grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.25fr) 46px;
+  grid-template-areas: "avatar person answers date";
+}
+
+/* Room for "Remove" and "Let in" on every row, so the columns line up down
+   the list whichever of them a row has. */
+.row[data-actions] {
+  grid-template-columns: 32px minmax(0, 1fr) 156px 46px;
+  grid-template-areas: "avatar person actions date";
+}
+
+.row[data-actions][data-asks] {
+  grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.25fr) 156px 46px;
+  grid-template-areas: "avatar person answers actions date";
+}
+
+/* Opened answers hang down from the line, and the rest stays put. */
+.row:has(.answers[open]) {
+  align-items: start;
 }
 
 .avatar {
@@ -210,22 +261,27 @@
   grid-area: person;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  align-items: flex-start;
   min-width: 0;
 }
 
 .name,
-.email,
-.slack {
+.email {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .name {
-  font-size: var(--text-base);
+  font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: -0.01em;
+}
+
+a.name:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
 }
 
 .email {
@@ -233,17 +289,11 @@
   font-size: var(--text-xs);
 }
 
-.slack {
-  grid-area: slack;
-  min-width: 0;
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-}
-
-.status {
-  grid-area: status;
+.nameLine {
   display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
 }
 
 .date {
@@ -255,20 +305,11 @@
   white-space: nowrap;
 }
 
-/* Wide enough for "Let in" and "Remove", so the columns line up on rows
-   that have only one of them. */
-.row[data-actions] {
-  grid-template-columns:
-    32px minmax(0, 1fr) minmax(0, 120px) 88px 56px
-    minmax(168px, auto);
-  grid-template-areas: "avatar person slack status date actions";
-}
-
 .actions {
   grid-area: actions;
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 4px;
 }
 
 /* Kept out of sight until the row is pointed at or tabbed into. */
@@ -284,16 +325,31 @@
   }
 }
 
+/* The answers themselves on one line. Opening it adds the questions. */
 .answers {
-  grid-column: 2 / -1;
-  margin-top: 10px;
-  font-size: 13px;
+  grid-area: answers;
+  min-width: 0;
+  font-size: var(--text-xs);
 }
 
 .answers summary {
-  width: fit-content;
+  overflow: hidden;
+  padding: 8px 0;
   color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  list-style: none;
   cursor: pointer;
+  transition: color 150ms var(--ease-out);
+}
+
+.answers summary::-webkit-details-marker {
+  display: none;
+}
+
+.answers[open] summary > :first-child,
+.answers:not([open]) summary > :last-child {
+  display: none;
 }
 
 .answers summary:hover {
@@ -304,11 +360,11 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: 8px;
+  padding: 2px 0 8px;
 }
 
 .answers dt {
-  color: var(--muted);
+  color: var(--faint);
 }
 
 .answers dd {
@@ -318,7 +374,7 @@
 
 .row[data-status="cancelled"] .avatar,
 .row[data-status="cancelled"] .person,
-.row[data-status="cancelled"] .slack {
+.row[data-status="cancelled"] .answers {
   opacity: 0.55;
 }
 
@@ -358,43 +414,37 @@
   }
 }
 
-@media (max-width: 820px) {
-  .row {
-    grid-template-columns: 32px auto minmax(0, 1fr) auto;
+/* A phone: the answers go under the name, the date stays at the end. */
+@media (max-width: 640px) {
+  .row,
+  .row[data-asks],
+  .row[data-actions],
+  .row[data-actions][data-asks] {
+    grid-template-columns: 32px minmax(0, 1fr) auto 46px;
     grid-template-areas:
       "avatar person person date"
-      "avatar status slack slack";
-    align-items: start;
-    row-gap: 8px;
+      ". answers actions actions";
     column-gap: 12px;
-    padding: 14px 16px 14px 12px;
+    padding: 12px 14px 10px 12px;
   }
 
-  .row[data-actions] {
-    grid-template-columns: 32px auto minmax(0, 1fr) minmax(0, auto) 56px;
-    grid-template-areas:
-      "avatar person person person date"
-      "avatar status slack actions actions";
-  }
-
-  .actions {
-    flex-wrap: wrap;
-  }
-
-  .status {
-    align-self: center;
-  }
-
-  .avatar {
-    margin-top: 2px;
+  .answers summary {
+    padding: 6px 0;
   }
 
   .date {
-    padding-top: 3px;
+    align-self: start;
+    padding-top: 2px;
   }
 
-  .slack {
-    align-self: center;
+  .actions > form > button {
+    height: 32px;
+    padding-inline: 10px;
+  }
+
+  /* Its text lines up with the date above it. */
+  .actions > .rare:last-child {
+    margin-right: -12px;
   }
 }
 
