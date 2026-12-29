@@ -80,6 +80,8 @@
   font-family: "Phantom Sans", var(--font-sans);
   cursor: pointer;
   touch-action: pan-y;
+  /* Clicking fast would select the text after it. */
+  user-select: none;
 }
 
 .big canvas {
