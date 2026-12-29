@@ -13,6 +13,7 @@ import {
   getPublishedEventBySlug,
   isEventSlugTaken,
   listEventsForUser,
+  listPublicEvents,
   listSubRsvps,
   listOrgsForUser,
   type NewEvent,
@@ -448,6 +449,121 @@ describe("listEventsForUser", () => {
   });
 });
 
+describe("listPublicEvents", () => {
+  const NOW = new Date("2026-12-01T12:00:00Z");
+  const past = "2026-11-20T12:00:00Z";
+  const soon = "2026-12-05T12:00:00Z";
+  const later = "2026-12-20T12:00:00Z";
+
+  // A listed, published in-person event next week, unless told otherwise.
+  async function add(slug: string, extra: Record<string, unknown> = {}) {
+    const row = {
+      org_id: 1,
+      slug,
+      title: slug,
+      kind: "irl",
+      starts_at: soon,
+      published_at: past,
+      listed: true,
+      ...extra,
+    };
+    const { rows } = await getPool().query(
+      `INSERT INTO events (${Object.keys(row).join(", ")})
+       VALUES (${Object.keys(row).map((_, i) => `$${i + 1}`)}) RETURNING id`,
+      Object.values(row),
+    );
+    return Number(rows[0].id);
+  }
+
+  const slugs = async () => (await listPublicEvents(NOW)).map((e) => e.slug);
+
+  beforeEach(async () => {
+    await makeOrg(await makeUser());
+  });
+
+  it("lists what people can still RSVP to, soonest first and undated last", async () => {
+    await add("undated", { kind: "ysws", starts_at: null });
+    await add("opens-later", { starts_at: later, rsvps_open_at: soon });
+    await add("next-week");
+    await add("running", { kind: "ysws", starts_at: past });
+    expect(await slugs()).toEqual([
+      "running",
+      "next-week",
+      "opens-later",
+      "undated",
+    ]);
+  });
+
+  it("leaves out everything else", async () => {
+    await add("not-listed", { listed: false });
+    await add("draft", { published_at: null });
+    await add("cancelled", { cancelled_at: past });
+    await add("over", { starts_at: past });
+    await add("ended", { kind: "ysws", starts_at: null, ends_at: past });
+    await add("closed-early", { rsvps_close_at: past });
+    const program = await add("program", { kind: "ysws" });
+    await add("kickoff", { kind: "ysws", parent_id: program });
+    expect(await slugs()).toEqual(["program"]);
+  });
+
+  it("leaves out events with nobody but banned organizers", async () => {
+    const id = await add("next-week");
+    const ban = (banned: boolean) =>
+      getPool().query(
+        "UPDATE users SET banned_at = CASE WHEN $1 THEN now() END WHERE id = 1",
+        [banned],
+      );
+    await ban(true);
+    expect(await slugs()).toEqual([]);
+
+    // A site admin who joined to look after it isn't its organizer.
+    const other = await makeUser("ident!b", "b@example.com");
+    const join = (role: string) =>
+      getPool().query(
+        `INSERT INTO org_members (org_id, user_id, role) VALUES (1, $1, $2)
+         ON CONFLICT (org_id, user_id) DO UPDATE SET role = $2`,
+        [other, role],
+      );
+    await join("admin");
+    expect(await slugs()).toEqual([]);
+
+    await join("owner");
+    expect(await slugs()).toEqual(["next-week"]);
+
+    // Added to just this event, not its organization.
+    await getPool().query("DELETE FROM org_members WHERE user_id = $1", [
+      other,
+    ]);
+    await getPool().query(
+      "INSERT INTO event_organizers (event_id, user_id) VALUES ($1, $2)",
+      [id, other],
+    );
+    expect(await slugs()).toEqual(["next-week"]);
+  });
+
+  it("gives only what a public page may show", async () => {
+    const id = await add("next-week", {
+      location_display: "Brooklyn, NY",
+      online_url: "https://meet.example.com/secret",
+      capacity: 5,
+      timezone: "America/New_York",
+    });
+    expect(await listPublicEvents(NOW)).toEqual([
+      {
+        id,
+        slug: "next-week",
+        title: "next-week",
+        kind: "irl",
+        startsAt: new Date(soon),
+        endsAt: null,
+        timezone: "America/New_York",
+        locationDisplay: "Brooklyn, NY",
+        orgName: "Club",
+      },
+    ]);
+  });
+});
+
 describe("listSubRsvps", () => {
   async function setup() {
     const userId = await makeUser();
@@ -802,6 +918,7 @@ describe("getEventBySlug", () => {
       slackChannelId: null,
       requiresVerification: false,
       feedbackEnabled: false,
+      listed: false,
       rsvpsOpenAt: null,
       rsvpsCloseAt: null,
       theme: DEFAULT_THEME,

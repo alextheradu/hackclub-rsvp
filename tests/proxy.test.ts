@@ -12,43 +12,17 @@ function visit(url: string, cookie?: string) {
   );
 }
 
-const session = (name = "rsvp_session", secret = SECRET) =>
-  `${name}=${signSession({ uid: 7 }, secret)}`;
+const session = (name = "rsvp_session") =>
+  `${name}=${signSession({ uid: 7 }, SECRET)}`;
 
 beforeEach(() => {
   vi.stubEnv("SESSION_SECRET", SECRET);
   vi.stubEnv("ROOT_DOMAIN", "hackclub.rsvp");
 });
 
-describe("proxy: the landing page for someone already signed in", () => {
-  it("sends them to the dashboard, on the host they used", () => {
-    for (const url of [
-      "https://hackclub.rsvp/",
-      "https://www.hackclub.rsvp/",
-    ]) {
-      const res = visit(url, session());
-      expect(res.status).toBe(307);
-      // Same host; Next sends it to the browser as a relative "/dashboard".
-      expect(res.headers.get("location")).toBe(new URL("/dashboard", url).href);
-      expect(res.headers.get("cache-control")).toBe("no-store");
-    }
-  });
-
-  it("also accepts the cookie from before it was shared across subdomains", () => {
-    expect(visit("https://hackclub.rsvp/", session("session")).status).toBe(
-      307,
-    );
-  });
-
-  it("shows the landing page to everyone else", () => {
-    const cases = [
-      undefined,
-      "rsvp_session=not-a-token",
-      // Signed with another secret, or already expired.
-      session("rsvp_session", "other-secret"),
-      `rsvp_session=${signSession({ uid: 7 }, SECRET, 0)}`,
-    ];
-    for (const cookie of cases) {
+describe("proxy", () => {
+  it("shows the landing page to everyone, signed in or not", () => {
+    for (const cookie of [undefined, session(), session("session")]) {
       const res = visit("https://hackclub.rsvp/", cookie);
       expect(res.headers.get("location")).toBeNull();
       expect(res.headers.get("x-middleware-next")).toBe("1");
@@ -80,11 +54,5 @@ describe("proxy: the landing page for someone already signed in", () => {
       expect(res.headers.get("location")).toBeNull();
       expect(res.headers.get("x-middleware-rewrite")).toContain("/");
     }
-  });
-
-  it("does nothing when the secret isn't configured", () => {
-    vi.stubEnv("SESSION_SECRET", "");
-    const res = visit("https://hackclub.rsvp/", session());
-    expect(res.headers.get("location")).toBeNull();
   });
 });

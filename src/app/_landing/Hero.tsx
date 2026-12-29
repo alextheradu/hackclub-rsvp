@@ -41,7 +41,7 @@ export function Hero({ children }: { children: ReactNode }) {
         <canvas ref={canvas} aria-hidden="true" />
         <div ref={say} className={styles.say} hidden>
           <p ref={words} />
-          <a ref={act} href="/login" hidden>
+          <a ref={act} href="/dashboard" hidden>
             RSVP
           </a>
         </div>

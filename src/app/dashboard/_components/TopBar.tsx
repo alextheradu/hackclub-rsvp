@@ -73,6 +73,10 @@ export function TopBar({ user, crumbs = [] }: Props) {
           )}
         </div>
 
+        <Link className={styles.explore} href="/events">
+          Explore
+        </Link>
+
         {user && (
           <div className={styles.account}>
             <button

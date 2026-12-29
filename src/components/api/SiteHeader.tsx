@@ -1,9 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import styles from "@/app/docs/page.module.css";
 
-// The bar over /docs.
-export function SiteHeader() {
+// The bar over /docs and /events. children are links that only one page needs.
+export function SiteHeader({ children }: { children?: ReactNode }) {
   return (
     <header className={styles.top}>
       <div className={styles.topInner}>
@@ -20,9 +21,7 @@ export function SiteHeader() {
           </span>
         </Link>
         <nav className={styles.topLinks} aria-label="Site">
-          <a href="/api/v1/openapi.json" className={styles.topLink}>
-            OpenAPI
-          </a>
+          {children}
           <a href="/dashboard" className={styles.topLink}>
             Dashboard
           </a>

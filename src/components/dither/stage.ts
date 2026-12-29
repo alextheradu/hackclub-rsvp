@@ -84,6 +84,8 @@ vec4 word(float order) {
     lift += ring;
     push += d / far * ring;
   }
+  // At most 70 pixels, so the letters stay within the room they are given.
+  push *= min(1., 3.5 / (length(push) + .01));
   if (texture(skin, (p - push * 20.) / page).a < .5) discard;
   float down = (p.y - span.x) / span.y;
   // Solid at the top, thinning out toward the bottom, in a slow swell.

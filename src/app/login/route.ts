@@ -35,8 +35,7 @@ export async function GET(request: Request) {
   const custom = await activeCustomReturnTo(raw);
   const user = await getCurrentUser();
   if (custom && user) redirect(continueUrl(custom));
-  // A session that was ended on another device still looks signed in to
-  // src/proxy.ts, which would keep sending them here from the home page.
+  // Left over from a session that was ended on another device.
   if (!user) clearSession(store, request.headers.get("host") ?? "");
   const returnTo = custom ? customReturnTo(custom) : safeReturnTo(raw);
   const state = randomBytes(32).toString("base64url");

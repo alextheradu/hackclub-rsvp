@@ -25,11 +25,14 @@ export default function Home() {
     type: "font/woff2",
     crossOrigin: "anonymous",
   });
+  // The hero's script asks for it too, but only once it runs.
+  preload("/orpheus-watching.png", { as: "image", fetchPriority: "high" });
   return (
     <div className={styles.page} data-no-overscroll>
       <HackClubBanner />
       <header className={styles.top}>
         <nav className={styles.wrap} aria-label="Main">
+          <a href="/events">Events</a>
           <a href="/docs">Docs</a>
           <a href="/login">Sign in</a>
         </nav>

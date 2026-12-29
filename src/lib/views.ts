@@ -8,14 +8,10 @@ export function isBot(userAgent: string | null): boolean {
   return !userAgent || BOT.test(userAgent);
 }
 
-// The UTC day a view is counted under.
 export function viewDay(now: Date): string {
   return now.toISOString().slice(0, 10);
 }
 
-// Stands in for a visitor for one day. Keyed with the server's secret and
-// the day, so it can't be turned back into an IP address, and tomorrow the
-// same person gets a different one.
 export function visitorKey(
   ip: string,
   userAgent: string,

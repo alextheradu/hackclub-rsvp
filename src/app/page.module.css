@@ -141,6 +141,19 @@
   z-index: 2;
   padding-top: clamp(100px, 100px + (100svh - 900px) * 0.6, 340px);
   pointer-events: none;
+  /* Waits for the drawing, so they appear together. If that takes too long, or
+     never happens, the text shows by itself. */
+  animation: wait 0s 1.5s backwards;
+}
+
+.field[data-drawn] .pitch {
+  animation: none;
+}
+
+@keyframes wait {
+  from {
+    visibility: hidden;
+  }
 }
 
 .pitch > * {

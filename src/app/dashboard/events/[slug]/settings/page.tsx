@@ -18,6 +18,7 @@ import { DomainSettings } from "../DomainSettings";
 import { ShareLink } from "../ShareLink";
 import { Webhooks } from "../Webhooks";
 import { EditEventForm } from "../_components/EditEventForm";
+import { EventSettingsForm } from "../_components/EventSettingsForm";
 import { SettingsSection } from "../_components/SettingsSection";
 import { getEventCounts, getManagedEvent } from "../data";
 import { Organizers } from "./Organizers";
@@ -78,6 +79,25 @@ async function Settings({ params }: Pick<Props, "params">) {
             kind={event.kind}
             initial={eventFormValues(event)}
           />
+        )}
+        {top && !event.cancelled && (
+          <EventSettingsForm slug={key} fields={["listed"]}>
+            <FormRow
+              label="Show in the public list"
+              htmlFor="listed"
+              hint={`Anyone can find it at ${rootDomain()}/events until RSVPs close.`}
+              inline
+            >
+              <input
+                id="listed"
+                type="checkbox"
+                role="switch"
+                name="listed"
+                className={form.switch}
+                defaultChecked={event.listed}
+              />
+            </FormRow>
+          </EventSettingsForm>
         )}
       </SettingsSection>
 

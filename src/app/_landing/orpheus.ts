@@ -319,7 +319,8 @@ export function mountHero(
     }
   }
   function face(next: Pose, hop = false): void {
-    pose = next;
+    // One that is not here yet, or never came, would leave nobody there.
+    pose = poses[next] ? next : "watching";
     place();
     if (hop && !calm) orph.hv = -430 * Math.max(0.6, orph.s / 2.2);
     wake();
@@ -403,26 +404,28 @@ export function mountHero(
   );
   signal.addEventListener("abort", () => clearTimeout(beat));
 
-  const names: Pose[] = ["watching", "thumbs-up", "happy"];
-  const drawings = Promise.all(names.map(loadPose)).then((loaded) => {
-    loaded.forEach((r, i) => {
-      poses[names[i]] = r && { ...r, skin: skinOf(r) };
-    });
-  });
+  const load = async (name: Pose) => {
+    const r = await loadPose(name);
+    poses[name] = r && { ...r, skin: skinOf(r) };
+  };
+  const first = load("watching");
   const start = () => {
     if (signal.aborted) return;
     layout();
+    // Lets the text show, in the same frame as the drawing.
+    field.dataset.drawn = "";
     // The speech bubble needs someone to say it.
     say.hidden = !poses.watching;
     settle();
   };
-  // Everything at once when the drawings are quick. When they are not, the word
-  // goes first: they must never leave the page empty.
+  // Everything at once when the drawing is quick. When it is not, the word goes
+  // first: it must never leave the page empty. The other poses are for later.
   void Promise.all([
     loadFont(voice, WORD),
-    Promise.race([drawings, new Promise((go) => setTimeout(go, 700))]),
+    Promise.race([first, new Promise((go) => setTimeout(go, 700))]),
   ]).then(() => {
     start();
-    if (!poses.watching) void drawings.then(start);
+    if (!poses.watching) void first.then(start);
+    void first.then(() => Promise.all([load("thumbs-up"), load("happy")]));
   });
 }

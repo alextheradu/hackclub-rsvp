@@ -41,6 +41,13 @@ describe("TopBar account menu", () => {
     expect(out).toContain('href="/dashboard/api"');
   });
 
+  it("links to everyone's events beside the menu, also while it loads", () => {
+    for (const props of [{ user }, {}]) {
+      const out = renderToStaticMarkup(createElement(TopBar, props));
+      expect(out).toMatch(/<a [^>]*href="\/events"[^>]*>Explore<\/a>/);
+    }
+  });
+
   it("has no menu when signed out", () => {
     const out = renderToStaticMarkup(createElement(TopBar, {}));
     expect(out).not.toContain("Your RSVPs");

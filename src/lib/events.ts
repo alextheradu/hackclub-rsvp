@@ -6,6 +6,7 @@ import { queueChannelInvites } from "@/lib/channel-invites";
 import { q, sql, withTx, type Queryable } from "@/lib/db";
 import { changedFields } from "@/lib/event-changes";
 import { inviteOrganizers } from "@/lib/organizer-invite";
+import { rsvpWindow } from "@/lib/rsvp-window";
 import { promoteWaitlist } from "@/lib/rsvps";
 import { parseEventKey, validateSlug } from "@/lib/slug";
 import { parseQuestions, type Question } from "@/lib/questions";
@@ -84,6 +85,8 @@ export type PublicEvent = {
   slackChannelId: string | null;
   requiresVerification: boolean;
   feedbackEnabled: boolean;
+  // In the public list at /events. Means nothing on a sub-RSVP.
+  listed: boolean;
   // When RSVPs open and close, if the organizer set it. See rsvp-window.ts.
   rsvpsOpenAt: Date | null;
   rsvpsCloseAt: Date | null;
@@ -297,6 +300,78 @@ export async function listSubRsvps(parentId: number): Promise<EventSummary[]> {
   return rows.map(toSummary);
 }
 
+export type ListedEvent = Pick<
+  PublicEvent,
+  | "id"
+  | "slug"
+  | "title"
+  | "kind"
+  | "startsAt"
+  | "endsAt"
+  | "timezone"
+  | "locationDisplay"
+  | "orgName"
+>;
+
+// The public list: what organizers put there and people can still RSVP to.
+// shortcut: reads every listed event, past ones too. Put the RSVP dates in the
+// WHERE if there are ever thousands.
+export async function listPublicEvents(
+  now: Date = new Date(),
+): Promise<ListedEvent[]> {
+  const rows = await q().many<{
+    id: string;
+    slug: string;
+    title: string;
+    kind: EventKind;
+    starts_at: Date | null;
+    ends_at: Date | null;
+    rsvps_open_at: Date | null;
+    rsvps_close_at: Date | null;
+    timezone: string;
+    location_display: string | null;
+    org_name: string;
+  }>(sql`
+    SELECT e.id, e.slug, e.title, e.kind, e.starts_at, e.ends_at, e.rsvps_open_at,
+           e.rsvps_close_at, e.timezone, e.location_display, o.name AS org_name
+    FROM events e
+    JOIN orgs o ON o.id = e.org_id
+    WHERE e.listed AND e.parent_id IS NULL
+      AND e.published_at IS NOT NULL AND e.cancelled_at IS NULL
+      -- Banning someone takes their events off the list. role 'admin' is a
+      -- site admin who joined from the admin panel.
+      AND EXISTS (
+        SELECT 1 FROM event_managers m JOIN users u ON u.id = m.user_id
+        WHERE m.event_id = e.id AND m.role <> 'admin' AND u.banned_at IS NULL)
+    ORDER BY e.starts_at ASC, e.id ASC`);
+  return rows
+    .filter(
+      (row) =>
+        rsvpWindow(
+          {
+            kind: row.kind,
+            parentId: null,
+            startsAt: row.starts_at,
+            endsAt: row.ends_at,
+            rsvpsOpenAt: row.rsvps_open_at,
+            rsvpsCloseAt: row.rsvps_close_at,
+          },
+          now,
+        ) !== "closed",
+    )
+    .map((row) => ({
+      id: Number(row.id),
+      slug: row.slug,
+      title: row.title,
+      kind: row.kind,
+      startsAt: row.starts_at,
+      endsAt: row.ends_at,
+      timezone: row.timezone,
+      locationDisplay: row.location_display,
+      orgName: row.org_name,
+    }));
+}
+
 export async function listOrgsForUser(userId: number): Promise<OrgSummary[]> {
   const rows = await q().many<{ id: string; name: string; slug: string }>(sql`
     SELECT o.id, o.name, o.slug
@@ -361,6 +436,7 @@ export async function getEventBySlug(
     slack_channel_id: string | null;
     requires_verification: boolean;
     feedback_enabled: boolean;
+    listed: boolean;
     rsvps_open_at: Date | null;
     rsvps_close_at: Date | null;
     theme: unknown;
@@ -377,7 +453,7 @@ export async function getEventBySlug(
            e.timezone, e.location_display, e.online_url, e.website, e.capacity,
            e.cancelled_at IS NOT NULL AS cancelled,
            e.published_at IS NOT NULL AS published, o.name AS org_name,
-           e.slack_channel_id, e.requires_verification, e.feedback_enabled,
+           e.slack_channel_id, e.requires_verification, e.feedback_enabled, e.listed,
            e.rsvps_open_at, e.rsvps_close_at, e.theme, e.questions, e.logo_key, e.font_key, e.subs_require_parent,
            -- Same rule as lookupActiveHost: active and not past its expiry.
            -- At most one row, since an event has one live domain. A sub-RSVP
@@ -414,6 +490,7 @@ export async function getEventBySlug(
     slackChannelId: row.slack_channel_id,
     requiresVerification: row.requires_verification,
     feedbackEnabled: row.feedback_enabled,
+    listed: row.listed,
     rsvpsOpenAt: row.rsvps_open_at,
     rsvpsCloseAt: row.rsvps_close_at,
     theme: parseTheme(row.theme),
@@ -700,6 +777,7 @@ export type EventChanges = {
   // Left unchanged when omitted.
   requiresVerification?: boolean;
   feedbackEnabled?: boolean;
+  listed?: boolean;
   subsRequireParent?: boolean;
   // null clears it.
   rsvpsOpenAt?: Date | null;
@@ -775,6 +853,7 @@ export async function updateEvent(
         slack_channel_id = ${changes.slackChannelId},
         requires_verification = COALESCE(${changes.requiresVerification ?? null}::boolean, requires_verification),
         feedback_enabled = COALESCE(${changes.feedbackEnabled ?? null}::boolean, feedback_enabled),
+        listed = COALESCE(${changes.listed ?? null}::boolean, listed),
         subs_require_parent = COALESCE(${changes.subsRequireParent ?? null}::boolean, subs_require_parent),
         rsvps_open_at = CASE WHEN ${changes.rsvpsOpenAt !== undefined}::boolean
           THEN ${changes.rsvpsOpenAt ?? null}::timestamptz ELSE rsvps_open_at END,

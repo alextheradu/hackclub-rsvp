@@ -249,6 +249,7 @@ const COUNTERSPELL: PublicEvent = {
   slackChannelId: "C0EVENTS1",
   requiresVerification: false,
   feedbackEnabled: true,
+  listed: true,
   rsvpsOpenAt: null,
   rsvpsCloseAt: null,
   theme: DEFAULT_THEME,
@@ -383,6 +384,7 @@ describe("editFormValues", () => {
     );
     expect(values.requiresVerification).toBe("on");
     expect(values.feedbackEnabled).toBe("on");
+    expect(values.listed).toBe("on");
     expect(values.description).toHaveLength(3500);
   });
 

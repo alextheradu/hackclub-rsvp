@@ -104,6 +104,17 @@ describe("events schema (migration 002)", () => {
   });
 });
 
+describe("public list (migration 033)", () => {
+  it("leaves every event out until someone lists it", async () => {
+    const orgId = await createOrg();
+    const { rows } = await insertEvent(orgId);
+    expect(rows[0].listed).toBe(false);
+    await expect(
+      insertEvent(orgId, { slug: "either-or", listed: null }),
+    ).rejects.toThrow(/not-null/);
+  });
+});
+
 describe("optional start date (migration 010)", () => {
   it("allows a YSWS event without a start", async () => {
     const orgId = await createOrg();

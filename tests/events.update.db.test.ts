@@ -580,6 +580,26 @@ describe("updateEvent feedback setting", () => {
   });
 });
 
+describe("updateEvent public list setting", () => {
+  it("lists and unlists, and leaves it alone when omitted", async () => {
+    const { organizer, outsider, eventId } = await setup();
+    const listed = async () => (await getEventBySlug("my-event"))?.listed;
+    expect(await listed()).toBe(false);
+
+    await updateEvent(outsider, eventId, changes({ listed: true }));
+    expect(await listed()).toBe(false);
+
+    await updateEvent(organizer, eventId, changes({ listed: true }));
+    expect(await listed()).toBe(true);
+
+    await updateEvent(organizer, eventId, changes());
+    expect(await listed()).toBe(true);
+
+    await updateEvent(organizer, eventId, changes({ listed: false }));
+    expect(await listed()).toBe(false);
+  });
+});
+
 describe("updateEventQuestions", () => {
   const questions: Question[] = [
     { id: "gh", label: "GitHub", type: "text", required: true, options: [] },
@@ -624,7 +644,8 @@ describe("copySetup", () => {
          questions = '[{"id":"gh","label":"GitHub","type":"text"}]',
          requires_verification = true, feedback_enabled = true,
          slack_channel_id = 'C0OLD', logo_key = 'logos/old.png', font_key = 'fonts/old.woff2',
-         rsvps_close_at = '2030-05-01T00:00:00Z', subs_require_parent = true
+         rsvps_close_at = '2030-05-01T00:00:00Z', subs_require_parent = true,
+         listed = true
        WHERE id = $1`,
       [from],
     );

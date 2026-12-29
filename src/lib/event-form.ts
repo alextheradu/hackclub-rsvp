@@ -47,6 +47,7 @@ export function eventFormValues(event: PublicEvent): EventFormValues {
     slackChannel: event.slackChannelId ?? "",
     requiresVerification: event.requiresVerification ? "on" : "",
     feedbackEnabled: event.feedbackEnabled ? "on" : "",
+    listed: event.listed ? "on" : "",
     subsRequireParent: event.subsRequireParent ? "on" : "",
     rsvpsOpenLocal: event.rsvpsOpenAt
       ? toLocalDateTime(event.rsvpsOpenAt, event.timezone)
@@ -190,6 +191,7 @@ export function parseEventChanges(
       slackChannelId: channel.channelId,
       requiresVerification: get("requiresVerification") === "on",
       feedbackEnabled: get("feedbackEnabled") === "on",
+      listed: get("listed") === "on",
       // Only a YSWS has sub-RSVPs; an IRL event's form has no such box.
       subsRequireParent:
         kind === "ysws" ? get("subsRequireParent") === "on" : undefined,

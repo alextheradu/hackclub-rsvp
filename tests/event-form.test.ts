@@ -27,6 +27,7 @@ const event: PublicEvent = {
   slackChannelId: "C0EVENTS1",
   requiresVerification: false,
   feedbackEnabled: true,
+  listed: true,
   rsvpsOpenAt: null,
   rsvpsCloseAt: null,
   theme: DEFAULT_THEME,
@@ -78,6 +79,7 @@ describe("eventFormValues", () => {
       slackChannel: "C0EVENTS1",
       requiresVerification: "",
       feedbackEnabled: "on",
+      listed: "on",
       subsRequireParent: "",
       rsvpsOpenLocal: "",
       rsvpsCloseLocal: "",
@@ -113,6 +115,7 @@ describe("eventFormValues", () => {
         slackChannelId: "C0EVENTS1",
         requiresVerification: false,
         feedbackEnabled: true,
+        listed: true,
         rsvpsOpenAt: null,
         rsvpsCloseAt: null,
         // An IRL event has no sub-RSVPs, so its form never changes this.
@@ -146,6 +149,7 @@ describe("mergeEventForm", () => {
     expect(merged.capacity).toBe("80");
     expect(merged.title).toBe("Counterspell");
     expect(merged.feedbackEnabled).toBe("on");
+    expect(merged.listed).toBe("on");
   });
 
   it("clears a listed checkbox the browser left out", () => {
@@ -155,6 +159,7 @@ describe("mergeEventForm", () => {
     });
     expect(merged.feedbackEnabled).toBe("");
     expect(merged.slackChannel).toBe("C0EVENTS1");
+    expect(mergeEventForm(saved, { fields: "listed" }).listed).toBe("");
   });
 
   it("changes nothing it wasn't told about", () => {

@@ -1,0 +1,156 @@
+.page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.main {
+  width: 100%;
+  max-width: var(--container);
+  margin: 0 auto;
+  padding: 40px 32px 80px;
+}
+
+.big {
+  position: relative;
+  height: clamp(56px, 17vw, 164px);
+  margin-bottom: 36px;
+  font-family: "Phantom Sans", var(--font-sans);
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.big canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.events {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+}
+
+/* Filled, so it reads as something to open before the pointer is over it. */
+.event {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  column-gap: 24px;
+  min-height: 76px;
+  padding: 14px 24px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  transition:
+    background 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .event:hover {
+    background: var(--raised);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+}
+
+.event:active {
+  background: var(--border);
+  transform: scale(0.995);
+}
+
+.event:focus-visible {
+  outline-offset: 2px;
+}
+
+.when,
+.what {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.date,
+.name {
+  font-size: var(--text-base);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.date {
+  font-variant-numeric: tabular-nums;
+}
+
+.date[data-now] {
+  color: var(--green);
+}
+
+.name {
+  text-wrap: balance;
+}
+
+.small,
+.where {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.where {
+  max-width: 260px;
+  text-align: right;
+  text-wrap: balance;
+}
+
+.empty {
+  padding: 40px 20px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .main {
+    padding: 28px 16px 48px;
+  }
+
+  .big {
+    margin-bottom: 24px;
+  }
+
+  /* When on one line, then what, then where. */
+  .event {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+    padding: 16px 18px;
+  }
+
+  .when {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .date {
+    font-size: var(--text-xs);
+  }
+
+  .where {
+    max-width: none;
+    margin-top: -4px;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .event:active {
+    transform: none;
+  }
+}

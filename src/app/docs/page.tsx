@@ -141,7 +141,11 @@ export default function ApiDocs() {
         type="application/json"
         href="/api/v1/openapi.json"
       />
-      <SiteHeader />
+      <SiteHeader>
+        <a href="/api/v1/openapi.json" className={styles.topLink}>
+          OpenAPI
+        </a>
+      </SiteHeader>
 
       <div className={styles.hero}>
         <DitherWord word="DOCS" className={styles.big} />
