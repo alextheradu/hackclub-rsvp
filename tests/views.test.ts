@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBot, rsvpRate, viewDay, visitorKey } from "@/lib/views";
+import { isBot, parseRef, rsvpRate, viewDay, visitorKey } from "@/lib/views";
 
 const SAFARI =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
@@ -71,5 +71,34 @@ describe("rsvpRate", () => {
   it("is null with no visitors, or more RSVPs than visitors", () => {
     expect(rsvpRate(0, 0)).toBeNull();
     expect(rsvpRate(5, 4)).toBeNull();
+  });
+});
+
+describe("parseRef", () => {
+  it("keeps a plain tag, in lower case", () => {
+    expect(parseRef("slack")).toBe("slack");
+    expect(parseRef("Hack-Club_2026")).toBe("hack-club_2026");
+    expect(parseRef("a".repeat(32))).toBe("a".repeat(32));
+  });
+
+  it("drops anything odd", () => {
+    for (const odd of [
+      "",
+      "a".repeat(33),
+      "two words",
+      "slack\n",
+      "ada@example.com",
+      "https://example.com",
+      "<b>slack</b>",
+      "café",
+    ]) {
+      expect(parseRef(odd), odd).toBeNull();
+    }
+  });
+
+  it("drops a missing or repeated ?ref", () => {
+    expect(parseRef(undefined)).toBeNull();
+    expect(parseRef(["slack", "email"])).toBeNull();
+    expect(parseRef(["slack"])).toBeNull();
   });
 });

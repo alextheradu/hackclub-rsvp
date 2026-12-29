@@ -123,21 +123,21 @@ export function continueUrl(target: CustomReturnTo): string {
 // custom domain sends them to hackclub.rsvp, which hands them back here
 // afterwards. An event's own subdomain (slug.hackclub.rsvp) sends them there
 // too: every path on it belongs to the event, so /login on it is a 404.
+// page is "<slug>" or "<slug>/<sub>", with any query to come back with.
 // nonce is what the caller stored in HANDOFF_COOKIE; only custom domains use it.
 export function signInUrl(
   host: string,
-  slug: string,
+  page: string,
   nonce: string,
   root: string = rootDomain(),
 ): string {
   const hostname = hostnameOf(host);
   if (hostname.endsWith(`.${root}`)) {
-    return `https://${root}/login?returnTo=/e/${slug}`;
+    return `https://${root}/login?returnTo=/e/${page}`;
   }
-  if (isAppHost(hostname, root)) return `/login?returnTo=/e/${slug}`;
-  // On a custom domain the program is the root, so only a sub-RSVP ("<slug>/
-  // <sub>") has a path to come back to.
-  const path = `/${slug.split("/")[1] ?? ""}`;
+  if (isAppHost(hostname, root)) return `/login?returnTo=/e/${page}`;
+  // On a custom domain the program is the root, so its slug isn't in the path.
+  const path = page.replace(/^[^/?]+\/?/, "/");
   const back = customReturnTo({ host: hostname, path, nonce });
   return `https://${root}/login?returnTo=${encodeURIComponent(back)}`;
 }

@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import {
+  rsvpAction,
   updateAnswersAction,
   type RsvpFormState,
 } from "@/app/e/[slug]/actions";
@@ -153,4 +154,33 @@ it("starts a custom domain's sign-in in that browser", async () => {
   expect(error.digest).toContain(
     encodeURIComponent(`nonce=${jar.get("__Host-rsvp_handoff")}`),
   );
+});
+
+function rsvp(ref?: string) {
+  const form = new FormData();
+  form.set("q_diet", "vegan");
+  if (ref !== undefined) form.set("ref", ref);
+  return rsvpAction("party", null, { message: null }, form);
+}
+
+it("saves the link's ?ref with the RSVP, and drops an odd one", async () => {
+  for (const [ref, saved] of [
+    ["Slack", "slack"],
+    ["<script>", null],
+    [undefined, null],
+  ] as const) {
+    await getPool().query("DELETE FROM rsvps");
+    expect(await rsvp(ref)).toEqual({ message: null });
+    const { rows } = await getPool().query("SELECT ref FROM rsvps");
+    expect(rows).toEqual([{ ref: saved }]);
+  }
+});
+
+it("brings the ?ref back after signing in", async () => {
+  currentUser = null;
+  const digest = async (ref?: string) =>
+    (await rsvp(ref).catch((thrown) => thrown)).digest;
+  expect(await digest("slack")).toContain("returnTo=/e/party?ref=slack;");
+  expect(await digest("a&b=c")).toContain("returnTo=/e/party;");
+  expect(await digest()).toContain("returnTo=/e/party;");
 });

@@ -53,6 +53,7 @@ const html = (
       title: "Party",
       url: "https://hackclub.rsvp/party",
       calendarUrl: "https://hackclub.rsvp/party/calendar.ics",
+      source: null,
       ...props,
     }),
   );

@@ -3,7 +3,7 @@ import { toLocalDateTime } from "@/lib/datetime";
 import { getFeedbackSummary } from "@/lib/feedback";
 import { getRecentRsvps, getRsvpDays } from "@/lib/roster";
 import { buildTimeline, timelineEnd } from "@/lib/rsvp-timeline";
-import { getViewStats } from "@/lib/views";
+import { getSources, getViewStats } from "@/lib/views";
 import { OverviewSkeleton, OverviewView } from "./_components/OverviewView";
 import { getEventCounts, getManagedEvent, getSubRsvps } from "./data";
 
@@ -14,14 +14,16 @@ async function Overview({ params }: Pick<Props, "params">) {
   const { user, event } = await getManagedEvent(slug);
   // Only a top-level YSWS has events under it.
   const isProgram = event.kind === "ysws" && event.parentId === null;
-  const [counts, recent, days, feedback, subs, views] = await Promise.all([
-    getEventCounts(event.id),
-    getRecentRsvps(user.id, event.id, 5),
-    getRsvpDays(user.id, event.id),
-    getFeedbackSummary(event.id),
-    isProgram ? getSubRsvps(event.id) : null,
-    getViewStats(event.id),
-  ]);
+  const [counts, recent, days, feedback, subs, views, sources] =
+    await Promise.all([
+      getEventCounts(event.id),
+      getRecentRsvps(user.id, event.id, 5),
+      getRsvpDays(user.id, event.id),
+      getFeedbackSummary(event.id),
+      isProgram ? getSubRsvps(event.id) : null,
+      getViewStats(event.id),
+      getSources(event.id),
+    ]);
 
   const now = new Date();
   const lastDay = toLocalDateTime(
@@ -40,6 +42,7 @@ async function Overview({ params }: Pick<Props, "params">) {
       feedback={feedback}
       subs={subs}
       views={views}
+      sources={sources}
       now={now}
     />
   );

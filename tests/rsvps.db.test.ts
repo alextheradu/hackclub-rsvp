@@ -152,6 +152,16 @@ describe("createRsvp", () => {
     expect(await statuses(eventId)).toEqual({ confirmed: 5, waitlisted: 15 });
   });
 
+  it("saves where the RSVP came from, and submitting again doesn't change it", async () => {
+    const { eventId } = await makeEvent();
+    const [a, b] = await makeUsers(2);
+    await createRsvp(eventId, a, {}, "slack");
+    await createRsvp(eventId, a, {}, "email");
+    await createRsvp(eventId, b);
+    const { rows } = await getPool().query("SELECT ref FROM rsvps ORDER BY id");
+    expect(rows).toEqual([{ ref: "slack" }, { ref: null }]);
+  });
+
   it("returns the existing RSVP when the same user submits twice", async () => {
     const { eventId } = await makeEvent({ capacity: 1 });
     const [a] = await makeUsers(1);

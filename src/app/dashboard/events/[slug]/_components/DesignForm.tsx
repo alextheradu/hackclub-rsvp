@@ -288,6 +288,7 @@ function Preview({
             title={data.title}
             url=""
             calendarUrl={data.hasDate ? "#" : null}
+            source={null}
           />
         </div>
         {data.description && (

@@ -17,13 +17,14 @@ import {
 } from "@/lib/rsvps";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
 import { validateSlug } from "@/lib/slug";
+import { parseRef, refQuery } from "@/lib/views";
 
 // sub names a sub-RSVP of the event at slug; null is the event itself.
 type Sub = string | null;
 
 const pathOf = (slug: string, sub: Sub) => (sub ? `${slug}/${sub}` : slug);
 
-async function resolve(slug: string, sub: Sub) {
+async function resolve(slug: string, sub: Sub, ref: string | null = null) {
   if (!validateSlug(slug).ok) return null;
   if (sub !== null && !validateSlug(sub, true).ok) return null;
   const event = await getPublishedEventBySlug(slug, sub);
@@ -51,7 +52,7 @@ async function resolve(slug: string, sub: Sub) {
       maxAge: 3600,
     });
   }
-  redirect(signInUrl(host, pathOf(slug, sub), nonce));
+  redirect(signInUrl(host, pathOf(slug, sub) + refQuery(ref), nonce));
 }
 
 export type RsvpFormState = {
@@ -85,13 +86,14 @@ export async function rsvpAction(
   _prev: RsvpFormState,
   formData: FormData,
 ): Promise<RsvpFormState> {
-  const ctx = await resolve(slug, sub);
+  const ref = parseRef(formData.get("ref"));
+  const ctx = await resolve(slug, sub, ref);
   if (!ctx) return { message: "Event not found." };
   const values = answerValues(formData);
   if (!(await allowed(ctx.user.id))) {
     return { message: RATE_LIMIT_MESSAGE, values };
   }
-  const result = await createRsvp(ctx.event.id, ctx.user.id, values);
+  const result = await createRsvp(ctx.event.id, ctx.user.id, values, ref);
   revalidatePath(`/e/${pathOf(slug, sub)}`);
   if (!("error" in result)) return { message: null };
   return {

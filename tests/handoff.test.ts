@@ -189,6 +189,25 @@ describe("signInUrl", () => {
     });
   });
 
+  it("keeps the link's ?ref through signing in", () => {
+    const back = (host: string, page: string) => {
+      const url = new URL(
+        signInUrl(host, page, NONCE, "hackclub.rsvp"),
+        "https://hackclub.rsvp",
+      );
+      const returnTo = url.searchParams.get("returnTo");
+      return parseCustomReturnTo(returnTo)?.path ?? returnTo;
+    };
+    for (const host of ["hackclub.rsvp", "my-ysws.hackclub.rsvp"]) {
+      expect(back(host, "my-ysws?ref=slack")).toBe("/e/my-ysws?ref=slack");
+      expect(back(host, "my-ysws/kickoff?ref=slack")).toBe(
+        "/e/my-ysws/kickoff?ref=slack",
+      );
+    }
+    expect(back(HOST, "my-ysws?ref=slack")).toBe("/?ref=slack");
+    expect(back(HOST, "my-ysws/kickoff?ref=slack")).toBe("/kickoff?ref=slack");
+  });
+
   it("sends custom-domain visitors to hackclub.rsvp and back", () => {
     const url = new URL(
       signInUrl("RSVP.Theirysws.org", "my-ysws", NONCE, "hackclub.rsvp"),

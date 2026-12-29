@@ -30,7 +30,14 @@ import {
 } from "@/lib/slug";
 import { themeCss } from "@/lib/theme";
 import { fontFamily } from "@/lib/theme-fonts";
-import { isBot, recordView, viewDay, visitorKey } from "@/lib/views";
+import {
+  isBot,
+  parseRef,
+  recordView,
+  refQuery,
+  viewDay,
+  visitorKey,
+} from "@/lib/views";
 import { Description } from "./Description";
 import { ExternalLink } from "./ExternalLink";
 import { OnlineFact } from "./OnlineFact";
@@ -106,17 +113,20 @@ export async function eventMetadata(
 }
 
 type Loaded = NonNullable<Awaited<ReturnType<typeof loadEvent>>>;
+type SearchParams = PageProps<"/e/[slug]">["searchParams"];
 
 async function RsvpSection({
   slug,
   sub,
   loaded: { event, parent, url },
   hasSubs,
+  source,
 }: {
   slug: string;
   sub: string | null;
   loaded: Loaded;
   hasSubs: boolean;
+  source: string | null;
 }) {
   const user = await getVisitor();
   const summary = await getRsvpSummary(event.id, user?.id ?? null);
@@ -153,7 +163,7 @@ async function RsvpSection({
       parent={
         parent && {
           title: parent.title,
-          url: eventUrl(parent, rootDomain()),
+          url: eventUrl(parent, rootDomain()) + refQuery(source),
         }
       }
       state={state}
@@ -184,13 +194,20 @@ async function RsvpSection({
       title={event.title}
       url={url}
       calendarUrl={event.startsAt && `${url}/calendar.ics`}
+      source={source}
     />
   );
 }
 
 // Counts this visit for the organizer's dashboard. Renders nothing, and sits
 // in its own Suspense so the page never waits for it.
-async function TrackView({ eventId }: { eventId: number }) {
+async function TrackView({
+  eventId,
+  source,
+}: {
+  eventId: number;
+  source: string | null;
+}) {
   const head = await headers();
   const userAgent = head.get("user-agent");
   const secret = process.env.SESSION_SECRET;
@@ -209,7 +226,8 @@ async function TrackView({ eventId }: { eventId: number }) {
     const address = visitorKey(ip, "", day, secret);
     if (!(await hit(`view:${eventId}:${address}`, 500, 86400)).allowed)
       return null;
-    await recordView(eventId, day, visitorKey(ip, userAgent, day, secret));
+    const visitor = visitorKey(ip, userAgent, day, secret);
+    await recordView(eventId, day, visitor, source);
   } catch (error) {
     // A missed count must never break the page.
     console.error(
@@ -248,13 +266,16 @@ async function Joined({ ids, id }: { ids: string; id: number }) {
 export async function EventView({
   slug,
   sub = null,
+  searchParams,
 }: {
   slug: string;
   sub?: string | null;
+  searchParams: SearchParams;
 }) {
   const loaded = await loadEvent(slug, sub);
   if (!loaded) notFound();
   const { event, parent, published } = loaded;
+  const source = parseRef((await searchParams).ref);
 
   // A sub-RSVP wears its program's design, logo and font.
   const look = parent ?? event;
@@ -298,7 +319,7 @@ export async function EventView({
       <style>{themeCss(theme, customFont)}</style>
       {published && (
         <Suspense fallback={null}>
-          <TrackView eventId={event.id} />
+          <TrackView eventId={event.id} source={source} />
         </Suspense>
       )}
       {!published && (
@@ -342,7 +363,9 @@ export async function EventView({
               <dt>Part of</dt>
               <dd>
                 <span className={styles.factMain}>
-                  <a href={eventUrl(parent, rootDomain())}>{parent.title}</a>
+                  <a href={eventUrl(parent, rootDomain()) + refQuery(source)}>
+                    {parent.title}
+                  </a>
                 </span>
               </dd>
             </div>
@@ -405,6 +428,7 @@ export async function EventView({
                 sub={sub}
                 loaded={loaded}
                 hasSubs={subs.length > 0}
+                source={source}
               />
             </Suspense>
           </aside>
@@ -428,7 +452,12 @@ export async function EventView({
                 <ul className={styles.subs}>
                   {subs.map((item) => (
                     <li key={item.id}>
-                      <a href={subRsvpUrl(event, item, rootDomain())}>
+                      <a
+                        href={
+                          subRsvpUrl(event, item, rootDomain()) +
+                          refQuery(source)
+                        }
+                      >
                         <span className={styles.factMain}>{item.title}</span>
                         <span className={styles.factSub}>
                           {subLine(item, theme.showCount)}

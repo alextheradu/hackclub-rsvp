@@ -14,7 +14,8 @@ export async function generateMetadata({
 
 export default async function SubRsvpPage({
   params,
+  searchParams,
 }: PageProps<"/e/[slug]/[sub]">) {
   const { slug, sub } = await params;
-  return <EventView slug={slug} sub={sub} />;
+  return <EventView slug={slug} sub={sub} searchParams={searchParams} />;
 }

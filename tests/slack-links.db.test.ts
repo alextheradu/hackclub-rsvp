@@ -380,8 +380,12 @@ describe("rsvpFromSlack", () => {
     const text = await rsvpFromSlack("U0ADA", String(eventId), undefined, ROOT);
     expect(text).toContain("You're going to");
     expect(text).toContain("Hack Night");
-    const { rows } = await getPool().query("SELECT user_id, status FROM rsvps");
-    expect(rows).toEqual([{ user_id: String(ada), status: "confirmed" }]);
+    const { rows } = await getPool().query(
+      "SELECT user_id, status, ref FROM rsvps",
+    );
+    expect(rows).toEqual([
+      { user_id: String(ada), status: "confirmed", ref: "slack" },
+    ]);
   });
 
   it("queues the same confirmation notices as the web RSVP", async () => {

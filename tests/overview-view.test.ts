@@ -7,7 +7,9 @@ import type { PublicEvent } from "@/lib/events";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
-const overview = (published: boolean) =>
+type Props = Parameters<typeof OverviewView>[0];
+
+const overview = (published: boolean, sources: Props["sources"] = []) =>
   renderToStaticMarkup(
     createElement(OverviewView, {
       event: {
@@ -29,7 +31,8 @@ const overview = (published: boolean) =>
         visitors: 0,
         droppedOut: 0,
         rsvpsSinceFirstView: 0,
-      } as Parameters<typeof OverviewView>[0]["views"],
+      } as Props["views"],
+      sources,
       now: new Date("2026-12-29T00:00:00Z"),
     }),
   );
@@ -45,6 +48,19 @@ describe("OverviewView", () => {
     const live = overview(true);
     for (const text of ["Copy link", "Going", "Visitors", "No RSVPs yet"])
       expect(live).toContain(text);
+  });
+
+  it("lists sources once there is one", () => {
+    expect(overview(true)).not.toContain("Sources");
+    const out = overview(true, [
+      { ref: "slack", visitors: 12, rsvps: 5 },
+      { ref: "poster", visitors: 1, rsvps: 0 },
+      // The Slack button RSVPs without opening the page.
+      { ref: "button", visitors: 0, rsvps: 1 },
+    ]).replace(/<[^>]+>/g, "|");
+    expect(out).toMatch(
+      /Sources\|+slack\|+12 visitors · 5 RSVPs\|+poster\|+1 visitor · 0 RSVPs\|+button\|+1 RSVP\|/,
+    );
   });
 });
 

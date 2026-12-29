@@ -45,6 +45,8 @@ type Props = {
   url: string;
   // Null for an event with no date yet.
   calendarUrl: string | null;
+  // The ?ref on the link that brought them here, saved with their RSVP.
+  source: string | null;
 };
 
 const STATUS: Partial<Record<RsvpButtonState, string>> = {
@@ -183,6 +185,7 @@ export function RsvpAction({
   title,
   url,
   calendarUrl,
+  source,
 }: Props) {
   const [form, formAction] = useActionState(rsvpAction.bind(null, slug, sub), {
     message: null,
@@ -271,6 +274,7 @@ export function RsvpAction({
 
       {canRsvp && (
         <form action={formAction} className={styles.rsvpForm}>
+          {source && <input type="hidden" name="ref" value={source} />}
           {state !== "signed_out" &&
             questions.map((question) => (
               <QuestionField

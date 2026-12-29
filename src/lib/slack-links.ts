@@ -310,7 +310,7 @@ async function attemptRsvp(
     }
   }
 
-  const result = await createRsvp(eventId, userId, answers);
+  const result = await createRsvp(eventId, userId, answers, "slack");
   if ("error" in result) {
     return result.error === "invalid_answers"
       ? {

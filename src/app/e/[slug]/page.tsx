@@ -10,7 +10,10 @@ export async function generateMetadata({
   return eventMetadata(slug);
 }
 
-export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
+export default async function EventPage({
+  params,
+  searchParams,
+}: PageProps<"/e/[slug]">) {
   const { slug } = await params;
-  return <EventView slug={slug} />;
+  return <EventView slug={slug} searchParams={searchParams} />;
 }

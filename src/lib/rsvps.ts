@@ -112,11 +112,12 @@ async function enqueueNotices(
 }
 
 // values are the raw form answers keyed by question id; an event without
-// required questions accepts none.
+// required questions accepts none. ref is the link's source, from parseRef.
 export async function createRsvp(
   eventId: number,
   userId: number,
   values: Record<string, string | undefined> = {},
+  ref: string | null = null,
 ): Promise<CreateRsvpResult> {
   return withTx(async (client) => {
     const db = q(client);
@@ -213,8 +214,8 @@ export async function createRsvp(
       confirmedCount: counts.confirmed,
     });
     const inserted = await db.one<{ id: string }>(sql`
-      INSERT INTO rsvps (event_id, user_id, status, answers)
-      VALUES (${eventId}, ${userId}, ${status}, ${JSON.stringify(checked.answers)}::jsonb)
+      INSERT INTO rsvps (event_id, user_id, status, answers, ref)
+      VALUES (${eventId}, ${userId}, ${status}, ${JSON.stringify(checked.answers)}::jsonb, ${ref})
       RETURNING id`);
     const id = Number(inserted.id);
     const kind = status === "confirmed" ? "rsvp_confirmed" : "rsvp_waitlisted";

@@ -1,7 +1,6 @@
 import { createHmac } from "node:crypto";
 import { q, sql } from "@/lib/db";
 
-// Link previews, crawlers and scripts load the page without anyone looking.
 const BOT =
   /bot|crawl|spider|slurp|preview|unfurl|facebookexternalhit|whatsapp|embed|monitor|headless|lighthouse|curl|wget|python|node|axios|go-http|okhttp|java\//i;
 
@@ -29,16 +28,27 @@ export function visitorKey(
     .slice(0, 22);
 }
 
+export function parseRef(value: unknown): string | null {
+  return typeof value === "string" && /^[a-z0-9_-]{1,32}$/i.test(value)
+    ? value.toLowerCase()
+    : null;
+}
+
+export function refQuery(ref: string | null): string {
+  return ref ? `?ref=${ref}` : "";
+}
+
 // shortcut: rows are kept forever, one per visitor per day. Roll old days up
 // into a per-day count if this table ever gets big.
 export async function recordView(
   eventId: number,
   day: string,
   visitor: string,
+  ref: string | null = null,
 ): Promise<void> {
   await q().exec(sql`
-    INSERT INTO event_views (event_id, day, visitor)
-    VALUES (${eventId}, ${day}, ${visitor})
+    INSERT INTO event_views (event_id, day, visitor, ref)
+    VALUES (${eventId}, ${day}, ${visitor}, ${ref})
     ON CONFLICT DO NOTHING`);
 }
 
@@ -78,6 +88,24 @@ export async function getViewStats(
     rsvpsSinceFirstView: row.rsvps,
     droppedOut: row.dropped,
   };
+}
+
+export type Source = { ref: string; visitors: number; rsvps: number };
+
+// The top ten only: anyone can make up a tag.
+export async function getSources(eventId: number): Promise<Source[]> {
+  return q().many<Source>(sql`
+    SELECT ref, count(*) FILTER (WHERE viewed)::int AS visitors,
+           count(*) FILTER (WHERE NOT viewed)::int AS rsvps
+    FROM (
+      SELECT ref, true AS viewed FROM event_views WHERE event_id = ${eventId}
+      UNION ALL
+      SELECT ref, false FROM rsvps
+      WHERE event_id = ${eventId} AND status <> 'cancelled') AS tagged
+    WHERE ref IS NOT NULL
+    GROUP BY ref
+    ORDER BY rsvps DESC, visitors DESC, ref
+    LIMIT 10`);
 }
 
 // Percent of visitors who RSVPed, or null when the two can't be compared:

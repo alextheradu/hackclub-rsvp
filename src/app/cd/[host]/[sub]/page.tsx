@@ -17,9 +17,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return eventMetadata(found.slug, sub);
 }
 
-export default async function CustomDomainSubRsvpPage({ params }: Props) {
+export default async function CustomDomainSubRsvpPage({
+  params,
+  searchParams,
+}: Props) {
   const { host, sub } = await params;
   const found = await cachedActiveHost(host);
   if (!found) notFound();
-  return <EventView slug={found.slug} sub={sub} />;
+  return <EventView slug={found.slug} sub={sub} searchParams={searchParams} />;
 }

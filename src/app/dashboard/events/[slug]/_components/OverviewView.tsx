@@ -10,7 +10,7 @@ import { timeAgo } from "@/lib/format";
 import type { RosterEntry } from "@/lib/roster";
 import type { TimelinePoint } from "@/lib/rsvp-timeline";
 import type { RsvpSummary } from "@/lib/rsvps";
-import { rsvpRate, type ViewStats } from "@/lib/views";
+import { rsvpRate, type Source, type ViewStats } from "@/lib/views";
 import { eventKey, eventUrl } from "@/lib/slug";
 import { Chip } from "@/components/Chip";
 import { Hint } from "@/components/Hint";
@@ -32,6 +32,7 @@ type Props = {
   // The events under a program, or null for an event that can't have any.
   subs: EventSummary[] | null;
   views: ViewStats;
+  sources: Source[];
   now: Date;
 };
 
@@ -43,6 +44,7 @@ export function OverviewView({
   feedback,
   subs,
   views,
+  sources,
   now,
 }: Props) {
   const going = counts.confirmedCount;
@@ -112,7 +114,8 @@ export function OverviewView({
               Visitors
               <Hint>
                 People who opened the public page, once a day each. Organizers
-                and link previews aren&apos;t counted.
+                and link previews aren&apos;t counted. Add ?ref=slack, or any
+                word, to your link to see how many came from it.
               </Hint>
             </dt>
             <dd>{views.visitors}</dd>
@@ -157,6 +160,29 @@ export function OverviewView({
               ))}
             </ul>
           </div>
+        </section>
+      )}
+
+      {sources.length > 0 && (
+        <section aria-labelledby="sources-heading">
+          <div className={styles.listHead}>
+            <h2 id="sources-heading" className={styles.listHeading}>
+              Sources
+            </h2>
+          </div>
+          <ul className={styles.recentList}>
+            {sources.map(({ ref, visitors, rsvps }) => (
+              <li key={ref} className={styles.recentRow}>
+                <span className={styles.recentName}>{ref}</span>
+                <span className={styles.recentTime}>
+                  {/* The Slack button RSVPs without a visit. */}
+                  {visitors > 0 &&
+                    `${plural(visitors, "visitor", "visitors")} · `}
+                  {plural(rsvps, "RSVP", "RSVPs")}
+                </span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
