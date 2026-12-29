@@ -501,6 +501,9 @@ export const BROADCASTS_PER_DAY = 3;
 
 export type BroadcastStatus = "confirmed" | "waitlisted";
 
+// One option of a dropdown question on the event.
+export type BroadcastAnswer = { questionId: string; answer: string };
+
 export type BroadcastResult =
   | { ok: true; recipients: number }
   | {
@@ -511,16 +514,19 @@ export type BroadcastResult =
         | "profanity"
         | "not_member"
         | "cancelled"
+        | "unknown_answer"
         | "rate_limited";
     };
 
-// Queues the organizer's message to everyone with one of statuses. The text
-// rides in each job's payload, so there is no broadcasts table.
+// Queues the organizer's message to everyone with one of statuses. With
+// answered, only to those of them who picked that option. The text rides in
+// each job's payload, so there is no broadcasts table.
 export async function queueBroadcast(
   userId: number,
   eventId: number,
   rawMessage: string,
   statuses: BroadcastStatus[] = ["confirmed", "waitlisted"],
+  answered?: BroadcastAnswer,
 ): Promise<BroadcastResult> {
   const message = rawMessage.trim();
   if (!message) return { ok: false, reason: "empty" };
@@ -530,8 +536,11 @@ export async function queueBroadcast(
 
   return withTx(async (client) => {
     const db = q(client);
-    const event = await db.maybe<{ cancelled_at: Date | null }>(sql`
-      SELECT e.cancelled_at FROM events e
+    const event = await db.maybe<{
+      cancelled_at: Date | null;
+      questions: unknown;
+    }>(sql`
+      SELECT e.cancelled_at, e.questions FROM events e
       WHERE e.id = ${eventId} AND EXISTS (
         SELECT 1 FROM event_managers m
         WHERE m.event_id = e.id AND m.user_id = ${userId})
@@ -539,6 +548,16 @@ export async function queueBroadcast(
     if (!event) return { ok: false as const, reason: "not_member" as const };
     if (event.cancelled_at !== null)
       return { ok: false as const, reason: "cancelled" as const };
+    // Only dropdowns have options, so this refuses every other type too.
+    if (
+      answered &&
+      !parseQuestions(event.questions).some(
+        (question) =>
+          question.id === answered.questionId &&
+          question.options.includes(answered.answer),
+      )
+    )
+      return { ok: false as const, reason: "unknown_answer" as const };
     // Per event, not per organizer, so co-organizers share the budget.
     if (
       !(
@@ -561,6 +580,8 @@ export async function queueBroadcast(
       FROM rsvps r
       CROSS JOIN (VALUES ('email'), ('slack')) AS c(channel)
       WHERE r.event_id = ${eventId} AND r.status = ANY(${statuses}::text[])
+        AND (${answered?.questionId ?? null}::text IS NULL
+          OR r.answers->>${answered?.questionId ?? null}::text = ${answered?.answer ?? null}::text)
       ORDER BY r.id, c.channel`);
     return { ok: true as const, recipients: recipients / 2 };
   });

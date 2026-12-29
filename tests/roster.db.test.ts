@@ -2,11 +2,13 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import {
+  getAnswerCounts,
   getRecentRsvps,
   getRoster,
   getRosterCounts,
   getRsvpDays,
 } from "@/lib/roster";
+import { parseQuestions } from "@/lib/questions";
 import { cancelRsvp, createRsvp } from "@/lib/rsvps";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
@@ -344,6 +346,59 @@ describe("getRsvpDays", () => {
     await rsvpAt(eventId, "a", "2026-11-03T20:00:00Z"); // 1:30am Nov 4 in India
     expect(await getRsvpDays(organizer, eventId)).toEqual([
       { day: "2026-11-04", count: 1 },
+    ]);
+  });
+});
+
+describe("getAnswerCounts", () => {
+  const questions = parseQuestions([
+    { id: "size", label: "Shirt size", type: "select", options: ["S", "XL"] },
+    { id: "note", label: "Note", type: "text" },
+  ]);
+
+  async function answered() {
+    const { organizer, outsider, eventId } = await setup(2);
+    await getPool().query("UPDATE events SET questions = $1 WHERE id = $2", [
+      JSON.stringify(questions),
+      eventId,
+    ]);
+    // The first two are going, the rest are on the waitlist.
+    for (const [handle, size] of [
+      ["a", "XL"],
+      ["b", "XL"],
+      ["c", "XL"],
+      ["d", ""],
+      ["e", "S"],
+    ]) {
+      await createRsvp(eventId, await makeUser(handle), { size, note: "XL" });
+    }
+    await getPool().query(
+      "UPDATE rsvps SET status = 'cancelled' WHERE answers->>'size' = 'S'",
+    );
+    return { organizer, outsider, eventId };
+  }
+
+  it("counts who picked each option of each dropdown, leaving out cancelled RSVPs", async () => {
+    const { organizer, eventId } = await answered();
+    expect(await getAnswerCounts(organizer, eventId, questions)).toEqual([
+      {
+        id: "size",
+        label: "Shirt size",
+        options: [
+          { answer: "S", confirmed: 0, waitlisted: 0 },
+          { answer: "XL", confirmed: 2, waitlisted: 1 },
+        ],
+      },
+    ]);
+  });
+
+  it("counts nothing for someone outside the event's org", async () => {
+    const { outsider, eventId } = await answered();
+    expect(
+      (await getAnswerCounts(outsider, eventId, questions))[0].options,
+    ).toEqual([
+      { answer: "S", confirmed: 0, waitlisted: 0 },
+      { answer: "XL", confirmed: 0, waitlisted: 0 },
     ]);
   });
 });

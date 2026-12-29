@@ -89,7 +89,23 @@ describe("broadcastToAttendees", () => {
       await broadcastToAttendees(organizer, eventId, "Soon", ["waitlisted"]),
     ).toEqual({
       ok: true,
-      done: "Nobody is in that group any more, so nothing was sent.",
+      done: "Nobody is in that group, so nothing was sent.",
+    });
+  });
+
+  it("says when nobody picked that answer", async () => {
+    const { organizer, eventId } = await setup(1);
+    await getPool().query(
+      `UPDATE events SET questions = '[{"id":"size","label":"Size","type":"select","options":["S","XL"]}]'`,
+    );
+    expect(
+      await broadcastToAttendees(organizer, eventId, "Soon", undefined, {
+        questionId: "size",
+        answer: "XL",
+      }),
+    ).toEqual({
+      ok: true,
+      done: "Nobody is in that group, so nothing was sent.",
     });
   });
 

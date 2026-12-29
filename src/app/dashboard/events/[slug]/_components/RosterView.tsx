@@ -13,7 +13,7 @@ import buttons from "@/components/buttons.module.css";
 import { Chip, type ChipTone } from "@/components/Chip";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { Hint } from "@/components/Hint";
-import { BroadcastForm } from "../BroadcastForm";
+import { BroadcastForm, type Recipients } from "../BroadcastForm";
 import { deleteRsvpAction, letInAction, removeGuestAction } from "../actions";
 import dash from "../../../page.module.css";
 import styles from "../roster.module.css";
@@ -237,8 +237,8 @@ type Props = {
   filter: RosterFilter;
   roster: RosterEntry[];
   counts: RosterCounts;
-  // How many are going and waitlisted, or null when the event can't be messaged.
-  recipients: { confirmed: number; waitlisted: number } | null;
+  // Null when the event can't be messaged.
+  recipients: Recipients | null;
   // False once the event is cancelled or over.
   canChange: boolean;
   // Site admins only.

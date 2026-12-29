@@ -258,12 +258,18 @@ export async function broadcastAction(
   if (to !== null && to !== "confirmed" && to !== "waitlisted")
     return { error: "Pick who gets the message.", done: null };
 
+  // "<question id>:<option>"; an id never has a colon, an option can. Missing
+  // or empty is any answer. queueBroadcast refuses one the event doesn't have.
+  const picked = String(formData.get("answer") ?? "");
+  const [questionId, ...option] = picked.split(":");
+
   const message = formData.get("message");
   const result = await broadcastToAttendees(
     user.id,
     event.id,
     typeof message === "string" ? message : "",
     to ? [to] : undefined,
+    picked ? { questionId, answer: option.join(":") } : undefined,
   );
   return result.ok
     ? { error: null, done: result.done }

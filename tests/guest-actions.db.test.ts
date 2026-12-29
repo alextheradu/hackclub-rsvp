@@ -89,10 +89,11 @@ it("sends signed-out people to sign in", async () => {
   expect(await statuses()).toEqual(["confirmed", "waitlisted"]);
 });
 
-async function messaged(to?: string) {
+async function messaged(to?: string, answer?: string) {
   const data = new FormData();
   data.set("message", "Hi");
   if (to !== undefined) data.set("to", to);
+  if (answer !== undefined) data.set("answer", answer);
   const state = await broadcastAction(
     "party",
     { error: null, done: null },
@@ -118,4 +119,28 @@ it("messages nobody when the group makes no sense", async () => {
     state: { error: "Pick who gets the message.", done: null },
     ids: [],
   });
+});
+
+it("messages only the people who picked an answer", async () => {
+  await getPool().query(`
+    UPDATE events SET questions =
+      '[{"id":"slot","label":"Slot","type":"select","options":["Day 1: AM","Day 1: PM"]}]';
+    UPDATE rsvps SET answers = '{"slot":"Day 1: AM"}' WHERE id = 1;
+    UPDATE rsvps SET answers = '{"slot":"Day 1: PM"}' WHERE id = 2;`);
+  expect((await messaged("", "slot:Day 1: PM")).ids).toEqual([2]);
+  await getPool().query("DELETE FROM outbox");
+  expect((await messaged("", "")).ids).toEqual([1, 2]);
+});
+
+it("messages nobody when the answer isn't on the event", async () => {
+  for (const answer of ["slot:Day 1: PM", "nonsense"]) {
+    expect(await messaged("", answer)).toEqual({
+      state: {
+        error:
+          "That question or answer isn't on this event any more. Reload and pick again.",
+        done: null,
+      },
+      ids: [],
+    });
+  }
 });

@@ -1,6 +1,6 @@
 import { toLocalDateTime } from "@/lib/datetime";
 import { q, sql } from "@/lib/db";
-import type { Answers } from "@/lib/questions";
+import type { Answers, Question } from "@/lib/questions";
 import {
   likePattern,
   type RosterFilter,
@@ -96,6 +96,51 @@ export async function getRosterCounts(
     WHERE r.event_id = ${eventId}
       AND (${pattern}::text IS NULL OR COALESCE(u.slack_name, u.name) ILIKE ${pattern} OR u.email ILIKE ${pattern} OR u.slack_id ILIKE ${pattern})`);
   return row;
+}
+
+// A dropdown question, and how many people picked each of its options.
+export type AnswerCounts = {
+  id: string;
+  label: string;
+  options: { answer: string; confirmed: number; waitlisted: number }[];
+};
+
+export async function getAnswerCounts(
+  userId: number,
+  eventId: number,
+  questions: Question[],
+): Promise<AnswerCounts[]> {
+  const dropdowns = questions.filter((question) => question.type === "select");
+  if (dropdowns.length === 0) return [];
+  const rows = await q().many<{
+    id: string;
+    answer: string;
+    confirmed: number;
+    waitlisted: number;
+  }>(sql`
+    SELECT a.key AS id, a.value AS answer,
+           count(*) FILTER (WHERE r.status = 'confirmed')::int AS confirmed,
+           count(*) FILTER (WHERE r.status = 'waitlisted')::int AS waitlisted
+    FROM rsvps r
+    CROSS JOIN LATERAL jsonb_each_text(r.answers) AS a
+    WHERE r.event_id = ${eventId}
+      AND a.key = ANY(${dropdowns.map((question) => question.id)}::text[])
+      AND EXISTS (
+        SELECT 1 FROM event_managers m
+        WHERE m.event_id = r.event_id AND m.user_id = ${userId})
+    GROUP BY a.key, a.value`);
+  return dropdowns.map(({ id, label, options }) => ({
+    id,
+    label,
+    options: options.map((answer) => {
+      const row = rows.find((r) => r.id === id && r.answer === answer);
+      return {
+        answer,
+        confirmed: row?.confirmed ?? 0,
+        waitlisted: row?.waitlisted ?? 0,
+      };
+    }),
+  }));
 }
 
 export async function getRecentRsvps(

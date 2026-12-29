@@ -127,6 +127,94 @@ describe("queueBroadcast", () => {
     expect(await reached("Hang tight")).toEqual([ids[1], ids[2]]);
   });
 
+  describe("by answer", () => {
+    // Capacity 2: xl and small are going, xl-waiting is on the waitlist.
+    async function shirts() {
+      const { organizer, eventId } = await setup(2);
+      const questions = [
+        {
+          id: "size",
+          label: "Shirt size",
+          type: "select",
+          required: false,
+          options: ["S", "XL"],
+        },
+        {
+          id: "note",
+          label: "Note",
+          type: "text",
+          required: false,
+          options: [],
+        },
+      ];
+      await getPool().query("UPDATE events SET questions = $1 WHERE id = $2", [
+        JSON.stringify(questions),
+        eventId,
+      ]);
+      const ids: number[] = [];
+      for (const [handle, size] of [
+        ["xl", "XL"],
+        ["small", "S"],
+        ["xl-waiting", "XL"],
+        ["blank", ""],
+      ]) {
+        const made = await createRsvp(eventId, await makeUser(handle), {
+          size,
+          note: "XL",
+        });
+        if ("error" in made) throw new Error(made.error);
+        ids.push(made.id);
+      }
+      return { organizer, eventId, xl: ids[0], xlWaiting: ids[2] };
+    }
+    const reached = async () => [
+      ...new Set((await broadcastJobs()).map((job) => job.rsvp_id)),
+    ];
+
+    it("reaches only the people who picked that option", async () => {
+      const { organizer, eventId, xl, xlWaiting } = await shirts();
+      expect(
+        await queueBroadcast(organizer, eventId, "XL is late", undefined, {
+          questionId: "size",
+          answer: "XL",
+        }),
+      ).toEqual({ ok: true, recipients: 2 });
+      expect(await reached()).toEqual([xl, xlWaiting]);
+    });
+
+    it("narrows a status instead of replacing it", async () => {
+      const { organizer, eventId, xlWaiting } = await shirts();
+      expect(
+        await queueBroadcast(organizer, eventId, "Hang on", ["waitlisted"], {
+          questionId: "size",
+          answer: "XL",
+        }),
+      ).toEqual({ ok: true, recipients: 1 });
+      expect(await reached()).toEqual([xlWaiting]);
+    });
+
+    it("sends nothing for an unknown question or option, or one that isn't a dropdown", async () => {
+      const { organizer, eventId } = await shirts();
+      for (const answered of [
+        { questionId: "gone", answer: "XL" },
+        { questionId: "size", answer: "XXL" },
+        { questionId: "size", answer: "" },
+        { questionId: "note", answer: "XL" },
+      ]) {
+        expect(
+          await queueBroadcast(organizer, eventId, "Hi", undefined, answered),
+        ).toEqual({ ok: false, reason: "unknown_answer" });
+      }
+      expect(await broadcastJobs()).toEqual([]);
+      // Four refusals, and the day's three messages are all still there.
+      for (let i = 0; i < 3; i++) {
+        expect((await queueBroadcast(organizer, eventId, `hi ${i}`)).ok).toBe(
+          true,
+        );
+      }
+    });
+  });
+
   it("sends a second, identical broadcast instead of deduping it away", async () => {
     const { organizer, eventId } = await setup();
     await createRsvp(eventId, await makeUser("a"));
