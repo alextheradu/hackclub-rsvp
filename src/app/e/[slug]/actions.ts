@@ -62,6 +62,8 @@ export type RsvpFormState = {
   values?: Record<string, string>;
   // When answers were last edited from this page.
   savedAt?: number;
+  // What the RSVP just made here got them.
+  joined?: "confirmed" | "waitlisted";
 };
 
 // Question inputs are named "q_<id>"; the prefix keeps them apart from
@@ -95,7 +97,7 @@ export async function rsvpAction(
   }
   const result = await createRsvp(ctx.event.id, ctx.user.id, values, ref);
   revalidatePath(`/e/${pathOf(slug, sub)}`);
-  if (!("error" in result)) return { message: null };
+  if (!("error" in result)) return { message: null, joined: result.status };
   return {
     message: RSVP_ERROR_MESSAGES[result.error],
     fieldErrors:
@@ -135,12 +137,14 @@ export async function updateAnswersAction(
   };
 }
 
-export async function cancelAction(slug: string, sub: Sub): Promise<void> {
+// True once their RSVP is cancelled.
+export async function cancelAction(slug: string, sub: Sub): Promise<boolean> {
   const ctx = await resolve(slug, sub);
-  if (!ctx) return;
-  if (!(await allowed(ctx.user.id))) return;
+  if (!ctx) return false;
+  if (!(await allowed(ctx.user.id))) return false;
   await cancelRsvp(ctx.event.id, ctx.user.id);
   revalidatePath(`/e/${pathOf(slug, sub)}`);
+  return true;
 }
 
 export async function notificationsAction(

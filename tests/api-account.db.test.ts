@@ -268,6 +268,31 @@ describe("creating, editing and publishing", () => {
     expect((await getEvent(req(null), slug)).status).toBe(200);
   });
 
+  it("keeps the settings the API has no field for", async () => {
+    const { mine, key } = await setup();
+    const settings = async () =>
+      (
+        await getPool().query(
+          `SELECT listed, feedback_enabled, subs_require_parent, slack_channel_id
+           FROM events WHERE id = $1`,
+          [mine],
+        )
+      ).rows[0];
+    await getPool().query(
+      `UPDATE events SET listed = true, feedback_enabled = true,
+         subs_require_parent = true, slack_channel_id = 'C0EVENT01'
+       WHERE id = $1`,
+      [mine],
+    );
+    const before = await settings();
+    const res = await patchEvent(
+      req(key, "PATCH", { title: "New" }),
+      at("mine"),
+    );
+    expect((await res.json()).event.title).toBe("New");
+    expect(await settings()).toEqual(before);
+  });
+
   it("says which field is wrong", async () => {
     const { key } = await setup();
     const base = { title: "T", kind: "ysws" };

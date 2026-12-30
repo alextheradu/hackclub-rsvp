@@ -217,15 +217,40 @@ export default function ApiDocs() {
             code={
               <>
                 <Code label="HTML">{`<script src="https://hackclub.rsvp/widget.js" data-event="my-ysws" async></script>`}</Code>
+                <Code label="Know when someone RSVPs">{`document.addEventListener("hackclub-rsvp", (e) => {
+  const { event, status } = e.detail;
+  if (event === "my-ysws" && status === "confirmed") {
+    document.querySelector("#step-2").hidden = false;
+  }
+});`}</Code>
               </>
             }
           >
             <p>
               No code and no key: paste one tag where the card should appear. It
-              shows the event&apos;s title, date, spots left and an RSVP button
-              that opens the event page, where people sign in and answer your
-              questions. Copy it ready-made from the event&apos;s{" "}
-              <strong>Settings</strong>.
+              shows the event&apos;s title, date, spots left and an RSVP button.
+              Copy it ready-made from <strong>Settings</strong> on the event.
+            </p>
+            <p>
+              The button opens a small <code>hackclub.rsvp</code> window over
+              your page, where people sign in and answer your questions. It
+              closes itself, and the card says <em>You&apos;re going</em>. If
+              the browser blocks the window, the button opens the event page
+              instead.
+            </p>
+            <p>
+              Your page can react too: the card fires a{" "}
+              <code>hackclub-rsvp</code> event with the event&apos;s slug and a{" "}
+              <code>status</code> of <code>confirmed</code>,{" "}
+              <code>waitlisted</code> or <code>cancelled</code>. It never says
+              who the person is, and after a reload the card starts over with{" "}
+              <em>RSVP</em>.
+            </p>
+            <p className={styles.warning}>
+              <strong>Don&apos;t give anything out because of it.</strong> It
+              comes from the visitor&apos;s browser, so they can fake it.{" "}
+              <a href="#lookup">Check the person</a> from your server, or use{" "}
+              <a href="#webhooks">webhooks</a>.
             </p>
             <p>
               The card renders right after the tag, in its own Shadow DOM, so
@@ -233,7 +258,10 @@ export default function ApiDocs() {
               <a href="#read-event">event endpoint</a>, so it counts toward the
               per-IP rate limit like any other request. Full events show{" "}
               <em>Join the waitlist</em>; cancelled and finished events show a
-              note instead of a button.
+              note instead of a button. If your site sends{" "}
+              <code>Cross-Origin-Opener-Policy: same-origin</code>, change it to{" "}
+              <code>same-origin-allow-popups</code>, or the card can&apos;t hear
+              back from the window.
             </p>
           </Section>
 
@@ -649,8 +677,8 @@ export default function ApiDocs() {
               waitlist.
             </p>
             <p>
-              Questions, design, co-organizers and cancelling an event are only
-              in the dashboard.
+              Everything else, like questions, design, co-organizers, the public
+              list and cancelling an event, is only in the dashboard.
             </p>
           </Section>
 

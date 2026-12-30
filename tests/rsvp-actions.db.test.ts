@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import {
+  cancelAction,
   rsvpAction,
   updateAnswersAction,
   type RsvpFormState,
@@ -170,7 +171,7 @@ it("saves the link's ?ref with the RSVP, and drops an odd one", async () => {
     [undefined, null],
   ] as const) {
     await getPool().query("DELETE FROM rsvps");
-    expect(await rsvp(ref)).toEqual({ message: null });
+    expect(await rsvp(ref)).toMatchObject({ message: null });
     const { rows } = await getPool().query("SELECT ref FROM rsvps");
     expect(rows).toEqual([{ ref: saved }]);
   }
@@ -183,4 +184,34 @@ it("brings the ?ref back after signing in", async () => {
   expect(await digest("slack")).toContain("returnTo=/e/party?ref=slack;");
   expect(await digest("a&b=c")).toContain("returnTo=/e/party;");
   expect(await digest()).toContain("returnTo=/e/party;");
+});
+
+it("says whether they got in, and nothing when the RSVP is refused", async () => {
+  await getPool().query("DELETE FROM rsvps");
+  expect(await rsvp()).toEqual({ message: null, joined: "confirmed" });
+
+  await getPool().query("UPDATE events SET capacity = 1");
+  currentUser = { id: NOT_GOING };
+  expect(await rsvp()).toEqual({ message: null, joined: "waitlisted" });
+
+  await getPool().query("DELETE FROM rsvps");
+  const blank = new FormData();
+  const refused = await rsvpAction("party", null, { message: null }, blank);
+  expect(refused.message).not.toBeNull();
+  expect(refused).not.toHaveProperty("joined");
+});
+
+it("says whether it cancelled", async () => {
+  const status = async () =>
+    (await getPool().query("SELECT status FROM rsvps")).rows[0].status;
+  expect(await cancelAction("nope", null)).toBe(false);
+
+  vi.useFakeTimers({ toFake: ["Date"] });
+  for (let i = 0; i < 10; i++) await hit(`rsvp:user:${GOING}`, 10, 60);
+  expect(await cancelAction("party", null)).toBe(false);
+  expect(await status()).toBe("confirmed");
+
+  vi.advanceTimersByTime(60_000);
+  expect(await cancelAction("party", null)).toBe(true);
+  expect(await status()).toBe("cancelled");
 });

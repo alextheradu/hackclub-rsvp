@@ -239,6 +239,11 @@
   font-size: 17px;
 }
 
+.ctaLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Once you're going: save the date, bring a friend. */
 .keep {
   display: grid;

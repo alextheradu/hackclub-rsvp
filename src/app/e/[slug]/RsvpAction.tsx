@@ -1,12 +1,14 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useSyncExternalStore } from "react";
 import { useFormStatus } from "react-dom";
 import buttons from "@/components/buttons.module.css";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { Hint } from "@/components/Hint";
+import { askingSite, signInFromPopup, tellSite } from "@/lib/popup";
 import { ANSWER_MAX, type Question } from "@/lib/questions";
 import type { RsvpButtonState } from "@/lib/rsvp-state";
+import { eventKey } from "@/lib/slug";
 import {
   cancelAction,
   notificationsAction,
@@ -48,6 +50,8 @@ type Props = {
   // The ?ref on the link that brought them here, saved with their RSVP.
   source: string | null;
 };
+
+const subscribeNothing = () => () => {};
 
 const STATUS: Partial<Record<RsvpButtonState, string>> = {
   confirmed: "You're going",
@@ -195,6 +199,31 @@ export function RsvpAction({
     { message: null } as RsvpFormState,
   );
 
+  const [cancelled, leaveAction] = useActionState(
+    cancelAction.bind(null, slug, sub),
+    false,
+  );
+
+  // Set only in a window opened from another site, which hears what happened.
+  const site = useSyncExternalStore(
+    subscribeNothing,
+    () => askingSite(),
+    () => null,
+  );
+  const key = eventKey(sub ? { slug: sub, parentSlug: slug } : { slug });
+
+  useEffect(() => {
+    if (form.joined) tellSite(key, form.joined);
+  }, [form, key]);
+
+  useEffect(() => {
+    if (cancelled) tellSite(key, "cancelled");
+  }, [cancelled, key]);
+
+  useEffect(() => {
+    if (state === "signed_out" && !ended) signInFromPopup();
+  }, [state, ended]);
+
   if (state === "cancelled") return null;
 
   const spotsLeft =
@@ -312,6 +341,18 @@ export function RsvpAction({
         <p className={styles.note}>Verified Hack Club members only.</p>
       )}
 
+      {mine && site && (
+        <button
+          type="button"
+          className={`${buttons.btn} ${buttons.primary} ${styles.cta}`}
+          onClick={() => tellSite(key, state)}
+        >
+          <span className={styles.ctaLabel}>
+            Back to {new URL(site).host.replace(/^www\./, "")}
+          </span>
+        </button>
+      )}
+
       {/* Once you're in, saving the date and bringing a friend come first. */}
       {mine && (
         <div className={styles.keep}>
@@ -366,7 +407,7 @@ export function RsvpAction({
           </form>
         )}
         {mine && (
-          <form action={cancelAction.bind(null, slug, sub)}>
+          <form action={leaveAction}>
             <ConfirmButton
               className={styles.action}
               label={state === "confirmed" ? "Cancel RSVP" : "Leave waitlist"}

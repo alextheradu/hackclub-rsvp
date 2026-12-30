@@ -155,7 +155,7 @@ async function Settings({ params }: Pick<Props, "params">) {
             {!event.cancelled && (
               <FormRow
                 label="Embed"
-                hint="Paste this on your own site to show an RSVP card with spots left."
+                hint="Paste this on your own site. People RSVP there without leaving it."
               >
                 <ShareLink
                   url={`<script src="https://${rootDomain()}/widget.js" data-event="${event.slug}" async></script>`}
