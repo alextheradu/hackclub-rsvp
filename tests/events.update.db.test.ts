@@ -89,9 +89,9 @@ async function statusOf(eventId: number, userId: number): Promise<string> {
   return rows[0].status;
 }
 
-async function promotionEmails(): Promise<number> {
+async function promotions(): Promise<number> {
   const { rows } = await getPool().query(
-    "SELECT count(*)::int AS n FROM outbox WHERE kind = 'waitlist_promoted' AND channel = 'email'",
+    "SELECT count(*)::int AS n FROM outbox WHERE kind = 'waitlist_promoted'",
   );
   return rows[0].n;
 }
@@ -246,7 +246,7 @@ describe("updateEvent", () => {
     expect(await statusOf(eventId, second)).toBe("confirmed");
     expect(await statusOf(eventId, third)).toBe("confirmed");
     expect(await statusOf(eventId, fourth)).toBe("waitlisted");
-    expect(await promotionEmails()).toBe(2);
+    expect(await promotions()).toBe(2);
   });
 
   it("promotes everyone when the capacity limit is removed", async () => {
@@ -262,7 +262,7 @@ describe("updateEvent", () => {
     });
     for (const user of users)
       expect(await statusOf(eventId, user)).toBe("confirmed");
-    expect(await promotionEmails()).toBe(2);
+    expect(await promotions()).toBe(2);
   });
 
   it("does not promote anyone when capacity is unchanged", async () => {
@@ -277,7 +277,7 @@ describe("updateEvent", () => {
       invited: 0,
     });
     expect(await statusOf(eventId, waiting)).toBe("waitlisted");
-    expect(await promotionEmails()).toBe(0);
+    expect(await promotions()).toBe(0);
   });
 });
 
@@ -506,7 +506,7 @@ describe("updateEvent change notices", () => {
     expect(await changeJobs()).toEqual([]);
   });
 
-  it("queues a delayed email and Slack notice for confirmed and waitlisted people", async () => {
+  it("queues a delayed notice for confirmed and waitlisted people", async () => {
     const { organizer, eventId } = await settled(1);
     const [confirmed, waitlisted, leaver] = await rsvpUsers(eventId, 3);
     await cancelRsvp(eventId, leaver);
@@ -521,10 +521,8 @@ describe("updateEvent change notices", () => {
     );
 
     const jobs = await changeJobs();
-    expect(jobs).toHaveLength(4);
-    expect(new Set(jobs.map((j) => j.channel))).toEqual(
-      new Set(["email", "slack"]),
-    );
+    expect(jobs).toHaveLength(2);
+    expect(jobs.every((j) => j.channel === "slack")).toBe(true);
     expect(jobs.every((j) => j.delayed)).toBe(true);
     const { rows } = await getPool().query(
       "SELECT id FROM rsvps WHERE event_id = $1 AND user_id = $2",
@@ -533,7 +531,7 @@ describe("updateEvent change notices", () => {
     expect(jobs.map((j) => j.rsvp_id)).not.toContain(Number(rows[0].id));
   });
 
-  it("folds a burst of edits into one notice per person and channel", async () => {
+  it("folds a burst of edits into one notice per person", async () => {
     const { organizer, eventId } = await settled();
     await rsvpUsers(eventId, 1);
     await getPool().query("DELETE FROM outbox");
@@ -545,7 +543,7 @@ describe("updateEvent change notices", () => {
     await updateEvent(organizer, eventId, changes({ locationDisplay: "Hall" }));
 
     const jobs = await changeJobs();
-    expect(jobs).toHaveLength(2);
+    expect(jobs).toHaveLength(1);
     expect(jobs.every((j) => j.delayed)).toBe(true);
   });
 
@@ -560,7 +558,7 @@ describe("updateEvent change notices", () => {
     );
     await updateEvent(organizer, eventId, changes({ locationDisplay: "Hall" }));
 
-    expect(await changeJobs()).toHaveLength(4);
+    expect(await changeJobs()).toHaveLength(2);
   });
 });
 

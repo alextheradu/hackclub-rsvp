@@ -3,11 +3,9 @@ import { q, sql } from "@/lib/db";
 export async function queueReminders(): Promise<number> {
   return q().exec(sql`
         INSERT INTO outbox (channel, kind, payload, dedupe_key)
-        SELECT c.channel, 'event_reminder', json_build_object('rsvpId', r.id), c.key_prefix || r.id
+        SELECT 'slack', 'event_reminder', json_build_object('rsvpId', r.id), 'slack:event_reminder:' || r.id
         FROM rsvps r
         JOIN events e ON e.id = r.event_id
-        CROSS JOIN (VALUES ('email', 'event_reminder:'), ('slack', 'slack:event_reminder:'))
-          AS c(channel, key_prefix)
         WHERE r.status = 'confirmed'
           AND e.cancelled_at IS NULL
           AND e.starts_at > now()
@@ -25,11 +23,10 @@ export async function queueReminders(): Promise<number> {
 export async function queueFeedbackRequests(): Promise<number> {
   return q().exec(sql`
     INSERT INTO outbox (channel, kind, payload, dedupe_key)
-    SELECT c.channel, 'feedback_request', json_build_object('rsvpId', r.id),
-           'feedback_request:' || c.channel || ':' || r.id
+    SELECT 'slack', 'feedback_request', json_build_object('rsvpId', r.id),
+           'feedback_request:slack:' || r.id
     FROM rsvps r
     JOIN events e ON e.id = r.event_id
-    CROSS JOIN (VALUES ('email'), ('slack')) AS c(channel)
     CROSS JOIN LATERAL (
       SELECT coalesce(e.ends_at, e.starts_at + interval '3 hours') AS ended_at
     ) x

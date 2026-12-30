@@ -2,18 +2,84 @@ import { checkEligibility, type Eligibility } from "@/lib/eligibility";
 import { escapeSlack, inviteToChannel, postDm, SlackError } from "@/lib/slack";
 import { q, sql } from "@/lib/db";
 import { rootDomain } from "@/lib/domain";
-import { broadcastMessage, WANTED_STATUS } from "@/lib/email-sender";
-import {
-  renderEmail,
-  renderOrganizerNotice,
-  SUBS_CANCELLED_NOTE,
-  type EmailKind,
-  isEmailKind,
-} from "@/lib/email-templates";
 import { feedbackUrl } from "@/lib/feedback-token";
 import { formatEventWhen } from "@/lib/format";
 import { eventKey, eventUrl, type EventKind } from "@/lib/slug";
 import type { Sender } from "@/lib/outbox-worker";
+
+type NoticeKind =
+  | "rsvp_confirmed"
+  | "rsvp_waitlisted"
+  | "waitlist_promoted"
+  | "rsvp_removed"
+  | "event_reminder"
+  | "event_cancelled"
+  | "event_changed"
+  | "event_broadcast"
+  | "feedback_request";
+
+// status is what the person's RSVP has to be by the time the DM goes out.
+const NOTICES: Record<
+  NoticeKind,
+  { status: readonly string[]; subject: (title: string, org: string) => string }
+> = {
+  rsvp_confirmed: {
+    status: ["confirmed"],
+    subject: (title) => `You're going to ${title}`,
+  },
+  rsvp_waitlisted: {
+    status: ["waitlisted"],
+    subject: (title) => `You're on the waitlist for ${title}`,
+  },
+  waitlist_promoted: {
+    status: ["confirmed"],
+    subject: (title) => `A spot opened up: you're going to ${title}`,
+  },
+  rsvp_removed: {
+    status: ["cancelled"],
+    subject: (title) => `The organizers removed your RSVP to ${title}`,
+  },
+  event_reminder: {
+    status: ["confirmed"],
+    subject: (title) => `Tomorrow: ${title}`,
+  },
+  event_cancelled: {
+    status: ["confirmed", "waitlisted"],
+    subject: (title) => `Cancelled: ${title}`,
+  },
+  event_changed: {
+    status: ["confirmed", "waitlisted"],
+    subject: (title) => `Updated: ${title}`,
+  },
+  event_broadcast: {
+    status: ["confirmed", "waitlisted"],
+    subject: (title, org) => `Update from ${org}: ${title}`,
+  },
+  feedback_request: {
+    status: ["confirmed"],
+    subject: (title) => `How was ${title}?`,
+  },
+};
+
+// Added to a program's cancellation notice: people who joined its events
+// get this one message instead of one per event.
+const SUBS_CANCELLED_NOTE =
+  "The events under it are cancelled too, so any RSVPs you made to those no longer apply either.";
+
+function isNoticeKind(kind: string): kind is NoticeKind {
+  return Object.hasOwn(NOTICES, kind);
+}
+
+// A broadcast without its text can never be sent, so fail it for good.
+function broadcastMessage(
+  kind: NoticeKind,
+  payload: Record<string, unknown>,
+): string | undefined {
+  if (kind !== "event_broadcast") return undefined;
+  if (typeof payload.message !== "string" || !payload.message)
+    throw new SlackError("event_broadcast_missing_message", false);
+  return payload.message;
+}
 
 export type SlackDeps = {
   postDm: (slackId: string, text: string, blocks?: unknown[]) => Promise<void>;
@@ -43,7 +109,6 @@ type SlackRow = {
   slack_channel_id: string | null;
   requires_verification: boolean;
   org_name: string;
-  email: string | null;
   location_display: string | null;
   online_url: string | null;
   parent_slug: string | null;
@@ -55,7 +120,7 @@ async function loadRsvp(rsvpId: unknown): Promise<SlackRow | undefined> {
     SELECT r.status, r.notifications_enabled, u.slack_id,
            e.slug, e.kind, e.title, e.starts_at, e.ends_at, e.timezone,
            e.cancelled_at, e.slack_channel_id, e.requires_verification,
-           o.name AS org_name, u.email, e.location_display, e.online_url,
+           o.name AS org_name, e.location_display, e.online_url,
            p.slug AS parent_slug,
            EXISTS (SELECT 1 FROM events s WHERE s.parent_id = e.id) AS has_subs
     FROM rsvps r
@@ -88,30 +153,30 @@ async function sendInvite(
 }
 
 async function sendDm(
-  kind: EmailKind,
+  kind: NoticeKind,
   row: SlackRow,
   payload: Record<string, unknown>,
   deps: SlackDeps,
 ): Promise<void> {
   if (!row.slack_id || !row.notifications_enabled) return;
   if (row.cancelled_at && kind !== "event_cancelled") return;
-  if (!WANTED_STATUS[kind].includes(row.status)) return;
+  if (!NOTICES[kind].status.includes(row.status)) return;
+  // A paused queue can hold a reminder past the event it is about.
+  if (kind === "event_reminder" && row.starts_at && row.starts_at <= new Date())
+    return;
 
   // Always the hackclub.rsvp address, even when the event has a custom
   // domain: Slack only unfurls links on our own domain, and the unfurl is
   // what carries the inline RSVP button.
   const url = eventUrl({ ...row, parentSlug: row.parent_slug }, rootDomain());
   const when = formatEventWhen(row.starts_at, row.ends_at, row.timezone);
-  const mail = renderEmail(kind, {
-    name: null,
-    eventTitle: escapeSlack(row.title),
-    orgName: escapeSlack(row.org_name),
-    when,
-    url,
-  });
+  const subject = NOTICES[kind].subject(
+    escapeSlack(row.title),
+    escapeSlack(row.org_name),
+  );
   if (kind === "feedback_request") {
     const web = feedbackUrl(Number(payload.rsvpId));
-    const text = `*${mail.subject}*\nTell the organizers how it went.`;
+    const text = `*${subject}*\nTell the organizers how it went.`;
     return deps.postDm(row.slack_id, `${text}\n${web}`, [
       { type: "section", text: { type: "mrkdwn", text } },
       {
@@ -139,19 +204,18 @@ async function sendDm(
       ? SUBS_CANCELLED_NOTE
       : undefined);
   const body = message ? `${escapeSlack(message)}\n` : "";
-  // Without an email this DM is all they get, and the page may be blocked
-  // for them, so it says when and where. As in the email, the link is only
-  // for people who are going.
+  // This DM is all they get, and the page may be blocked for them, so it says
+  // when and where. The link is only for people who are going.
   const online =
     row.online_url && (row.status === "confirmed" ? row.online_url : "Online");
   const details =
-    row.email || kind === "event_cancelled" || kind === "rsvp_removed"
+    kind === "event_cancelled" || kind === "rsvp_removed"
       ? ""
       : [when, row.location_display, online]
           .filter((part) => part !== null)
           .map((part) => `${escapeSlack(part)}\n`)
           .join("");
-  await deps.postDm(row.slack_id, `*${mail.subject}*\n${body}${details}${url}`);
+  await deps.postDm(row.slack_id, `*${subject}*\n${body}${details}${url}`);
 }
 
 async function sendOrganizerInvite(
@@ -191,15 +255,46 @@ async function sendOrganizerAdded(
     WHERE o.event_id = ${payload.eventId} AND o.user_id = ${payload.userId}`);
   if (!row?.slack_id) return;
   const url = `https://${rootDomain()}/dashboard/events/${eventKey({ slug: row.slug, parentSlug: row.parent_slug })}`;
-  const notice = renderOrganizerNotice({
-    name: null,
-    eventTitle: escapeSlack(row.title),
-    adderName: row.adder_name && escapeSlack(row.adder_name),
-    url,
-  });
+  const title = escapeSlack(row.title);
+  // Null once that account is gone.
+  const adder = row.adder_name
+    ? escapeSlack(row.adder_name)
+    : "Another organizer";
   await deps.postDm(
     row.slack_id,
-    `*${notice.subject}*\n${notice.body}\n${url}`,
+    `*You're an organizer of ${title} on hackclub.rsvp*\n${adder} added you as an organizer of ${title}. You can manage it from your dashboard.\n${url}`,
+  );
+}
+
+// Skipped if the domain was removed (or failed) after the warning was queued.
+async function sendDomainExpiring(
+  payload: Record<string, unknown>,
+  deps: SlackDeps,
+): Promise<void> {
+  const row = await q().maybe<{
+    slack_id: string | null;
+    host: string;
+    expires_at: Date;
+    slug: string;
+    kind: EventKind;
+    title: string;
+  }>(sql`
+    SELECT u.slack_id, d.host, d.expires_at, e.slug, e.kind, e.title
+    FROM custom_domains d
+    JOIN events e ON e.id = d.event_id
+    JOIN users u ON u.id = ${payload.userId}
+    WHERE d.id = ${payload.domainId} AND d.status = 'active'`);
+  if (!row?.slack_id) return;
+  const date = row.expires_at.toLocaleDateString("en-US", {
+    dateStyle: "long",
+    timeZone: "UTC",
+  });
+  // Deliberately the hackclub.rsvp address: it is what keeps working after the
+  // custom domain is gone.
+  const url = eventUrl(row, rootDomain());
+  await deps.postDm(
+    row.slack_id,
+    `*${row.host} expires on ${date}*\nCustom domains last 90 days. After that, ${escapeSlack(row.title)} stays up at the link below, and you can add the domain again from its dashboard. If you don't, delete its CNAME record.\n${url}`,
   );
 }
 
@@ -208,10 +303,13 @@ export function slackSender(deps: SlackDeps = REAL): Sender {
     if (job.kind === "organizer_added") {
       return sendOrganizerAdded(job.payload, deps);
     }
+    if (job.kind === "domain_expiring") {
+      return sendDomainExpiring(job.payload, deps);
+    }
     if (job.kind === "organizer_invite") {
       return sendOrganizerInvite(job.payload, deps);
     }
-    if (job.kind !== "channel_invite" && !isEmailKind(job.kind)) {
+    if (job.kind !== "channel_invite" && !isNoticeKind(job.kind)) {
       throw new SlackError(`unknown_kind_${job.kind}`, false);
     }
     const row = await loadRsvp(job.payload.rsvpId);

@@ -233,7 +233,7 @@ async function Settings({ params }: Pick<Props, "params">) {
           {!event.cancelled && (
             <FormRow
               label="Cancel event"
-              hint="Closes RSVPs and emails everyone going or waitlisted. Can't be undone."
+              hint="Closes RSVPs and sends everyone going or waitlisted a Slack DM. Can't be undone."
               inline
             >
               <CancelEventButton

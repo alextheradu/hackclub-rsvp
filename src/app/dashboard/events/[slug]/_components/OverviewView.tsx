@@ -60,7 +60,7 @@ export function OverviewView({
     <div className={styles.overview}>
       {event.cancelled ? (
         <p className={styles.notice} role="status">
-          Cancelled. RSVPs closed, everyone emailed.
+          Cancelled. RSVPs closed, everyone on Slack told.
         </p>
       ) : (
         <section aria-labelledby="share-heading">

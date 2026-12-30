@@ -101,7 +101,7 @@ async function messaged(to?: string, answer?: string) {
   );
   const { rows } = await getPool().query(
     `SELECT (payload->>'rsvpId')::int AS id FROM outbox
-     WHERE channel = 'email' ORDER BY id`,
+     WHERE channel = 'slack' ORDER BY id`,
   );
   return { state, ids: rows.map((row) => row.id) };
 }

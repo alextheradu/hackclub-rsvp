@@ -9,7 +9,7 @@ import {
   vi,
 } from "vitest";
 import { closePool, getPool } from "@/lib/db";
-import { enqueue, type OutboxChannel, type OutboxJob } from "@/lib/outbox";
+import { enqueue, type OutboxJob } from "@/lib/outbox";
 import { runOutboxOnce } from "@/lib/outbox-worker";
 import { SlackError } from "@/lib/slack";
 import { runMigrations } from "../scripts/migrate.mjs";
@@ -38,13 +38,13 @@ async function statuses() {
 describe("runOutboxOnce", () => {
   it("sends due jobs and marks them sent", async () => {
     await enqueue(getPool(), {
-      channel: "email",
+      channel: "slack",
       kind: "rsvp_confirmed",
       payload: { rsvpId: 7 },
     });
     const seen: OutboxJob[] = [];
     const result = await runOutboxOnce({
-      email: async (job) => void seen.push(job),
+      slack: async (job) => void seen.push(job),
     });
     expect(result).toEqual({ sent: 1, retried: 0, dead: 0 });
     expect(seen[0].payload).toEqual({ rsvpId: 7 });
@@ -62,7 +62,7 @@ describe("runOutboxOnce", () => {
       if (++waiting === 3) release();
       await all;
     };
-    expect(await runOutboxOnce({ webhook }, 20, new Map(), true)).toEqual({
+    expect(await runOutboxOnce({ webhook }, 20, true)).toEqual({
       sent: 3,
       retried: 0,
       dead: 0,
@@ -71,34 +71,34 @@ describe("runOutboxOnce", () => {
 
   it("schedules a retry when the sender throws", async () => {
     await enqueue(getPool(), {
-      channel: "email",
+      channel: "slack",
       kind: "rsvp_confirmed",
       payload: {},
     });
     const result = await runOutboxOnce({
-      email: async () => {
-        throw new Error("smtp timeout");
+      slack: async () => {
+        throw new Error("slack timeout");
       },
     });
     expect(result).toEqual({ sent: 0, retried: 1, dead: 0 });
     const [row] = await statuses();
     expect(row.status).toBe("pending");
-    expect(row.last_error).toBe("smtp timeout");
+    expect(row.last_error).toBe("slack timeout");
   });
 
   it("keeps going after one job fails", async () => {
     await enqueue(getPool(), {
-      channel: "email",
+      channel: "slack",
       kind: "a",
       payload: { ok: false },
     });
     await enqueue(getPool(), {
-      channel: "email",
+      channel: "slack",
       kind: "b",
       payload: { ok: true },
     });
     const result = await runOutboxOnce({
-      email: async (job) => {
+      slack: async (job) => {
         if (!job.payload.ok) throw new Error("nope");
       },
     });
@@ -188,77 +188,11 @@ describe("runOutboxOnce", () => {
 
   it("leaves jobs alone when their channel has no sender", async () => {
     await enqueue(getPool(), { channel: "slack", kind: "dm", payload: {} });
-    const result = await runOutboxOnce({ email: async () => {} });
+    const result = await runOutboxOnce({ webhook: async () => {} });
     expect(result).toEqual({ sent: 0, retried: 0, dead: 0 });
     const { rows } = await getPool().query(
       "SELECT attempts, status FROM outbox",
     );
     expect(rows[0]).toEqual({ attempts: 0, status: "pending" });
-  });
-
-  describe("when the mail provider blocks the whole account", () => {
-    const blocked = () => {
-      throw new Error(
-        "Message failed: 550 5.4.6 Unusual sending activity detected.",
-      );
-    };
-
-    async function queue(channel: OutboxChannel, count: number) {
-      for (let i = 0; i < count; i++)
-        await enqueue(getPool(), {
-          channel,
-          kind: "event_changed",
-          payload: {},
-        });
-    }
-
-    it("stops after one try and costs no job an attempt", async () => {
-      await queue("email", 3);
-      await queue("slack", 1);
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      const email = vi.fn(async () => blocked());
-      const slack = vi.fn(async () => {});
-      const paused = new Map<OutboxChannel, number>();
-      try {
-        expect(await runOutboxOnce({ email, slack }, 20, paused)).toEqual({
-          sent: 1,
-          retried: 3,
-          dead: 0,
-        });
-        // Still paused, so the next run doesn't touch the provider.
-        expect(await runOutboxOnce({ email, slack }, 20, paused)).toEqual({
-          sent: 0,
-          retried: 0,
-          dead: 0,
-        });
-        expect(warn).toHaveBeenCalledTimes(1);
-      } finally {
-        warn.mockRestore();
-      }
-      expect(email).toHaveBeenCalledTimes(1);
-      expect(slack).toHaveBeenCalledTimes(1);
-      const { rows } = await getPool().query(
-        "SELECT attempts, status FROM outbox WHERE channel = 'email'",
-      );
-      expect(rows).toEqual(Array(3).fill({ attempts: 0, status: "pending" }));
-    });
-
-    it("sends the waiting jobs once the pause is over", async () => {
-      await queue("email", 2);
-      const paused = new Map<OutboxChannel, number>();
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      try {
-        await runOutboxOnce({ email: async () => blocked() }, 20, paused);
-      } finally {
-        warn.mockRestore();
-      }
-      const waitMs = paused.get("email")! - Date.now();
-      expect(waitMs).toBeGreaterThan(59 * 60_000);
-      expect(waitMs).toBeLessThanOrEqual(60 * 60_000);
-
-      paused.set("email", Date.now() - 1);
-      const result = await runOutboxOnce({ email: async () => {} }, 20, paused);
-      expect(result).toEqual({ sent: 2, retried: 0, dead: 0 });
-    });
   });
 });

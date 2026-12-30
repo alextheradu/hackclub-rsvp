@@ -328,7 +328,7 @@ async function attemptRsvp(
     };
   }
   return {
-    text: `You're going to ${link}! ${hasEmail ? "Check your email for the details." : "We'll DM you the details."}`,
+    text: `You're going to ${link}! We'll DM you the details.`,
   };
 }
 

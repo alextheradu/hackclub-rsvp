@@ -358,10 +358,7 @@ describe("letIn", () => {
     expect(await statusOf(eventId, going)).toBe("confirmed");
     expect(await statusOf(eventId, first)).toBe("waitlisted");
     expect(await capacityOf(eventId)).toBe(2);
-    expect(await promotions()).toEqual([
-      ["email", ids[2]],
-      ["slack", ids[2]],
-    ]);
+    expect(await promotions()).toEqual([["slack", ids[2]]]);
   });
 
   it("adds one spot when two organizers press it at once", async () => {
@@ -372,7 +369,7 @@ describe("letIn", () => {
     ]);
     expect(results.sort()).toEqual([false, true]);
     expect(await capacityOf(eventId)).toBe(2);
-    expect(await promotions()).toHaveLength(2);
+    expect(await promotions()).toHaveLength(1);
   });
 
   it("changes nothing for outsiders, wrong ids or a cancelled event", async () => {
@@ -434,7 +431,7 @@ describe("removeGuest", () => {
     expect(await statuses(eventId)).toEqual(before);
   });
 
-  it("queues one email and one DM telling them, and none when they leave themselves", async () => {
+  it("queues one DM telling them, and none when they leave themselves", async () => {
     const { eventId, organizer, first, ids } = await fullEvent();
     await removeGuest(organizer, eventId, ids[2]);
     await removeGuest(organizer, eventId, ids[2]);
@@ -443,10 +440,7 @@ describe("removeGuest", () => {
       `SELECT channel, payload FROM outbox
        WHERE kind = 'rsvp_removed' ORDER BY channel`,
     );
-    expect(rows).toEqual([
-      { channel: "email", payload: { rsvpId: ids[2] } },
-      { channel: "slack", payload: { rsvpId: ids[2] } },
-    ]);
+    expect(rows).toEqual([{ channel: "slack", payload: { rsvpId: ids[2] } }]);
   });
 
   it("leaves a newer RSVP alone when the page showed the old one", async () => {
@@ -656,18 +650,15 @@ async function linkSlack(userIds: number[]): Promise<void> {
   );
 }
 
-async function outbox(
-  channel = "email",
-): Promise<{ kind: string; rsvpId: number }[]> {
+async function outbox(): Promise<{ kind: string; rsvpId: number }[]> {
   const { rows } = await getPool().query(
-    "SELECT kind, payload FROM outbox WHERE channel = $1 ORDER BY id",
-    [channel],
+    "SELECT kind, payload FROM outbox ORDER BY id",
   );
   return rows.map((r) => ({ kind: r.kind, rsvpId: r.payload.rsvpId }));
 }
 
 describe("rsvp notifications", () => {
-  it("queues a confirmation or waitlist email for each new RSVP", async () => {
+  it("queues a confirmation or waitlist DM for each new RSVP", async () => {
     const { eventId } = await makeEvent({ capacity: 1 });
     const [a, b] = await makeUsers(2);
     const first = await createRsvp(eventId, a);
@@ -693,7 +684,7 @@ describe("rsvp notifications", () => {
     expect(await outbox()).toHaveLength(0);
   });
 
-  it("queues a promotion email for the promoted RSVP", async () => {
+  it("queues a promotion DM for the promoted RSVP", async () => {
     const { eventId } = await makeEvent({ capacity: 1 });
     const [a, b] = await makeUsers(2);
     await createRsvp(eventId, a);
@@ -713,14 +704,14 @@ describe("rsvp notifications", () => {
     const second = await createRsvp(eventId, b);
     const firstId = "id" in first && first.id;
     const secondId = "id" in second && second.id;
-    expect(await outbox("slack")).toEqual([
+    expect(await outbox()).toEqual([
       { kind: "rsvp_confirmed", rsvpId: firstId },
       { kind: "channel_invite", rsvpId: firstId },
       { kind: "rsvp_waitlisted", rsvpId: secondId },
     ]);
 
     await cancelRsvp(eventId, a);
-    expect((await outbox("slack")).slice(-2)).toEqual([
+    expect((await outbox()).slice(-2)).toEqual([
       { kind: "waitlist_promoted", rsvpId: secondId },
       { kind: "channel_invite", rsvpId: secondId },
     ]);
@@ -737,7 +728,7 @@ describe("rsvp notifications", () => {
       [eventId],
     );
     await createRsvp(eventId, b);
-    expect((await outbox("slack")).map((r) => r.kind)).toEqual([
+    expect((await outbox()).map((r) => r.kind)).toEqual([
       "rsvp_confirmed",
       "rsvp_confirmed",
     ]);
@@ -749,7 +740,7 @@ describe("rsvp notifications", () => {
     await linkSlack([a]);
     await createRsvp(eventId, a);
     await createRsvp(eventId, a);
-    expect(await outbox("slack")).toHaveLength(2);
+    expect(await outbox()).toHaveLength(2);
   });
 });
 

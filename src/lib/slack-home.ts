@@ -282,7 +282,7 @@ function cancelButton(event: EventSummary) {
       text: plain(
         notify === 0
           ? "Nobody has RSVPed yet. This can't be undone."
-          : `${notify} ${notify === 1 ? "person gets" : "people get"} a cancellation email. This can't be undone.`,
+          : `Cancels it for ${notify} ${notify === 1 ? "person" : "people"}. Anyone with Slack linked gets a DM. This can't be undone.`,
       ),
       confirm: plain("Yes, cancel it"),
       deny: plain("Keep it"),

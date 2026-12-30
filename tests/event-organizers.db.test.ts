@@ -352,7 +352,7 @@ describe("addOrganizerById", () => {
     const { rows } = await getPool().query(
       "SELECT channel FROM outbox WHERE kind = 'organizer_added' ORDER BY channel",
     );
-    expect(rows.map((r) => r.channel)).toEqual(["email", "slack"]);
+    expect(rows.map((r) => r.channel)).toEqual(["slack"]);
   });
 
   it("clears an invite to their email only once that email is verified", async () => {
@@ -661,13 +661,12 @@ async function queued(kind: string) {
 }
 
 describe("organizer notifications are queued", () => {
-  it("an email and a Slack DM for someone added right away", async () => {
+  it("a Slack DM for someone added right away", async () => {
     const { ada, other } = await seed();
     const sam = await verified("ident!sam", "sam@school.org");
     await addOrganizerById(ada, other, sam);
     const payload = { eventId: other, userId: sam, addedBy: ada };
     expect(await queued("organizer_added")).toEqual([
-      { channel: "email", payload, dedupe_key: null },
       { channel: "slack", payload, dedupe_key: null },
     ]);
   });
@@ -679,31 +678,19 @@ describe("organizer notifications are queued", () => {
       expect(await addOrganizerById(ada, other, sam)).toBe("added");
       await removeOrganizer(ada, other, sam);
     }
-    expect((await queued("organizer_added")).length).toBeLessThanOrEqual(8);
+    expect((await queued("organizer_added")).length).toBeLessThanOrEqual(4);
     const { rows } = await getPool().query(
       "SELECT max(count)::int AS most FROM rate_limits WHERE key LIKE 'organizer-added:%'",
     );
     // Four adds, unless midnight UTC fell in between.
     if (rows[0].most === 4)
-      expect(await queued("organizer_added")).toHaveLength(4);
+      expect(await queued("organizer_added")).toHaveLength(2);
   });
 
-  it("an email for a new invite, once", async () => {
+  it("nothing for an invite: it waits for them to sign in", async () => {
     const { ada, other } = await seed();
-    await addOrganizer(ada, other, "new@school.org");
-    await addOrganizer(ada, other, "NEW@school.org");
-    const { rows } = await getPool().query(
-      "SELECT id FROM event_invites WHERE event_id = $1",
-      [other],
-    );
-    const inviteId = Number(rows[0].id);
-    expect(await queued("organizer_invited")).toEqual([
-      {
-        channel: "email",
-        payload: { inviteId },
-        dedupe_key: `organizer_invited:${inviteId}`,
-      },
-    ]);
+    expect(await addOrganizer(ada, other, "new@school.org")).toBe("invited");
+    expect((await getPool().query("SELECT 1 FROM outbox")).rowCount).toBe(0);
   });
 
   it("nothing for someone who can already manage it", async () => {
@@ -716,7 +703,7 @@ describe("organizer notifications are queued", () => {
     expect(await queued("organizer_added")).toEqual([]);
   });
 
-  it("an email and a Slack DM for each event joined on sign-in", async () => {
+  it("a Slack DM for each event joined on sign-in", async () => {
     const { ada, pat, other, sub } = await seed();
     await getPool().query(
       "INSERT INTO event_invites (event_id, email, invited_by) VALUES ($1, 'sam@school.org', $2), ($3, 'pat@example.com', $2)",
@@ -732,7 +719,6 @@ describe("organizer notifications are queued", () => {
     await acceptInvites(pat);
     const payload = { eventId: other, userId: sam, addedBy: ada };
     expect(await queued("organizer_added")).toEqual([
-      { channel: "email", payload, dedupe_key: null },
       { channel: "slack", payload, dedupe_key: null },
     ]);
   });

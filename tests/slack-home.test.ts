@@ -281,7 +281,7 @@ describe("homeView", () => {
     expect(button?.style).toBe("danger");
     expect(button?.confirm.confirm.text).toBe("Yes, cancel it");
     expect(button?.confirm.text.text).toBe(
-      "3 people get a cancellation email. This can't be undone.",
+      "Cancels it for 3 people. Anyone with Slack linked gets a DM. This can't be undone.",
     );
   });
 

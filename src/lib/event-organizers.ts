@@ -1,4 +1,5 @@
 import { q, sql, withTx, type Queryable } from "@/lib/db";
+import { rootDomain } from "@/lib/domain";
 import { canManageEvent } from "@/lib/events";
 import { enqueue } from "@/lib/outbox";
 import { hit, RATE_LIMIT_MESSAGE } from "@/lib/ratelimit";
@@ -92,13 +93,11 @@ async function queueAdded(
   ] as const)
     if (!(await hit(key, limit, 86400, undefined, db)).allowed) return;
 
-  for (const channel of ["email", "slack"] as const) {
-    await enqueue(db, {
-      channel,
-      kind: "organizer_added",
-      payload: { eventId, userId, addedBy },
-    });
-  }
+  await enqueue(db, {
+    channel: "slack",
+    kind: "organizer_added",
+    payload: { eventId, userId, addedBy },
+  });
 }
 
 async function refuseAdd(
@@ -180,19 +179,10 @@ export async function addOrganizer(
   // The same for every address. Adding people who have an account right away
   // would tell anyone who has one, and then show their name and Slack ID.
   try {
-    return await withTx(async (client) => {
-      const invite = await q(client).one<{ id: string }>(sql`
-        INSERT INTO event_invites (event_id, email, invited_by)
-        VALUES (${eventId}, ${email}, ${userId})
-        RETURNING id`);
-      await enqueue(client, {
-        channel: "email",
-        kind: "organizer_invited",
-        payload: { inviteId: Number(invite.id) },
-        dedupeKey: `organizer_invited:${invite.id}`,
-      });
-      return "invited" as const;
-    });
+    await q().exec(sql`
+      INSERT INTO event_invites (event_id, email, invited_by)
+      VALUES (${eventId}, ${email}, ${userId})`);
+    return "invited";
   } catch (error) {
     // One pending invite per event and email, any case.
     if ((error as { code?: string }).code === "23505") return "already";
@@ -309,7 +299,7 @@ export function addOrganizerMessage(
     case "invited":
       return {
         error: null,
-        done: `Invited ${email}. They join when they open the dashboard signed in with it.`,
+        done: `Invited ${email}. Tell them to sign in at ${rootDomain()} with it.`,
       };
     case "already":
       return error("They're already an organizer or invited.");

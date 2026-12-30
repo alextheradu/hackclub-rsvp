@@ -7,7 +7,7 @@ the one Hack Club rsvp platform to rule them all! if you're running a ysws or an
 
 try it out at [hackclub.rsvp](https://hackclub.rsvp/). if you already have a site, you can [embed an rsvp card](https://hackclub.rsvp/docs#widget) or use the very cool [api](https://hackclub.rsvp/docs).
 
-this is made with Next.js and Postgres. emails are sent thru nodemailer cuz i cant afford 
+this is made with Next.js and Postgres. it doesn't send emails, everyone gets a slack dm instead.
 
 ## how to run this amazing app locally
 
@@ -25,7 +25,7 @@ HCA_REDIRECT_URI=http://localhost:3000/oauth/callback
 
 ```
 
-you can leave the rest blank, they're for emails, slack, uploads, and some other stuff.
+you can leave the rest blank, they're for slack, uploads, and some other stuff.
 
 then, you needa run this:
 ```sh

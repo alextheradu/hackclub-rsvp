@@ -2,7 +2,6 @@ import {
   claimDue,
   markFailed,
   markSent,
-  release,
   type OutboxChannel,
   type OutboxJob,
 } from "@/lib/outbox";
@@ -24,52 +23,25 @@ function isPermanent(error: unknown): boolean {
   );
 }
 
-const PAUSE_MS = 60 * 60 * 1000;
-
-// The provider is refusing the whole account, not this one message, so every
-// other job would fail too and more tries only look worse.
-// shortcut: only knows Zoho's wording, add the new provider's when switching.
-function isAccountBlocked(error: unknown): boolean {
-  return (
-    error instanceof Error && /unusual sending activity/i.test(error.message)
-  );
-}
-
-// paused maps a blocked channel to when it may be tried again. together sends
-// every claimed job at once, so a slow one doesn't hold up the others.
+// together sends every claimed job at once, so a slow one doesn't hold up the
+// others.
 export async function runOutboxOnce(
   senders: Senders,
   limit = 20,
-  paused = new Map<OutboxChannel, number>(),
   together = false,
 ): Promise<RunResult> {
-  const isPaused = (c: OutboxChannel) => (paused.get(c) ?? 0) > Date.now();
   const channels = (Object.keys(senders) as OutboxChannel[]).filter(
-    (c) => senders[c] && !isPaused(c),
+    (c) => senders[c],
   );
   const jobs = await claimDue(limit, channels);
   const result: RunResult = { sent: 0, retried: 0, dead: 0 };
 
   const run = async (job: OutboxJob) => {
-    if (isPaused(job.channel)) {
-      await release(job.id);
-      result.retried++;
-      return;
-    }
     try {
       await senders[job.channel]!(job);
       await markSent(job.id);
       result.sent++;
     } catch (error) {
-      if (isAccountBlocked(error)) {
-        paused.set(job.channel, Date.now() + PAUSE_MS);
-        await release(job.id);
-        result.retried++;
-        console.warn(
-          `outbox: ${job.channel} paused for an hour, the provider blocked the account: ${(error as Error).message.slice(0, 500)}`,
-        );
-        return;
-      }
       const outcome = await markFailed(
         job,
         error,
@@ -120,17 +92,16 @@ function every(intervalMs: number, run: () => Promise<RunResult>) {
 }
 
 // Webhooks go to servers organizers choose, which can be as slow as they
-// like, so they run on their own and never hold up email or Slack.
+// like, so they run on their own and never hold up Slack.
 export function startOutboxWorker(senders: Senders, intervalMs = 10_000): void {
   if (globalForWorker.__outboxTimers) return;
   const { webhook, ...rest } = senders;
-  const paused = new Map<OutboxChannel, number>();
   globalForWorker.__outboxTimers = [
     every(intervalMs, async () => {
       await queueReminders();
       await queueFeedbackRequests();
-      return runOutboxOnce(rest, undefined, paused);
+      return runOutboxOnce(rest);
     }),
-    every(intervalMs, () => runOutboxOnce({ webhook }, 50, paused, true)),
+    every(intervalMs, () => runOutboxOnce({ webhook }, 50, true)),
   ];
 }

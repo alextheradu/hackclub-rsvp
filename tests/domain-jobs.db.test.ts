@@ -354,7 +354,7 @@ describe("expireAndWarn: expiry", () => {
 });
 
 describe("expireAndWarn: warning", () => {
-  it("queues one email per organizer 10 days before expiry", async () => {
+  it("queues one DM per organizer 10 days before expiry", async () => {
     const d = await makeDomain({
       status: "active",
       expiresInDays: 10,
@@ -364,7 +364,7 @@ describe("expireAndWarn: warning", () => {
     const jobs = await warnings();
     expect(jobs).toHaveLength(2);
     for (const job of jobs) {
-      expect(job).toMatchObject({ channel: "email", kind: "domain_expiring" });
+      expect(job).toMatchObject({ channel: "slack", kind: "domain_expiring" });
       expect(job.payload.domainId).toBe(d.id);
       expect(job.dedupe_key).toBe(
         `domain_expiring:${d.id}:${job.payload.userId}`,

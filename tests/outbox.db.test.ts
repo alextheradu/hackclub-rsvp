@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closePool, getPool, withTx } from "@/lib/db";
@@ -27,10 +28,10 @@ afterAll(async () => {
   await closePool();
 });
 
-const ALL = ["email", "slack"] as const satisfies readonly OutboxChannel[];
+const ALL = ["slack", "webhook"] as const satisfies readonly OutboxChannel[];
 
 const job = {
-  channel: "email",
+  channel: "slack",
   kind: "rsvp_confirmed",
   payload: { rsvpId: 1 },
 } as const;
@@ -90,7 +91,9 @@ describe("claimDue", () => {
         payload: { endpointId },
       });
     const turn = async () =>
-      (await claimDue(10, ["webhook"])).map((job) => job.payload.endpointId).sort();
+      (await claimDue(10, ["webhook"]))
+        .map((job) => job.payload.endpointId)
+        .sort();
     expect(await turn()).toEqual([1, 1, 2]);
     expect(await turn()).toEqual([1, 1]);
     expect(await turn()).toEqual([1]);
@@ -123,9 +126,9 @@ describe("claimDue", () => {
 
   it("only claims jobs for the requested channels", async () => {
     await enqueue(getPool(), job);
-    await enqueue(getPool(), { ...job, channel: "slack" });
-    const claimed = await claimDue(10, ["slack"]);
-    expect(claimed.map((j) => j.channel)).toEqual(["slack"]);
+    await enqueue(getPool(), { ...job, channel: "webhook" });
+    const claimed = await claimDue(10, ["webhook"]);
+    expect(claimed.map((j) => j.channel)).toEqual(["webhook"]);
     expect(await claimDue(10, [])).toHaveLength(0);
   });
 
@@ -157,10 +160,10 @@ describe("markSent / markFailed", () => {
   it("schedules a retry with backoff and records the error", async () => {
     await enqueue(getPool(), job);
     const [claimed] = await claimDue(1, ALL);
-    expect(await markFailed(claimed, new Error("smtp down"))).toBe("retry");
+    expect(await markFailed(claimed, new Error("slack down"))).toBe("retry");
     const stored = await row(claimed.id);
     expect(stored.status).toBe("pending");
-    expect(stored.last_error).toBe("smtp down");
+    expect(stored.last_error).toBe("slack down");
     const waitMs = new Date(stored.run_after).getTime() - Date.now();
     expect(waitMs).toBeGreaterThan(20_000);
     expect(waitMs).toBeLessThan(40_000);
@@ -225,7 +228,7 @@ describe("requeueFailed", () => {
   it("puts failed jobs on the given channels back in the queue, fresh", async () => {
     await failed("slack");
     await failed("slack");
-    await failed("email");
+    await failed("webhook");
     expect(await requeueFailed(["slack"])).toBe(2);
     const { rows } = await getPool().query(
       "SELECT channel, status, attempts, last_error, run_after <= now() AS due FROM outbox ORDER BY id",
@@ -246,7 +249,7 @@ describe("requeueFailed", () => {
         due: true,
       },
       {
-        channel: "email",
+        channel: "webhook",
         status: "failed",
         attempts: 3,
         last_error: "boom",
@@ -266,5 +269,30 @@ describe("requeueFailed", () => {
   it("does nothing for an empty channel list", async () => {
     await failed("slack");
     expect(await requeueFailed([])).toBe(0);
+  });
+});
+
+describe("migration 034", () => {
+  it("drops email that never went out, and nothing else", async () => {
+    await getPool().query(`
+      INSERT INTO outbox (channel, kind, payload, status) VALUES
+        ('email', 'k', '{}', 'failed'), ('email', 'k', '{}', 'pending'),
+        ('email', 'k', '{}', 'sent'), ('slack', 'k', '{}', 'failed'),
+        ('slack', 'k', '{}', 'pending'), ('webhook', 'k', '{}', 'failed')`);
+    await getPool().query(
+      readFileSync(
+        resolve(__dirname, "../migrations/034_no_email.sql"),
+        "utf8",
+      ),
+    );
+    const { rows } = await getPool().query(
+      "SELECT channel || ' ' || status AS row FROM outbox ORDER BY id",
+    );
+    expect(rows.map((r) => r.row)).toEqual([
+      "email sent",
+      "slack failed",
+      "slack pending",
+      "webhook failed",
+    ]);
   });
 });

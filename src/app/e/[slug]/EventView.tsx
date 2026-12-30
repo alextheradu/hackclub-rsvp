@@ -185,6 +185,7 @@ async function RsvpSection({
       countdown={theme.showCountdown ? eventCountdown(event, now) : null}
       verifiedOnly={event.requiresVerification}
       muted={summary.muted}
+      reachable={!!user?.slackId}
       questions={event.questions}
       savedAnswers={
         canEdit && summary.myAnswers

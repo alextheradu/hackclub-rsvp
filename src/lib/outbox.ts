@@ -1,7 +1,7 @@
 import { getPool, q, sql, type Queryable } from "@/lib/db";
 import { nextAttemptDelayMs } from "@/lib/outbox-backoff";
 
-export type OutboxChannel = "email" | "slack" | "webhook";
+export type OutboxChannel = "slack" | "webhook";
 
 export type OutboxJob = {
   id: number;
@@ -104,15 +104,6 @@ export async function markFailed(
   return "retry";
 }
 
-// Puts a claimed job back as if it had never been tried.
-export async function release(
-  id: number,
-  db: Queryable = getPool(),
-): Promise<void> {
-  await q(db).exec(sql`
-    UPDATE outbox SET attempts = attempts - 1, run_after = now() WHERE id = ${id}`);
-}
-
 export type DeadJobSummary = {
   channel: OutboxChannel;
   kind: string;
@@ -143,7 +134,7 @@ export async function summarizeDeadJobs(
 }
 
 export function isOutboxChannel(value: string): value is OutboxChannel {
-  return value === "email" || value === "slack" || value === "webhook";
+  return value === "slack" || value === "webhook";
 }
 
 // Retries dead jobs after their cause is fixed (e.g. the bot was missing from a

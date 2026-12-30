@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import { closePool, getPool } from "@/lib/db";
 import type { Eligibility } from "@/lib/eligibility";
+import { verifyFeedbackToken } from "@/lib/feedback-token";
 import type { OutboxJob } from "@/lib/outbox";
 import { cancelRsvp, createRsvp } from "@/lib/rsvps";
 import { SlackError } from "@/lib/slack";
@@ -97,29 +98,33 @@ async function rsvp(eventId: number, userId: number): Promise<number> {
 }
 
 describe("slackSender DMs", () => {
-  it("says when and where only to someone without an email", async () => {
+  it("says when and where, with the link only for people who are going", async () => {
     const { ada, grace, eventId } = await setup({ capacity: 1 });
     await getPool().query(
-      "UPDATE events SET location_display = 'HQ <1>', online_url = 'https://meet.example/x'",
+      `UPDATE events SET location_display = 'HQ <1>', online_url = 'https://meet.example/x',
+              starts_at = '2027-01-15T18:00:00Z'`,
     );
-    await getPool().query("UPDATE users SET email = NULL WHERE id = ANY($1)", [
-      [ada, grace],
-    ]);
     const going = await rsvp(eventId, ada);
     const waiting = await rsvp(eventId, grace);
     const slack = fakeSlack();
     await slackSender(slack.deps)(job("rsvp_confirmed", going));
     await slackSender(slack.deps)(job("rsvp_waitlisted", waiting));
+    expect(slack.dms[0].text).toContain("Jan 15, 2027");
     expect(slack.dms[0].text).toContain("HQ &lt;1&gt;");
     expect(slack.dms[0].text).toContain("https://meet.example/x");
     expect(slack.dms[1].text).toContain("Online");
     expect(slack.dms[1].text).not.toContain("meet.example");
+  });
 
-    await getPool().query("UPDATE users SET email = 'a@x.co' WHERE id = $1", [
-      ada,
-    ]);
-    await slackSender(slack.deps)(job("rsvp_confirmed", going));
-    expect(slack.dms[2].text).not.toContain("HQ");
+  it("drops a reminder that was held up until after the event started", async () => {
+    const { ada, eventId } = await setup();
+    const rsvpId = await rsvp(eventId, ada);
+    const slack = fakeSlack();
+    await slackSender(slack.deps)(job("event_reminder", rsvpId));
+    expect(slack.dms).toHaveLength(1);
+    await getPool().query("UPDATE events SET starts_at = now()");
+    await slackSender(slack.deps)(job("event_reminder", rsvpId));
+    expect(slack.dms).toHaveLength(1);
   });
 
   it("DMs the attendee's Slack ID with the event title and link", async () => {
@@ -308,7 +313,17 @@ describe("slackSender DMs", () => {
     expect(slack.dms).toHaveLength(0);
   });
 
-  it("DMs a feedback request with a button and a web link", async () => {
+  it("does not send a broadcast that lost its text", async () => {
+    const { ada, eventId } = await setup();
+    const rsvpId = await rsvp(eventId, ada);
+    const slack = fakeSlack();
+    await expect(
+      slackSender(slack.deps)(job("event_broadcast", rsvpId)),
+    ).rejects.toThrow("event_broadcast_missing_message");
+    expect(slack.dms).toHaveLength(0);
+  });
+
+  it("DMs a feedback request with a button and a signed web link", async () => {
     vi.stubEnv("SESSION_SECRET", "test-secret");
     const { ada, eventId } = await setup();
     const rsvpId = await rsvp(eventId, ada);
@@ -318,10 +333,42 @@ describe("slackSender DMs", () => {
 
     expect(slack.dms).toHaveLength(1);
     expect(slack.dms[0].text).toContain("How was Hack Night?");
-    expect(slack.dms[0].text).toContain("https://hackclub.rsvp/feedback?t=");
+    const token = slack.dms[0].text.match(
+      /https:\/\/hackclub\.rsvp\/feedback\?t=(\S+)/,
+    )?.[1];
+    expect(token && verifyFeedbackToken(token, "test-secret")).toBe(rsvpId);
     expect(JSON.stringify(slack.dms[0].blocks)).toContain(
       `"action_id":"${FEEDBACK_ACTION_ID}","value":"${rsvpId}"`,
     );
+  });
+
+  it("warns an organizer that a custom domain is about to expire, while it's active", async () => {
+    const { ada, linus, eventId } = await setup({ title: "Hack <Night>" });
+    const { rows } = await getPool().query(
+      `INSERT INTO custom_domains (event_id, host, status, expires_at)
+       VALUES ($1, 'rsvp.ysws.org', 'active', '2027-01-15T12:00:00Z') RETURNING id`,
+      [eventId],
+    );
+    const slack = fakeSlack();
+    const warn = (userId: number) =>
+      slackSender(slack.deps)({
+        ...job("domain_expiring", 0),
+        payload: { domainId: Number(rows[0].id), userId },
+      });
+    await warn(ada);
+    expect(slack.dms).toHaveLength(1);
+    expect(slack.dms[0].slackId).toBe("U0ADA");
+    expect(slack.dms[0].text).toContain(
+      "*rsvp.ysws.org expires on January 15, 2027*",
+    );
+    expect(slack.dms[0].text).toContain("Hack &lt;Night&gt;");
+    // The address that keeps working, not the domain that won't.
+    expect(slack.dms[0].text).toContain("https://hackclub.rsvp/hack-night");
+
+    await warn(linus);
+    await getPool().query("UPDATE custom_domains SET status = 'removed'");
+    await warn(ada);
+    expect(slack.dms).toHaveLength(1);
   });
 
   it("rejects an unknown kind as permanent", async () => {

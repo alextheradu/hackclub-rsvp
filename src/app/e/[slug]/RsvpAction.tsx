@@ -40,6 +40,8 @@ type Props = {
   countdown: string | null;
   verifiedOnly: boolean;
   muted: boolean;
+  // False without a linked Slack account: DMs are the only way we tell people.
+  reachable: boolean;
   questions: Question[];
   // The person's answers as form values, or null when they can't edit them.
   savedAnswers: Record<string, string> | null;
@@ -161,7 +163,7 @@ function MuteButton({ muted }: { muted: boolean }) {
       className={styles.action}
       disabled={status.pending}
       aria-busy={status.pending}
-      title="Emails and Slack DMs about this event"
+      title="Slack DMs about this event"
     >
       {muted ? "Unmute updates" : "Mute updates"}
     </button>
@@ -184,6 +186,7 @@ export function RsvpAction({
   countdown,
   verifiedOnly,
   muted,
+  reachable,
   questions,
   savedAnswers,
   title,
@@ -400,7 +403,7 @@ export function RsvpAction({
             </form>
           </details>
         )}
-        {mine && (
+        {mine && reachable && (
           // Turns notifications on when muted, off when not.
           <form action={notificationsAction.bind(null, slug, sub, muted)}>
             <MuteButton muted={muted} />
@@ -426,6 +429,12 @@ export function RsvpAction({
       {mine && edit.savedAt && !edit.message && (
         <p className={styles.note} role="status">
           Answers saved.
+        </p>
+      )}
+      {mine && !reachable && (
+        <p className={styles.note}>
+          No Slack linked, so we can&apos;t message you. Check back here for
+          changes.
         </p>
       )}
       {mine && leavingEndsSubs && (

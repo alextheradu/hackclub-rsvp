@@ -190,7 +190,7 @@ export async function openOrganizersModal(
           elements: [
             {
               type: "mrkdwn",
-              text: `<${settings}|Invite by email or remove people in the dashboard>`,
+              text: `<${settings}|Add by email or remove people in the dashboard>`,
             },
           ],
         },
@@ -488,7 +488,7 @@ export function messageView(event: PublicEvent, recipients: number) {
           placeholder: plain("Doors open at 6. Bring a laptop and a charger!"),
         },
         {
-          hint: `Goes to ${people} by email and Slack DM, minus anyone who muted the event.`,
+          hint: `Goes to ${people} by Slack DM, minus anyone who muted the event or has no Slack linked.`,
         },
       ),
     ],

@@ -421,10 +421,10 @@ describe("messageView", () => {
 
   it("says how many people it goes to", () => {
     expect(json).toContain(
-      "Goes to 3 people by email and Slack DM, minus anyone who muted the event.",
+      "Goes to 3 people by Slack DM, minus anyone who muted the event or has no Slack linked.",
     );
     expect(JSON.stringify(messageView(COUNTERSPELL, 1))).toContain(
-      "Goes to 1 person by email",
+      "Goes to 1 person by Slack DM",
     );
   });
 

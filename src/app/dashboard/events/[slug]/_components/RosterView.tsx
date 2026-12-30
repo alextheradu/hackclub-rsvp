@@ -330,8 +330,8 @@ export function RosterView({
               <div className={styles.composeHead}>
                 <p className={styles.composeTitle}>New message</p>
                 <Hint>
-                  Sent by email and Slack DM, skipping anyone who muted this
-                  event. Up to 3 a day.
+                  Sent by Slack DM, skipping anyone who muted this event or has
+                  no Slack linked. Up to 3 a day.
                 </Hint>
               </div>
               <BroadcastForm slug={key} recipients={recipients} />

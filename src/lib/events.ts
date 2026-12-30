@@ -651,16 +651,15 @@ export async function queueBroadcast(
 
     const recipients = await db.exec(sql`
       INSERT INTO outbox (channel, kind, payload, dedupe_key)
-      SELECT c.channel, 'event_broadcast',
+      SELECT 'slack', 'event_broadcast',
              json_build_object('rsvpId', r.id, 'message', ${message}::text),
-             'event_broadcast:' || ${randomUUID()}::text || ':' || c.channel || ':' || r.id
+             'event_broadcast:' || ${randomUUID()}::text || ':' || r.id
       FROM rsvps r
-      CROSS JOIN (VALUES ('email'), ('slack')) AS c(channel)
       WHERE r.event_id = ${eventId} AND r.status = ANY(${statuses}::text[])
         AND (${answered?.questionId ?? null}::text IS NULL
           OR r.answers->>${answered?.questionId ?? null}::text = ${answered?.answer ?? null}::text)
-      ORDER BY r.id, c.channel`);
-    return { ok: true as const, recipients: recipients / 2 };
+      ORDER BY r.id`);
+    return { ok: true as const, recipients };
   });
 }
 
@@ -692,17 +691,16 @@ export async function cancelEvent(
     // about the program, not once more for each sub-RSVP they joined.
     await db.exec(sql`
       INSERT INTO outbox (channel, kind, payload, dedupe_key)
-      SELECT c.channel, 'event_cancelled', json_build_object('rsvpId', r.id), c.key_prefix || r.id
+      SELECT 'slack', 'event_cancelled', json_build_object('rsvpId', r.id),
+             'slack:event_cancelled:' || r.id
       FROM rsvps r
-      CROSS JOIN (VALUES ('email', 'event_cancelled_'), ('slack', 'slack:event_cancelled:'))
-        AS c(channel, key_prefix)
       WHERE r.event_id = ANY(${cancelled.map((row) => row.id)}::bigint[])
         AND r.status IN ('confirmed', 'waitlisted')
         AND (r.event_id = ${eventId} OR NOT EXISTS (
           SELECT 1 FROM rsvps mine
           WHERE mine.event_id = ${eventId} AND mine.user_id = r.user_id
             AND mine.status IN ('confirmed', 'waitlisted')))
-      ORDER BY r.id, c.channel
+      ORDER BY r.id
       ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`);
     return "ok";
   });
@@ -743,19 +741,18 @@ async function queueChangeNotices(
     return false;
   await db.exec(sql`
     INSERT INTO outbox (channel, kind, payload, dedupe_key, run_after)
-    SELECT c.channel, 'event_changed', json_build_object('rsvpId', r.id),
-           'event_changed:' || c.channel || ':' || r.id || ':' ||
+    SELECT 'slack', 'event_changed', json_build_object('rsvpId', r.id),
+           'event_changed:slack:' || r.id || ':' ||
              (extract(epoch FROM clock_timestamp()) * 1000)::bigint,
            now() + ${CHANGE_NOTICE_DELAY}::interval
     FROM rsvps r
-    CROSS JOIN (VALUES ('email'), ('slack')) AS c(channel)
     WHERE r.event_id = ${eventId} AND r.status IN ('confirmed', 'waitlisted')
       AND NOT EXISTS (
         SELECT 1 FROM outbox o
         WHERE o.kind = 'event_changed' AND o.status = 'pending'
-          AND o.attempts = 0 AND o.channel = c.channel
+          AND o.attempts = 0 AND o.channel = 'slack'
           AND (o.payload->>'rsvpId')::bigint = r.id)
-    ORDER BY r.id, c.channel
+    ORDER BY r.id
     ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`);
   return true;
 }

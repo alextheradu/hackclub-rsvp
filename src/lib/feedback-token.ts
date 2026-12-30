@@ -10,7 +10,7 @@ function mac(secret: string, body: string): Buffer {
 }
 
 // Lets whoever holds the link answer for this one RSVP, with no sign-in,
-// for 30 days. It goes out in the post-event email.
+// for 30 days. It goes out in the post-event DM.
 export function signFeedbackToken(
   rsvpId: number,
   secret: string,

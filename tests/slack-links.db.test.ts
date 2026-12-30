@@ -380,6 +380,7 @@ describe("rsvpFromSlack", () => {
     const text = await rsvpFromSlack("U0ADA", String(eventId), undefined, ROOT);
     expect(text).toContain("You're going to");
     expect(text).toContain("Hack Night");
+    expect(text).toContain("We'll DM you the details.");
     const { rows } = await getPool().query(
       "SELECT user_id, status, ref FROM rsvps",
     );
@@ -394,7 +395,7 @@ describe("rsvpFromSlack", () => {
     const { rows } = await getPool().query(
       "SELECT channel, kind FROM outbox ORDER BY id",
     );
-    expect(rows).toContainEqual({ channel: "email", kind: "rsvp_confirmed" });
+    expect(rows).toContainEqual({ channel: "slack", kind: "rsvp_confirmed" });
   });
 
   it("puts people on the waitlist when the event is full", async () => {

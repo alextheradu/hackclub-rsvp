@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { escapeHtml } from "@/lib/email-templates";
+import { escapeHtml } from "@/lib/escape-html";
 import { customReturnTo, handoffUrl } from "@/lib/handoff";
 import { activeCustomReturnTo } from "@/lib/host-cache";
 import { clientIp, hit, tooManyRequests } from "@/lib/ratelimit";

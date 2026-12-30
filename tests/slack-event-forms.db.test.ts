@@ -330,7 +330,7 @@ describe("submitEditEventView", () => {
       ),
     ).toEqual({
       ok: true,
-      saved: "Saved. 1 person moved off the waitlist and got an email.",
+      saved: "Saved. 1 person moved off the waitlist.",
     });
   });
 
@@ -401,7 +401,7 @@ describe("openMessageModal", () => {
     const view = popup(slack);
     expect(view).toContain('"callback_id":"home_message"');
     expect(view).toContain(`"private_metadata":"${eventId}"`);
-    expect(view).toContain("Goes to 2 people by email");
+    expect(view).toContain("Goes to 2 people by Slack DM");
   });
 
   it("won't open for another org's event or a junk id", async () => {
@@ -658,7 +658,7 @@ describe("submitMessageView", () => {
     expect(
       await submitMessageView("U0ADA", messageSubmit(eventId, "Doors at 6")),
     ).toEqual({ ok: true, done: "Sending to 2 people." });
-    expect(await queuedMessages()).toBe(4);
+    expect(await queuedMessages()).toBe(2);
   });
 
   it("puts an error under the message box", async () => {

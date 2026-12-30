@@ -48,6 +48,7 @@ const html = (
       countdown: null,
       verifiedOnly: false,
       muted: false,
+      reachable: true,
       questions,
       savedAnswers,
       title: "Party",
@@ -95,6 +96,24 @@ describe("RsvpAction once it's over", () => {
         /left|going|^Ended$|closed|calendar|Cancel|Leave|Mute/m,
       );
     }
+  });
+});
+
+describe("RsvpAction for someone without Slack", () => {
+  const NOTE = "No Slack linked, so we can&#x27;t message you.";
+
+  it("says they won't hear from us, instead of offering to mute it", () => {
+    for (const state of ["confirmed", "waitlisted"] as const) {
+      const out = html(state, null, { reachable: false });
+      expect(out).toContain(NOTE);
+      expect(out).not.toContain("Mute updates");
+      expect(html(state)).not.toContain(NOTE);
+      expect(html(state)).toContain("Mute updates");
+    }
+  });
+
+  it("only once they're in", () => {
+    expect(html("open", null, { reachable: false })).not.toContain(NOTE);
   });
 });
 

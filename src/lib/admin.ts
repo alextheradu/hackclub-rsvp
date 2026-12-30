@@ -234,7 +234,7 @@ export async function outboxCounts(): Promise<OutboxCount[]> {
     SELECT c.channel,
            count(o.id) FILTER (WHERE o.status = 'pending')::int AS pending,
            count(o.id) FILTER (WHERE o.status = 'failed')::int AS failed
-    FROM (VALUES ('email'), ('slack'), ('webhook')) AS c(channel)
+    FROM (VALUES ('slack'), ('webhook')) AS c(channel)
     LEFT JOIN outbox o ON o.channel = c.channel AND o.status <> 'sent'
     GROUP BY c.channel
     ORDER BY c.channel`);

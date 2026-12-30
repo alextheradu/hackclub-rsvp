@@ -43,7 +43,7 @@ export function CancelEventButton({ slug, notifyCount }: Props) {
       <p className={styles.confirmText}>
         {notifyCount === 0
           ? "Nobody has RSVPed yet. This can't be undone."
-          : `${notifyCount} ${notifyCount === 1 ? "person gets" : "people get"} a cancellation email. This can't be undone.`}
+          : `Cancels it for ${notifyCount} ${notifyCount === 1 ? "person" : "people"}. Anyone with Slack linked gets a DM. This can't be undone.`}
       </p>
       {state.error && (
         <p className={styles.error} role="alert">

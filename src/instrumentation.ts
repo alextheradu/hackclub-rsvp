@@ -2,13 +2,9 @@ export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   if (!process.env.DATABASE_URL) return;
   const { startOutboxWorker } = await import("@/lib/outbox-worker");
-  const { createSmtpTransport, smtpConfigured } = await import("@/lib/mail");
-  const { emailSender } = await import("@/lib/email-sender");
   const { slackSender } = await import("@/lib/slack-sender");
   const { webhookSender } = await import("@/lib/webhook-sender");
 
-  if (!smtpConfigured())
-    console.warn("outbox: SMTP not configured, emails will wait in the queue");
   if (!process.env.SLACK_BOT_TOKEN)
     console.warn(
       "outbox: SLACK_BOT_TOKEN not configured, Slack messages will wait in the queue",
@@ -16,7 +12,7 @@ export async function register() {
   try {
     const { isOutboxChannel, requeueFailed, summarizeDeadJobs } =
       await import("@/lib/outbox");
-    // One-off: set OUTBOX_RETRY_FAILED=slack (or email,slack), deploy, then
+    // One-off: set OUTBOX_RETRY_FAILED=slack (or slack,webhook), deploy, then
     // remove it. Lets dead jobs be retried without database access.
     const retry = (process.env.OUTBOX_RETRY_FAILED ?? "")
       .split(",")
@@ -72,9 +68,6 @@ export async function register() {
     );
   }
   startOutboxWorker({
-    email: smtpConfigured()
-      ? emailSender(createSmtpTransport(), process.env.MAIL_FROM!)
-      : undefined,
     slack: process.env.SLACK_BOT_TOKEN ? slackSender() : undefined,
     webhook: webhookSender(),
   });

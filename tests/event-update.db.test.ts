@@ -82,7 +82,7 @@ describe("updateEventFromValues", () => {
     });
     expect(result).toEqual({
       ok: true,
-      saved: "Saved. 1 person moved off the waitlist and got an email.",
+      saved: "Saved. 1 person moved off the waitlist.",
     });
   });
 

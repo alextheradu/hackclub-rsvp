@@ -44,25 +44,19 @@ async function setup(
 }
 
 describe("queueReminders", () => {
-  it("queues one email and one Slack reminder for an event starting within 24 hours", async () => {
+  it("queues one reminder for an event starting within 24 hours", async () => {
     await setup("12 hours");
-    expect(await queueReminders()).toBe(2);
+    expect(await queueReminders()).toBe(1);
     expect(await queueReminders()).toBe(0);
   });
 
-  it("queues email and Slack jobs pointing at the rsvp", async () => {
+  it("queues a Slack job pointing at the rsvp", async () => {
     const { rsvpId } = await setup("12 hours");
     await queueReminders();
     const { rows } = await getPool().query(
       "SELECT channel, kind, payload, status FROM outbox ORDER BY channel",
     );
     expect(rows).toEqual([
-      {
-        channel: "email",
-        kind: "event_reminder",
-        payload: { rsvpId },
-        status: "pending",
-      },
       {
         channel: "slack",
         kind: "event_reminder",
@@ -120,15 +114,14 @@ describe("queueFeedbackRequests", () => {
     return ctx;
   }
 
-  it("queues one email and one Slack request once, after the event ends", async () => {
+  it("queues one request, after the event ends", async () => {
     const { rsvpId } = await ended("-5 hours", { endsIn: "-1 hour" });
-    expect(await queueFeedbackRequests()).toBe(2);
+    expect(await queueFeedbackRequests()).toBe(1);
     expect(await queueFeedbackRequests()).toBe(0);
     const { rows } = await getPool().query(
       "SELECT channel, kind, payload FROM outbox ORDER BY channel",
     );
     expect(rows).toEqual([
-      { channel: "email", kind: "feedback_request", payload: { rsvpId } },
       { channel: "slack", kind: "feedback_request", payload: { rsvpId } },
     ]);
   });
@@ -150,7 +143,7 @@ describe("queueFeedbackRequests", () => {
        UPDATE events SET parent_id = (SELECT id FROM program) WHERE id = $1`,
       [eventId],
     );
-    expect(await queueFeedbackRequests()).toBe(2);
+    expect(await queueFeedbackRequests()).toBe(1);
   });
 
   it("treats an in-person event with no end as over 3 hours after it starts", async () => {
@@ -160,7 +153,7 @@ describe("queueFeedbackRequests", () => {
     await getPool().query(
       "UPDATE events SET starts_at = now() - interval '4 hours'",
     );
-    expect(await queueFeedbackRequests()).toBe(2);
+    expect(await queueFeedbackRequests()).toBe(1);
   });
 
   it("skips events that ended more than 2 days ago", async () => {

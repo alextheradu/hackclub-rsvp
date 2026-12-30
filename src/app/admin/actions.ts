@@ -63,7 +63,7 @@ export async function leaveEventAction(formData: FormData): Promise<void> {
 }
 
 // Same as an organizer cancelling: the event stays, everyone going or
-// waitlisted gets a cancellation email and DM.
+// waitlisted gets a cancellation DM.
 export async function cancelEventAdminAction(
   formData: FormData,
 ): Promise<void> {

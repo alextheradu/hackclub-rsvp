@@ -38,13 +38,13 @@ async function EventRows({ searchParams }: Pick<Props, "searchParams">) {
         <button type="submit" className={`${buttons.btn} ${buttons.ghost}`}>
           Search
         </button>
-          <Hint>
-            Manage adds you to the event&apos;s org as an admin, so its
-            dashboard, roster and settings open as usual; Leave undoes that.
-            Cancel emails everyone going. Delete removes the event, its RSVPs
-            and its custom domain for good; for a YSWS, the events under it
-            too. Shows the newest 200.
-          </Hint>
+        <Hint>
+          Manage adds you to the event&apos;s org as an admin, so its dashboard,
+          roster and settings open as usual; Leave undoes that. Cancel DMs
+          everyone going. Delete removes the event, its RSVPs and its custom
+          domain for good; for a YSWS, the events under it too. Shows the newest
+          200.
+        </Hint>
       </form>
 
       {events.length === 0 ? (

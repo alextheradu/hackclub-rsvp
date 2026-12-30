@@ -1,5 +1,13 @@
 import { resolve } from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import {
   adminStats,
   deleteEventForever,
@@ -143,8 +151,8 @@ describe("adminStats and outboxCounts", () => {
     await makeEvent("hack-night", "Hack Night");
     await getPool().query(
       `INSERT INTO outbox (channel, kind, payload, status)
-       VALUES ('email', 'x', '{}', 'failed'), ('slack', 'x', '{}', 'pending'),
-              ('email', 'x', '{}', 'sent')`,
+       VALUES ('webhook', 'x', '{}', 'failed'), ('slack', 'x', '{}', 'pending'),
+              ('webhook', 'x', '{}', 'sent')`,
     );
 
     expect(await adminStats()).toMatchObject({
@@ -155,9 +163,8 @@ describe("adminStats and outboxCounts", () => {
       outboxFailed: 1,
     });
     expect(await outboxCounts()).toEqual([
-      { channel: "email", pending: 0, failed: 1 },
       { channel: "slack", pending: 1, failed: 0 },
-      { channel: "webhook", pending: 0, failed: 0 },
+      { channel: "webhook", pending: 0, failed: 1 },
     ]);
   });
 });

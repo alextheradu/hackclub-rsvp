@@ -12,7 +12,7 @@ describe("addOrganizerMessage", () => {
     });
     expect(addOrganizerMessage("invited", email)).toEqual({
       error: null,
-      done: "Invited sam@school.org. They join when they open the dashboard signed in with it.",
+      done: "Invited sam@school.org. Tell them to sign in at hackclub.rsvp with it.",
     });
   });
 

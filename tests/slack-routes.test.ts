@@ -350,7 +350,7 @@ describe("POST /api/slack/interactivity", () => {
   });
 
   it("shows a longer save note in the form", async () => {
-    const note = "Saved. 1 person moved off the waitlist and got an email.";
+    const note = "Saved. 1 person moved off the waitlist.";
     editResult.value = { ok: true, saved: note };
     const res = await interactivity(
       request("/api/slack/interactivity", editSubmit()),

@@ -54,10 +54,9 @@ async function isCancelled(eventId: number): Promise<boolean> {
   return rows[0].cancelled_at !== null;
 }
 
-async function cancellationEmails(channel = "email"): Promise<number[]> {
+async function notices(): Promise<number[]> {
   const { rows } = await getPool().query(
-    "SELECT payload FROM outbox WHERE kind = 'event_cancelled' AND channel = $1 ORDER BY id",
-    [channel],
+    "SELECT payload FROM outbox WHERE kind = 'event_cancelled' ORDER BY id",
   );
   return rows.map((row) => Number(row.payload.rsvpId));
 }
@@ -88,7 +87,7 @@ describe("cancelEvent", () => {
     expect(await cancelEvent(organizer, 999999)).toBe("not_member");
   });
 
-  it("emails every confirmed and waitlisted attendee once", async () => {
+  it("tells every confirmed and waitlisted attendee once", async () => {
     const { organizer, eventId } = await setup(1);
     const ada = await makeUser("ada");
     const bob = await makeUser("bob");
@@ -97,28 +96,13 @@ describe("cancelEvent", () => {
 
     await cancelEvent(organizer, eventId);
 
-    expect(await cancellationEmails()).toEqual([
+    expect(await notices()).toEqual([
       await rsvpId(eventId, ada),
       await rsvpId(eventId, bob),
     ]);
   });
 
-  it("queues a Slack DM for every confirmed and waitlisted attendee too", async () => {
-    const { organizer, eventId } = await setup(1);
-    const ada = await makeUser("ada");
-    const bob = await makeUser("bob");
-    await createRsvp(eventId, ada);
-    await createRsvp(eventId, bob);
-
-    await cancelEvent(organizer, eventId);
-
-    expect(await cancellationEmails("slack")).toEqual([
-      await rsvpId(eventId, ada),
-      await rsvpId(eventId, bob),
-    ]);
-  });
-
-  it("does not email people who already cancelled their rsvp", async () => {
+  it("does not message people who already cancelled their rsvp", async () => {
     const { organizer, eventId } = await setup();
     const ada = await makeUser("ada");
     await createRsvp(eventId, ada);
@@ -126,10 +110,10 @@ describe("cancelEvent", () => {
 
     await cancelEvent(organizer, eventId);
 
-    expect(await cancellationEmails()).toEqual([]);
+    expect(await notices()).toEqual([]);
   });
 
-  it("does not email attendees of other events", async () => {
+  it("does not message attendees of other events", async () => {
     const { organizer, orgId, eventId } = await setup();
     const other = await getPool().query(
       `INSERT INTO events (published_at, org_id, slug, title, starts_at, kind)
@@ -141,7 +125,7 @@ describe("cancelEvent", () => {
 
     await cancelEvent(organizer, eventId);
 
-    expect(await cancellationEmails()).toEqual([]);
+    expect(await notices()).toEqual([]);
   });
 
   it("returns already_cancelled the second time and sends nothing new", async () => {
@@ -151,7 +135,7 @@ describe("cancelEvent", () => {
 
     expect(await cancelEvent(organizer, eventId)).toBe("ok");
     expect(await cancelEvent(organizer, eventId)).toBe("already_cancelled");
-    expect(await cancellationEmails()).toHaveLength(1);
+    expect(await notices()).toHaveLength(1);
   });
 
   it("blocks new rsvps once cancelled", async () => {
@@ -196,10 +180,7 @@ describe("cancelEvent on a program with sub-RSVPs", () => {
 
     await cancelEvent(organizer, eventId);
 
-    expect(await cancellationEmails()).toEqual([await rsvpId(eventId, ada)]);
-    expect(await cancellationEmails("slack")).toEqual([
-      await rsvpId(eventId, ada),
-    ]);
+    expect(await notices()).toEqual([await rsvpId(eventId, ada)]);
   });
 
   it("still tells someone who only joined sub-RSVPs, for each one", async () => {
@@ -215,7 +196,7 @@ describe("cancelEvent on a program with sub-RSVPs", () => {
 
     await cancelEvent(organizer, eventId);
 
-    expect((await cancellationEmails()).sort()).toEqual(
+    expect((await notices()).sort()).toEqual(
       [
         await rsvpId(kickoff, bob),
         await rsvpId(workshop, bob),
@@ -229,10 +210,10 @@ describe("cancelEvent on a program with sub-RSVPs", () => {
     const ada = await makeUser("ada");
     await createRsvp(kickoff, ada);
     await cancelEvent(organizer, kickoff);
-    expect(await cancellationEmails()).toHaveLength(1);
+    expect(await notices()).toHaveLength(1);
 
     await cancelEvent(organizer, eventId);
-    expect(await cancellationEmails()).toHaveLength(1);
+    expect(await notices()).toHaveLength(1);
   });
 
   it("leaves the program and its other sub-RSVPs alone when one sub-RSVP is cancelled", async () => {

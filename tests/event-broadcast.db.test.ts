@@ -64,7 +64,7 @@ describe("broadcastToAttendees", () => {
     expect(
       await broadcastToAttendees(organizer, eventId, "Doors at 6"),
     ).toEqual({ ok: true, done: "Sending to 2 people." });
-    expect(await queued()).toBe(4);
+    expect(await queued()).toBe(2);
   });
 
   it("says when nobody has RSVPed yet", async () => {
@@ -83,7 +83,7 @@ describe("broadcastToAttendees", () => {
     expect(
       await broadcastToAttendees(organizer, eventId, "Soon", ["waitlisted"]),
     ).toEqual({ ok: true, done: "Sending to 1 person." });
-    expect(await queued()).toBe(2);
+    expect(await queued()).toBe(1);
     await getPool().query("UPDATE rsvps SET status = 'confirmed'");
     expect(
       await broadcastToAttendees(organizer, eventId, "Soon", ["waitlisted"]),

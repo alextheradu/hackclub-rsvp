@@ -92,7 +92,7 @@ export function parseEventChanges(
     field,
   });
 
-  // One line: it goes into email subjects and texts to people who don't know
+  // One line: it goes into Slack DMs and texts to people who don't know
   // the organizer.
   const title = get("title").replace(/\s+/g, " ");
   if (!title) return fail("title", "Give the event a title.");

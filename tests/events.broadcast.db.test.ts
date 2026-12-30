@@ -72,7 +72,7 @@ describe("queueBroadcast", () => {
     );
   });
 
-  it("queues an email and a Slack job for each confirmed and waitlisted person", async () => {
+  it("queues a DM for each confirmed and waitlisted person", async () => {
     const { organizer, eventId } = await setup(1);
     const [a, b, c] = [
       await makeUser("a"),
@@ -89,11 +89,9 @@ describe("queueBroadcast", () => {
     ).toEqual({ ok: true, recipients: 2 });
 
     const jobs = await broadcastJobs();
-    expect(jobs).toHaveLength(4);
+    expect(jobs).toHaveLength(2);
     expect(jobs.every((j) => j.message === "Doors open at 6!")).toBe(true);
-    expect(new Set(jobs.map((j) => j.channel))).toEqual(
-      new Set(["email", "slack"]),
-    );
+    expect(jobs.every((j) => j.channel === "slack")).toBe(true);
   });
 
   it("reaches only the statuses asked for, never someone who cancelled", async () => {
@@ -220,7 +218,7 @@ describe("queueBroadcast", () => {
     await createRsvp(eventId, await makeUser("a"));
     await queueBroadcast(organizer, eventId, "Same text");
     await queueBroadcast(organizer, eventId, "Same text");
-    expect(await broadcastJobs()).toHaveLength(4);
+    expect(await broadcastJobs()).toHaveLength(2);
   });
 
   it("rejects empty, too long and profane messages without using the budget", async () => {

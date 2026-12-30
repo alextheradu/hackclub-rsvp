@@ -283,6 +283,7 @@ function Preview({
             countdown={theme.showCountdown ? data.countdown : null}
             verifiedOnly={data.verifiedOnly}
             muted={false}
+            reachable
             questions={[]}
             savedAnswers={null}
             title={data.title}

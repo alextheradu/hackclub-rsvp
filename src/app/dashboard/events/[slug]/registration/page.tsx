@@ -179,7 +179,7 @@ async function Registration({ params }: Pick<Props, "params">) {
           <FormRow
             label="Ask for feedback"
             htmlFor="feedbackEnabled"
-            hint="When it ends, people who went get a 1–5 rating form by email and Slack."
+            hint="When it ends, people who went get a 1–5 rating form by Slack DM."
             inline
           >
             <input

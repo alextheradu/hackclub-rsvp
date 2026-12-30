@@ -73,7 +73,8 @@ export async function updateEventFromValues(
   }
   // First: the checks below compare with saved dates, and someone else's draft
   // has to look the same as no event at all.
-  if (!(await canManageEvent(userId, event.id))) return fail("Event not found.");
+  if (!(await canManageEvent(userId, event.id)))
+    return fail("Event not found.");
 
   const parsed = parseEventChanges(values, event.kind);
   if (!parsed.ok) return fail(parsed.error, parsed.field);
@@ -95,9 +96,7 @@ export async function updateEventFromValues(
       "Guests got too many change notices today, so this one wasn't sent. Send them a message if it matters.",
     );
   if (result.promoted > 0)
-    notes.push(
-      `${people(result.promoted)} moved off the waitlist and got an email.`,
-    );
+    notes.push(`${people(result.promoted)} moved off the waitlist.`);
   if (result.invited > 0)
     notes.push(`Inviting ${people(result.invited)} to the Slack channel.`);
   return { ok: true, saved: notes.join(" ") };

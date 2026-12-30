@@ -93,17 +93,10 @@ async function enqueueNotices(
   kind: NoticeKind,
   rsvpId: number,
 ): Promise<void> {
-  const payload = { rsvpId };
-  await enqueue(client, {
-    channel: "email",
-    kind,
-    payload,
-    dedupeKey: `${kind}:${rsvpId}`,
-  });
   await enqueue(client, {
     channel: "slack",
     kind,
-    payload,
+    payload: { rsvpId },
     dedupeKey: `slack:${kind}:${rsvpId}`,
   });
   if (kind === "rsvp_confirmed" || kind === "waitlist_promoted") {
@@ -543,7 +536,7 @@ export async function listMyRsvps(userId: number): Promise<MyRsvp[]> {
   }));
 }
 
-// Mutes every email and DM for this one RSVP. Returns false when the person
+// Mutes every DM for this one RSVP. Returns false when the person
 // has no active RSVP for the event.
 export async function setNotifications(
   eventId: number,

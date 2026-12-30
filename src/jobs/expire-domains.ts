@@ -2,7 +2,7 @@ import type { Cloudflare } from "@/lib/cloudflare";
 import { q, sql, withTx } from "@/lib/db";
 import { enqueue } from "@/lib/outbox";
 
-// AGENTS.md: email the organizer 10 days before a domain expires.
+// AGENTS.md: DM the organizers 10 days before a domain expires.
 const WARN_MS = 10 * 24 * 60 * 60 * 1000;
 
 export type ExpireCloudflare = Pick<Cloudflare, "deleteHostname">;
@@ -46,7 +46,7 @@ async function expire(
   }
 }
 
-// warned_at is claimed in the same transaction as the emails are queued, so
+// warned_at is claimed in the same transaction as the DMs are queued, so
 // a crash can't leave a domain marked warned with nothing sent, and two
 // overlapping runs can't both warn.
 async function warn(now: Date, result: ExpireResult): Promise<void> {
@@ -72,7 +72,7 @@ async function warn(now: Date, result: ExpireResult): Promise<void> {
           ORDER BY user_id`);
         for (const { user_id } of organizers) {
           await enqueue(client, {
-            channel: "email",
+            channel: "slack",
             kind: "domain_expiring",
             payload: { domainId: Number(row.id), userId: Number(user_id) },
             dedupeKey: `domain_expiring:${row.id}:${user_id}`,

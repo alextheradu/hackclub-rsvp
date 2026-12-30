@@ -918,9 +918,10 @@ export default function ApiDocs() {
             </p>
             <p>
               <code>status</code> is <code>confirmed</code> or{" "}
-              <code>waitlisted</code>. The attendee gets the same confirmation
-              email and Slack message as on a hosted page, and the event&apos;s
-              verification requirement still applies.
+              <code>waitlisted</code>. The attendee gets the same Slack message
+              as on a hosted page, if they have Slack linked, and the
+              event&apos;s verification requirement still applies. We don&apos;t
+              send email.
             </p>
             <p>
               Send <code>answers</code> keyed by question id from the
