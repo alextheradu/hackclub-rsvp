@@ -1,6 +1,6 @@
 import { rootDomain } from "@/lib/domain";
 import type { ListedEvent } from "@/lib/events";
-import { dateTile } from "@/lib/format";
+import { dateTile, isMidnight } from "@/lib/format";
 import { eventUrl } from "@/lib/slug";
 import styles from "./page.module.css";
 
@@ -22,7 +22,11 @@ function When({ event, now }: { event: ListedEvent; now: Date }) {
         <span className={styles.date}>
           {shortDate(startsAt, timezone, now)}
         </span>
-        <span className={styles.small}>{`${weekday} ${time} ${zone}`}</span>
+        <span className={styles.small}>
+          {isMidnight(startsAt, timezone)
+            ? weekday
+            : `${weekday} ${time} ${zone}`}
+        </span>
       </time>
     );
   }

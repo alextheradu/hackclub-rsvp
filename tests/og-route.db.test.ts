@@ -13,6 +13,19 @@ import { closePool, getPool } from "@/lib/db";
 import { runMigrations } from "../scripts/migrate.mjs";
 import { resetDb, wipeSchema } from "./helpers/db";
 
+// Lets a test hand the card a logo that passed the checks but can't be drawn.
+const logo = vi.hoisted(() => ({ broken: false }));
+vi.mock("@/lib/link-preview", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/link-preview")>();
+  return {
+    ...real,
+    logoDataUrl: (...args: Parameters<typeof real.logoDataUrl>) =>
+      logo.broken
+        ? Promise.resolve("data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==")
+        : real.logoDataUrl(...args),
+  };
+});
+
 beforeAll(async () => {
   await wipeSchema();
   await runMigrations(getPool(), resolve(__dirname, "../migrations"));
@@ -122,6 +135,23 @@ describe("GET /api/og", () => {
       [`og:event:${id}`],
     );
     expect(rows[0].drawn).toBe(2);
+  });
+
+  it("draws the card without a logo that can't be drawn, and doesn't keep it", async () => {
+    await event("bad-logo", { title: "Truncated logo" });
+    logo.broken = true;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await get("event", "bad-logo");
+      await expectPng(res);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining("logo can't be drawn"),
+      );
+    } finally {
+      logo.broken = false;
+      error.mockRestore();
+    }
   });
 
   it("falls back to the plain card once an event has had too many", async () => {

@@ -156,7 +156,13 @@ export function eventCard(event: CardFields, logo: string | null) {
       <div style={{ display: "flex", height: 72 }}>
         {logo && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={logo} alt="" height={72} style={{ objectFit: "contain" }} />
+          <img
+            src={logo}
+            alt=""
+            height={72}
+            // A very wide logo stops at the card's padding.
+            style={{ objectFit: "contain", maxWidth: 1040 }}
+          />
         )}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
@@ -173,7 +179,14 @@ export function eventCard(event: CardFields, logo: string | null) {
           {event.title}
         </div>
         {(event.parentTitle || event.theme.showHost) && (
-          <div style={{ display: "flex", fontSize: 34, color: colors.muted }}>
+          <div
+            style={{
+              display: "block",
+              lineClamp: 1,
+              fontSize: 34,
+              color: colors.muted,
+            }}
+          >
             {event.parentTitle
               ? `Part of ${event.parentTitle}`
               : `by ${event.orgName}`}

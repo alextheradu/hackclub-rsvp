@@ -39,23 +39,35 @@ export function formatEventWhen(
   end: Date | null,
   timeZone: string,
 ): string {
+  // Dates saved without a time land on midnight; "12:00 AM" would be noise.
+  const untimed = [start, end].every((d) => !d || isMidnight(d, timeZone));
   if (!start) {
     if (!end) return "Date to be announced";
     const to = parts(end, timeZone);
-    return `Until ${to.day} · ${to.time} ${to.zone}`;
+    return untimed
+      ? `Until ${to.day}`
+      : `Until ${to.day} · ${to.time} ${to.zone}`;
   }
   const from = parts(start, timeZone);
-  if (!end) return `${from.day} · ${from.time} ${from.zone}`;
+  if (!end)
+    return untimed ? from.day : `${from.day} · ${from.time} ${from.zone}`;
   const to = parts(end, timeZone);
   if (from.day === to.day)
-    return `${from.day} · ${from.time} – ${to.time} ${to.zone}`;
+    return untimed
+      ? from.day
+      : `${from.day} · ${from.time} – ${to.time} ${to.zone}`;
   // Several days: "Jan 10 – 11, 2027 · Sun 1:00 PM – Mon 1:00 PM EST".
   const sameYear = from.year === to.year;
   const first = sameYear ? from.monthDay : `${from.monthDay}, ${from.year}`;
   const last =
     sameYear && from.month === to.month ? to.dayOfMonth : to.monthDay;
   const zone = from.zone === to.zone ? "" : ` ${from.zone}`;
+  if (untimed) return `${first} – ${last}, ${to.year}`;
   return `${first} – ${last}, ${to.year} · ${from.weekday} ${from.time}${zone} – ${to.weekday} ${to.time} ${to.zone}`;
+}
+
+export function isMidnight(date: Date, timeZone: string): boolean {
+  return parts(date, timeZone).time === "12:00 AM";
 }
 
 export function dateTile(date: Date, timeZone: string) {

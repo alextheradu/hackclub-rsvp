@@ -185,6 +185,12 @@ describe("buildUnfurl, what the event is", () => {
     expect(text).toBe(`*Hack Night*\n${"a".repeat(199)}…`);
   });
 
+  it("never cuts an emoji in half", () => {
+    const description = `${"a".repeat(198)}🎉🎉🎉`;
+    const text = section(buildUnfurl(event({ description }), URL_)).text.text;
+    expect(text).toBe(`*Hack Night*\n${"a".repeat(198)}🎉…`);
+  });
+
   it("escapes the description so it can't ping", () => {
     const out = texts(
       buildUnfurl(event({ description: "<!channel> come" }), URL_),

@@ -88,13 +88,34 @@ export async function GET(
   const complete = logo !== undefined;
   // Each new card can also leave a font behind in memory, so an event only
   // gets so many a day.
-  const image = await png(
-    key,
-    () => eventCard(drawn, logo ?? null),
-    complete,
-    async () => (await hit(`og:event:${event.id}`, 100, 86400)).allowed,
-  );
-  if (image) return send(image, complete ? forGood : "no-store");
+  const mayDraw = async () =>
+    (await hit(`og:event:${event.id}`, 100, 86400)).allowed;
+  let image: ArrayBuffer | null;
+  let cacheControl = complete ? forGood : "no-store";
+  try {
+    try {
+      image = await png(
+        key,
+        () => eventCard(drawn, logo ?? null),
+        complete,
+        mayDraw,
+      );
+    } catch (error) {
+      if (!logo) throw error;
+      // A logo that passed the checks but can't be drawn, e.g. a truncated
+      // file: the card without it, not kept, so a fixed logo shows up.
+      console.error(`og: event ${event.id}: logo can't be drawn: ${error}`);
+      image = await png(key, () => eventCard(drawn, null), false, mayDraw);
+      cacheControl = "no-store";
+    }
+  } catch (error) {
+    console.error(`og: event ${event.id}: card can't be drawn: ${error}`);
+    return new Response(null, {
+      status: 503,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+  if (image) return send(image, cacheControl);
   return new Response(null, {
     status: 302,
     headers: { Location: homePreviewUrl(), "Cache-Control": "no-store" },

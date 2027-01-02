@@ -1,7 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { dateTile, formatEventWhen, timeAgo } from "@/lib/format";
+import { dateTile, formatEventWhen, isMidnight, timeAgo } from "@/lib/format";
 
 describe("formatEventWhen", () => {
+  describe("dates saved without a time (midnight)", () => {
+    const tz = "America/New_York";
+    const at = (iso: string) => new Date(iso);
+    it("leaves the time out of a lone start or end", () => {
+      expect(formatEventWhen(at("2027-01-10T05:00:00Z"), null, tz)).toBe(
+        "Sun, Jan 10, 2027",
+      );
+      expect(formatEventWhen(null, at("2027-01-10T05:00:00Z"), tz)).toBe(
+        "Until Sun, Jan 10, 2027",
+      );
+    });
+
+    it("shows just the days of a midnight-to-midnight range", () => {
+      expect(
+        formatEventWhen(
+          at("2027-01-10T05:00:00Z"),
+          at("2027-02-01T05:00:00Z"),
+          tz,
+        ),
+      ).toBe("Jan 10 – Feb 1, 2027");
+    });
+
+    it("keeps the times when only one end is midnight", () => {
+      expect(
+        formatEventWhen(
+          at("2027-01-10T05:00:00Z"),
+          at("2027-01-10T07:00:00Z"),
+          tz,
+        ),
+      ).toBe("Sun, Jan 10, 2027 · 12:00 AM – 2:00 AM EST");
+    });
+
+    it("goes by the event's own timezone", () => {
+      expect(isMidnight(at("2027-01-10T05:00:00Z"), tz)).toBe(true);
+      expect(isMidnight(at("2027-01-10T05:00:00Z"), "UTC")).toBe(false);
+    });
+  });
+
   it("shows a start with its timezone abbreviation", () => {
     expect(
       formatEventWhen(

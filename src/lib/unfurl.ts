@@ -111,7 +111,11 @@ function about(event: UnfurlEvent): string | null {
     .slice(0, 2)
     .join("\n");
   if (!lines) return null;
-  return lines.length > BLURB_MAX ? `${lines.slice(0, BLURB_MAX - 1)}…` : lines;
+  // By code point, so an emoji is never split into half a surrogate pair.
+  const chars = Array.from(lines);
+  return chars.length > BLURB_MAX
+    ? `${chars.slice(0, BLURB_MAX - 1).join("")}…`
+    : lines;
 }
 
 export function buildUnfurl(event: UnfurlEvent, url: string): UnfurlPayload {

@@ -6,6 +6,7 @@ import { cancelInviteAction, removeOrganizerAction } from "../actions";
 import styles from "../settings.module.css";
 import { AddOrganizer } from "./AddOrganizer";
 import { RemoveButton } from "./RemoveButton";
+import { REMOVED_STATUS_ID } from "./status-id";
 
 export function Organizers({
   slug,
@@ -75,6 +76,7 @@ export function Organizers({
           </FormRow>
         ))}
         <AddOrganizer slug={slug} />
+        <p id={REMOVED_STATUS_ID} className="sr-only" role="status" />
       </div>
     </SettingsSection>
   );

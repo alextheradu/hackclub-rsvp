@@ -6,7 +6,7 @@ import {
   type EventTab,
 } from "@/lib/event-list";
 import type { EventSummary } from "@/lib/events";
-import { dateTile, formatEventWhen } from "@/lib/format";
+import { dateTile, formatEventWhen, isMidnight } from "@/lib/format";
 import { eventKey } from "@/lib/slug";
 import { Segmented } from "@/components/Segmented";
 import styles from "../page.module.css";
@@ -48,7 +48,10 @@ export function when(
   }
   const d = dateTile(event.startsAt, event.timezone);
   const year = d.year === String(now.getUTCFullYear()) ? "" : `, ${d.year}`;
-  return `${d.weekday}, ${d.month} ${d.day}${year} · ${d.time} ${d.zone}`;
+  const date = `${d.weekday}, ${d.month} ${d.day}${year}`;
+  return isMidnight(event.startsAt, event.timezone)
+    ? date
+    : `${date} · ${d.time} ${d.zone}`;
 }
 
 // nested is set for a sub-RSVP listed under its program.

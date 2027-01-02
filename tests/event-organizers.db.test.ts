@@ -205,6 +205,9 @@ describe("addOrganizer, inviting by email", () => {
       "sam@school",
       "sam @school.org",
       `${"a".repeat(250)}@x.org`,
+      "1<sam@school.org>",
+      "sam@school.org,pat@school.org",
+      '"sam"@school.org',
     ]) {
       expect(await addOrganizer(ada, other, bad)).toBe("invalid");
     }

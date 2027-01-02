@@ -76,7 +76,9 @@ export async function listOrganizers(
 export type AddOrganizerResult =
   "added" | "invited" | "already" | "invalid" | "not_member" | "rate_limited";
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// No brackets, quotes, commas or the like, which let one string carry
+// several addresses.
+const EMAIL = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]+$/;
 
 // No dedupe key: queued in the same transaction as the access itself, so
 // once per add, and someone removed and added again hears about it again. Only
@@ -123,17 +125,19 @@ async function grant(
       AND role <> 'admin'`);
   if (manages) return "already";
   return withTx(async (client) => {
-    const inserted = await q(client).exec(sql`
-      INSERT INTO event_organizers (event_id, user_id, added_by)
-      VALUES (${eventId}, ${targetUserId}, ${addedBy})
-      ON CONFLICT (event_id, user_id) DO NOTHING`);
-    if (!inserted) return "already" as const;
-    // An unverified email may be someone else's, so its invite stays.
+    // Invite first, then access: the order acceptInvites takes them in, so
+    // adding someone as they sign in can't deadlock. An unverified email may
+    // be someone else's, so its invite stays.
     await q(client).exec(sql`
       DELETE FROM event_invites i USING users u
       WHERE i.event_id = ${eventId} AND u.id = ${targetUserId}
         AND u.email_verified = true
         AND lower(i.email) = lower(trim(u.email))`);
+    const inserted = await q(client).exec(sql`
+      INSERT INTO event_organizers (event_id, user_id, added_by)
+      VALUES (${eventId}, ${targetUserId}, ${addedBy})
+      ON CONFLICT (event_id, user_id) DO NOTHING`);
+    if (!inserted) return "already" as const;
     await queueAdded(client, eventId, targetUserId, addedBy);
     return "added" as const;
   });
