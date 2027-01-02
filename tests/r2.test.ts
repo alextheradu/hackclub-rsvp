@@ -1,3 +1,6 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createR2, r2FromEnv } from "@/lib/r2";
 
@@ -10,8 +13,8 @@ function r2(answer: (req: Request) => Response) {
     accessKeyId: "AKID",
     secretAccessKey: SECRET,
     bucket: "logos-bucket",
-    fetch: (async (input: RequestInfo | URL) => {
-      const req = input as Request;
+    fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = new Request(input, init);
       seen.push(req);
       return answer(req);
     }) as typeof fetch,
@@ -21,6 +24,7 @@ function r2(answer: (req: Request) => Response) {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 describe("createR2", () => {
@@ -45,6 +49,44 @@ describe("createR2", () => {
     expect(new Uint8Array(await req.arrayBuffer())).toEqual(
       Uint8Array.from([1, 2, 3]),
     );
+  });
+
+  // Next rebuilds a Request passed to fetch from its body stream, which loses
+  // the length, and R2 refuses an upload without one.
+  it("sends Content-Length through Next's patched fetch", async () => {
+    const lengths: (string | undefined)[] = [];
+    const server = createServer((req, res) => {
+      lengths.push(req.headers["content-length"]);
+      req.resume().on("end", () => {
+        res.writeHead(req.headers["content-length"] ? 200 : 411).end();
+      });
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    try {
+      vi.stubGlobal("AsyncLocalStorage", AsyncLocalStorage);
+      // Stubbed with itself so the patch is undone after the test.
+      vi.stubGlobal("fetch", fetch);
+      const { patchFetch } = await import("next/dist/server/lib/patch-fetch");
+      const { workAsyncStorage } =
+        await import("next/dist/server/app-render/work-async-storage.external");
+      const { workUnitAsyncStorage } =
+        await import("next/dist/server/app-render/work-unit-async-storage.external");
+      patchFetch({ workAsyncStorage, workUnitAsyncStorage });
+
+      const storage = createR2({
+        endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        accessKeyId: "AKID",
+        secretAccessKey: SECRET,
+        bucket: "logos-bucket",
+      });
+      const work = { route: "/x", page: "/x", pendingRevalidates: {} };
+      await workAsyncStorage.run(work as never, () =>
+        storage.put("logos/1/abc.png", new Uint8Array(5000), "image/png"),
+      );
+      expect(lengths).toEqual(["5000"]);
+    } finally {
+      server.close();
+    }
   });
 
   it("reads an object, and returns null for one that isn't there", async () => {

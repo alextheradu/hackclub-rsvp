@@ -20,8 +20,6 @@ type CardFields = Pick<
   | "parentLogoKey"
 >;
 
-// Changes whenever the card would look different, so apps that cache an
-// image by its URL fetch the new one after an edit.
 export function previewVersion(event: CardFields): string {
   const { accent, background, mode, showHost } = event.theme;
   const drawn = [

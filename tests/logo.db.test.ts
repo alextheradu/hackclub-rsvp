@@ -236,8 +236,8 @@ describe("GET /logo/[file]", () => {
     vi.stubEnv("R2_SECRET_ACCESS_KEY", "secret");
     vi.stubEnv("R2_BUCKET", "bucket");
     const urls: string[] = [];
-    vi.stubGlobal("fetch", async (input: Request) => {
-      urls.push(input.url);
+    vi.stubGlobal("fetch", async (url: string) => {
+      urls.push(url);
       return new Response(PNG);
     });
     return urls;

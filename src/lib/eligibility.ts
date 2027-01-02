@@ -7,7 +7,6 @@ const NOT_ELIGIBLE_RESULTS = new Set([
   "pending",
 ]);
 
-// Network errors and non-2xx responses throw, so the outbox retries later.
 export async function checkEligibility(slackId: string): Promise<Eligibility> {
   const url = new URL("https://auth.hackclub.com/api/external/check");
   url.searchParams.set("slack_id", slackId);

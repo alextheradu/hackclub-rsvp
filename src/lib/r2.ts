@@ -34,7 +34,14 @@ export function createR2(config: R2Config): ObjectStorage {
     }
     const url = `${config.endpoint}/${config.bucket}/${key}`;
     const signed = await client.sign(url, init);
-    return send(signed, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    // Not send(signed): Next's fetch drops a Request's Content-Length, and R2
+    // refuses an upload without one.
+    return send(signed.url, {
+      method: signed.method,
+      headers: signed.headers,
+      body: init.body,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
   }
 
   // Status only: R2's error body can echo request details.
