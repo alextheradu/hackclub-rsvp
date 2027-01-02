@@ -60,6 +60,12 @@ describe("escapeIcsText", () => {
     expect(escapeIcsText("one\r\ntwo")).toBe("one\\ntwo");
   });
 
+  it("leaves no bare carriage return to start a line of its own", () => {
+    expect(escapeIcsText("Room 1\rATTACH:https://evil.example")).toBe(
+      "Room 1\\nATTACH:https://evil.example",
+    );
+  });
+
   it("keeps unicode as is", () => {
     expect(escapeIcsText("Café, 🚀")).toBe("Café\\, 🚀");
   });

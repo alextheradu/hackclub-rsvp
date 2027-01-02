@@ -119,7 +119,7 @@ If you are an AI app:
     "/feed.xml": {
       get: {
         operationId: "getSiteFeed",
-        summary: "RSS feed of every published event",
+        summary: "RSS feed of every event in the public list",
         description:
           "Public. Says that someone registered or cancelled, never who. To see who, use listChanges.",
         security: [{}],

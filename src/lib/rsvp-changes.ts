@@ -77,9 +77,11 @@ export type PublicChange = {
   };
 };
 
-// The newest changes first, for the public RSS feeds: one event's, or every
-// published event's. Anyone can read those, so this never selects who it was.
-// A sub-event is public only once its program is.
+// The newest changes first, for the public RSS feeds: one event's, or those of
+// every event in the public list (listPublicEvents' rule, or the feed would
+// give away the ones organizers left off it). Anyone can read those, so this
+// never selects who it was. A sub-event is public only once its program is,
+// and is listed when its program is.
 export async function latestPublicChanges(
   limit: number,
   eventId: number | null,
@@ -104,7 +106,12 @@ export async function latestPublicChanges(
     LEFT JOIN events p ON p.id = e.parent_id
     WHERE e.published_at IS NOT NULL
       AND (e.parent_id IS NULL OR p.published_at IS NOT NULL)
-      AND (${eventId}::bigint IS NULL OR e.id = ${eventId}::bigint)
+      AND (e.id = ${eventId}::bigint OR (${eventId}::bigint IS NULL
+        AND COALESCE(p.listed, e.listed)
+        AND EXISTS (
+          SELECT 1 FROM event_managers m JOIN users u ON u.id = m.user_id
+          WHERE m.event_id = COALESCE(e.parent_id, e.id) AND m.role <> 'admin'
+            AND u.banned_at IS NULL)))
     ORDER BY r.status_changed_at DESC, r.id DESC
     LIMIT ${limit}`);
   return rows.map((row) => ({

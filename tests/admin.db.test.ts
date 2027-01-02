@@ -275,7 +275,7 @@ describe("setUserBanned", () => {
               ($1, $3, 'waitlisted', now())`,
       [eventId, bad, next],
     );
-    const token = signSession({ uid: bad }, secret);
+    const token = signSession({ uid: bad, v: 0 }, secret);
 
     await setUserBanned(bad, true);
     expect(await userFromSessionToken(token, secret)).toBeNull();

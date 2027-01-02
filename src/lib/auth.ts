@@ -1,8 +1,4 @@
-import {
-  LEGACY_SESSION_COOKIE,
-  SESSION_COOKIE,
-  verifySession,
-} from "@/lib/session";
+import { SESSION_COOKIE, verifySession } from "@/lib/session";
 import { q, sql } from "./db";
 import { hostnameOf, isAppHost } from "./hosts";
 import { cookies, headers } from "next/headers";
@@ -42,7 +38,7 @@ export async function userFromSessionToken(
     SELECT id, hca_id, email, email_verified, COALESCE(slack_name, name) AS name, slack_id, avatar_url, ysws_eligible
     FROM users
     WHERE id = ${session.uid} AND banned_at IS NULL
-      AND session_version = ${session.v ?? 0}`);
+      AND session_version = ${session.v}`);
   if (!row) return null;
   return {
     id: Number(row.id),
@@ -63,8 +59,7 @@ async function userFromCookies(
   await connection();
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error("SESSION_SECRET is not set");
-  const token =
-    store.get(SESSION_COOKIE)?.value ?? store.get(LEGACY_SESSION_COOKIE)?.value;
+  const token = store.get(SESSION_COOKIE)?.value;
   return userFromSessionToken(token, secret, Date.now(), host);
 }
 

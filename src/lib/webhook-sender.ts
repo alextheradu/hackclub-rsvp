@@ -67,8 +67,40 @@ type LookupAll = (
   callback: (err: Error | null, addresses: LookupAddress[]) => void,
 ) => void;
 
-const dnsLookupAll: LookupAll = (hostname, callback) =>
-  dns.lookup(hostname, { all: true }, callback);
+type Resolver = Pick<dns.promises.Resolver, "resolve4" | "resolve6">;
+
+// Not dns.lookup: that runs on the four threads every lookup in the process
+// shares, the database's and Slack's included, and a name whose server never
+// answers holds one until the system gives up. A few such endpoints would
+// stall them all. These are plain network queries with a deadline of their own.
+export function resolveWith(
+  resolver: Resolver = new dns.promises.Resolver({ timeout: 2000, tries: 2 }),
+): LookupAll {
+  return (hostname, callback) => {
+    void Promise.allSettled([
+      resolver.resolve4(hostname),
+      resolver.resolve6(hostname),
+    ]).then(([v4, v6]) => {
+      const addresses = [
+        ...(v4.status === "fulfilled" ? v4.value : []).map((address) => ({
+          address,
+          family: 4,
+        })),
+        ...(v6.status === "fulfilled" ? v6.value : []).map((address) => ({
+          address,
+          family: 6,
+        })),
+      ];
+      // Having only one kind of address is normal; having neither is the error.
+      callback(
+        addresses.length === 0 && v4.status === "rejected" ? v4.reason : null,
+        addresses,
+      );
+    });
+  };
+}
+
+const dnsLookupAll = resolveWith();
 
 // A drop-in for https.request's `lookup`. Checking here, not before the
 // request, means the address we vet is the one we connect to, so DNS can't

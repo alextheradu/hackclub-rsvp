@@ -37,7 +37,7 @@ async function createUser() {
 describe("userFromSessionToken", () => {
   it("returns the user for a valid token", async () => {
     const id = await createUser();
-    const token = signSession({ uid: id }, SECRET);
+    const token = signSession({ uid: id, v: 0 }, SECRET);
     await expect(userFromSessionToken(token, SECRET)).resolves.toEqual({
       id,
       hcaId: "ident!abc123",
@@ -58,7 +58,7 @@ describe("userFromSessionToken", () => {
   it("returns null for a token signed with another secret", async () => {
     const id = await createUser();
     const token = signSession(
-      { uid: id },
+      { uid: id, v: 0 },
       "another-secret-another-secret-123456",
     );
     await expect(userFromSessionToken(token, SECRET)).resolves.toBeNull();
@@ -66,7 +66,7 @@ describe("userFromSessionToken", () => {
 
   it("returns null for a tampered or malformed token", async () => {
     const id = await createUser();
-    const token = signSession({ uid: id }, SECRET);
+    const token = signSession({ uid: id, v: 0 }, SECRET);
     await expect(userFromSessionToken(token + "x", SECRET)).resolves.toBeNull();
     await expect(
       userFromSessionToken("not.a.token", SECRET),
@@ -76,13 +76,13 @@ describe("userFromSessionToken", () => {
   it("returns null for an expired token", async () => {
     const id = await createUser();
     const issuedLongAgo = Date.now() - 31 * DAY;
-    const token = signSession({ uid: id }, SECRET, issuedLongAgo);
+    const token = signSession({ uid: id, v: 0 }, SECRET, issuedLongAgo);
     await expect(userFromSessionToken(token, SECRET)).resolves.toBeNull();
   });
 
   it("returns null when the user no longer exists", async () => {
     const id = await createUser();
-    const token = signSession({ uid: id }, SECRET);
+    const token = signSession({ uid: id, v: 0 }, SECRET);
     await getPool().query("DELETE FROM users WHERE id = $1", [id]);
     await expect(userFromSessionToken(token, SECRET)).resolves.toBeNull();
   });
@@ -92,7 +92,7 @@ describe("userFromSessionToken", () => {
       sub: "ident!min",
       email: "min@example.com",
     });
-    const token = signSession({ uid: id }, SECRET);
+    const token = signSession({ uid: id, v: 0 }, SECRET);
     await expect(userFromSessionToken(token, SECRET)).resolves.toMatchObject({
       id,
       name: null,
@@ -103,7 +103,7 @@ describe("userFromSessionToken", () => {
 
   it("returns a plain number id, not a string", async () => {
     const id = await createUser();
-    const token = signSession({ uid: id }, SECRET);
+    const token = signSession({ uid: id, v: 0 }, SECRET);
     const user = await userFromSessionToken(token, SECRET);
     expect(typeof user?.id).toBe("number");
   });

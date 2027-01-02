@@ -57,7 +57,7 @@ export const ENDPOINTS: {
     method: "GET",
     path: "/feed.xml",
     auth: "None",
-    what: "RSS feed of every event",
+    what: "RSS feed of every listed event",
     anchor: "feed",
   },
   {

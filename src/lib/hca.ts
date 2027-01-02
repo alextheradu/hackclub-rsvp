@@ -3,6 +3,8 @@ import { timingSafeEqual } from "node:crypto";
 const TOKEN_URL = "https://auth.hackclub.com/oauth/token";
 const AUTHORIZE_URL = "https://auth.hackclub.com/oauth/authorize";
 const SCOPE = "openid profile email name slack_id verification_status";
+// Without one, a sign-in waits for as long as Hack Club Auth says nothing.
+const TIMEOUT_MS = 10_000;
 
 export type HcaProfile = {
   sub: string;
@@ -89,6 +91,7 @@ export async function exchangeCode(
       client_secret: process.env.HCA_CLIENT_SECRET ?? "",
       redirect_uri: process.env.HCA_REDIRECT_URI ?? "",
     }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new Error(`HCA token exchange failed with status ${res.status}`);
@@ -113,6 +116,7 @@ export async function fetchUserinfo(accessToken: string): Promise<HcaProfile> {
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new Error(`HCA userinfo fetch failed with status ${res.status}`);

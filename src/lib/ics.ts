@@ -9,7 +9,9 @@ export function escapeIcsText(text: string): string {
     .replace(/\\/g, "\\\\")
     .replace(/;/g, "\\;")
     .replace(/,/g, "\\,")
-    .replace(/\r?\n/g, "\\n");
+    // A lone CR too: some calendar apps end the line there, and what follows
+    // would be read as a property of its own.
+    .replace(/\r\n?|\n/g, "\\n");
 }
 
 const MAX_LINE_OCTETS = 75;

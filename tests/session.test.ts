@@ -7,12 +7,12 @@ const T0 = 1_700_000_000_000;
 
 describe("session cookie", () => {
   it("round-trips a valid token", () => {
-    const token = signSession({ uid: 42 }, SECRET, T0);
-    expect(verifySession(token, SECRET, T0 + DAY)).toEqual({ uid: 42 });
+    const token = signSession({ uid: 42, v: 0 }, SECRET, T0);
+    expect(verifySession(token, SECRET, T0 + DAY)).toEqual({ uid: 42, v: 0 });
   });
 
   it("rejects a tampered payload", () => {
-    const [, ...rest] = signSession({ uid: 42 }, SECRET, T0).split(".");
+    const [, ...rest] = signSession({ uid: 42, v: 0 }, SECRET, T0).split(".");
     const forged = [
       Buffer.from(JSON.stringify({ uid: 1 })).toString("base64url"),
       ...rest,
@@ -21,14 +21,14 @@ describe("session cookie", () => {
   });
 
   it("rejects a tampered expiry", () => {
-    const [payload, , sig] = signSession({ uid: 42 }, SECRET, T0).split(".");
+    const [payload, , sig] = signSession({ uid: 42, v: 0 }, SECRET, T0).split(".");
     const forged = [payload, String(T0 + 3650 * DAY), sig].join(".");
     expect(verifySession(forged, SECRET, T0 + 31 * DAY)).toBeNull();
   });
 
   it("rejects a token signed with another secret", () => {
     const token = signSession(
-      { uid: 42 },
+      { uid: 42, v: 0 },
       "another-secret-another-secret-123456",
       T0,
     );
@@ -36,9 +36,10 @@ describe("session cookie", () => {
   });
 
   it("expires after 30 days", () => {
-    const token = signSession({ uid: 42 }, SECRET, T0);
+    const token = signSession({ uid: 42, v: 0 }, SECRET, T0);
     expect(verifySession(token, SECRET, T0 + 30 * DAY - 1)).toEqual({
       uid: 42,
+      v: 0,
     });
     expect(verifySession(token, SECRET, T0 + 30 * DAY)).toBeNull();
   });
@@ -58,24 +59,29 @@ describe("session cookie", () => {
     },
   );
 
+  it("rejects a session from before sessions had a version", () => {
+    const token = signSession({ uid: 42 } as never, SECRET, T0);
+    expect(verifySession(token, SECRET, T0)).toBeNull();
+  });
+
   it("returns null when the signature has the wrong length", () => {
-    const [payload, expiry] = signSession({ uid: 42 }, SECRET, T0).split(".");
+    const [payload, expiry] = signSession({ uid: 42, v: 0 }, SECRET, T0).split(".");
     expect(verifySession(`${payload}.${expiry}.AAAA`, SECRET, T0)).toBeNull();
   });
 });
 
 describe("a session for one custom domain", () => {
   const HOST = "rsvp.theirysws.org";
-  const token = signSession({ uid: 42, host: HOST }, SECRET, T0);
+  const token = signSession({ uid: 42, v: 0, host: HOST }, SECRET, T0);
 
   it("works there and nowhere else", () => {
-    expect(verifySession(token, SECRET, T0, HOST)).toEqual({ uid: 42 });
+    expect(verifySession(token, SECRET, T0, HOST)).toEqual({ uid: 42, v: 0 });
     expect(verifySession(token, SECRET, T0)).toBeNull();
     expect(verifySession(token, SECRET, T0, "rsvp.other.org")).toBeNull();
   });
 
   it("isn't replaced by an ordinary session", () => {
-    const main = signSession({ uid: 42 }, SECRET, T0);
+    const main = signSession({ uid: 42, v: 0 }, SECRET, T0);
     expect(verifySession(main, SECRET, T0, HOST)).toBeNull();
   });
 });

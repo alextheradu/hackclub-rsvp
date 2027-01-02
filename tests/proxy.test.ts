@@ -13,7 +13,7 @@ function visit(url: string, cookie?: string) {
 }
 
 const session = (name = "rsvp_session") =>
-  `${name}=${signSession({ uid: 7 }, SECRET)}`;
+  `${name}=${signSession({ uid: 7, v: 0 }, SECRET)}`;
 
 beforeEach(() => {
   vi.stubEnv("SESSION_SECRET", SECRET);

@@ -60,7 +60,7 @@ describe("signHandoff / verifyHandoff", () => {
   });
 
   it("does not accept a session token as a handoff", () => {
-    const session = signSession({ uid: 42 }, SECRET, NOW);
+    const session = signSession({ uid: 42, v: 0 }, SECRET, NOW);
     expect(verifyHandoff(session, TO, SECRET, NOW)).toBeNull();
   });
 

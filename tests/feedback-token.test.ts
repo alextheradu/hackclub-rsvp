@@ -40,7 +40,7 @@ describe("signFeedbackToken / verifyFeedbackToken", () => {
 
   it("does not accept session or handoff tokens", () => {
     for (const other of [
-      signSession({ uid: 42 }, SECRET, NOW),
+      signSession({ uid: 42, v: 0 }, SECRET, NOW),
       signHandoff(
         { uid: 42, v: 0 },
         { host: "rsvp.theirysws.org", nonce: "n" },

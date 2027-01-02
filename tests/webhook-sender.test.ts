@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net";
 import {
   httpsPost,
   isBlockedAddress,
+  resolveWith,
   safeLookup,
   signWebhook,
 } from "@/lib/webhook-sender";
@@ -62,6 +63,42 @@ describe("signWebhook", () => {
       .digest("hex");
     expect(header).toBe(`t=1700000000,v1=${expected}`);
     expect(signWebhook("whsec_test", '{"a":2}', 1700000000)).not.toBe(header);
+  });
+});
+
+describe("resolveWith", () => {
+  const none = async () => {
+    throw new Error("ENODATA");
+  };
+  const ask = (resolver: Parameters<typeof resolveWith>[0]) =>
+    new Promise<{ err: Error | null; addresses: LookupAddress[] }>((resolve) =>
+      resolveWith(resolver)("example.com", (err, addresses) =>
+        resolve({ err, addresses }),
+      ),
+    );
+
+  it("gives both kinds of address, IPv4 first", async () => {
+    const found = await ask({
+      resolve4: async () => ["93.184.216.34"],
+      resolve6: async () => ["2606:2800:220:1::1"],
+    } as never);
+    expect(found).toEqual({
+      err: null,
+      addresses: [
+        { address: "93.184.216.34", family: 4 },
+        { address: "2606:2800:220:1::1", family: 6 },
+      ],
+    });
+  });
+
+  it("is fine with only one kind, and fails with neither", async () => {
+    const only6 = { resolve4: none, resolve6: async () => ["2606:2800::1"] };
+    expect((await ask(only6 as never)).addresses).toEqual([
+      { address: "2606:2800::1", family: 6 },
+    ]);
+    const nothing = await ask({ resolve4: none, resolve6: none } as never);
+    expect(nothing.err?.message).toBe("ENODATA");
+    expect(nothing.addresses).toEqual([]);
   });
 });
 

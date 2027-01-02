@@ -90,7 +90,7 @@ export default function ApiPage() {
             description="Follow events in a feed reader, no key needed. Feeds are public, so they never say who registered."
           >
             <div className={form.group}>
-              <FormRow label="Every event" inline>
+              <FormRow label="Every listed event" inline>
                 <a href="/api/v1/feed.xml" className={buttons.btn}>
                   Open feed
                 </a>

@@ -1063,7 +1063,7 @@ do {
             title="RSS feed"
             code={
               <>
-                <Code label="Every event">{`${BASE}/feed.xml`}</Code>
+                <Code label="Every listed event">{`${BASE}/feed.xml`}</Code>
                 <Code label="One event">{`${BASE}/events/my-ysws/feed.xml`}</Code>
               </>
             }
@@ -1072,7 +1072,7 @@ do {
             <p>
               The latest 50 changes, newest first, for a feed reader or
               Slack&apos;s <code>/feed</code>. Public, no key needed. Follow
-              every published event, or just one.
+              every event in the <a href="/events">public list</a>, or just one.
             </p>
             <p>
               Anyone can read these, so they say that someone registered or

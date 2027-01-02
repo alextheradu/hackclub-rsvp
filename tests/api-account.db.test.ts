@@ -449,7 +449,7 @@ describe("creating, editing and publishing", () => {
 });
 
 describe("GET /feed.xml", () => {
-  it("covers every published event, without a key, and no drafts", async () => {
+  it("covers the public list, without a key, and nothing left off it", async () => {
     const { ada, eve, adaOrg, mine, theirs } = await setup();
     const draft = await makeEvent(adaOrg, "secret", false);
     const sub = await makeEvent(adaOrg, "secret-sub");
@@ -457,8 +457,13 @@ describe("GET /feed.xml", () => {
       draft,
       sub,
     ]);
+    const unlisted = await makeEvent(adaOrg, "secret-unlisted");
+    await getPool().query("UPDATE events SET listed = true WHERE id <> $1", [
+      unlisted,
+    ]);
     await createRsvp(mine, eve);
     await createRsvp(theirs, ada);
+    await createRsvp(unlisted, eve);
     await getPool().query(
       "INSERT INTO rsvps (event_id, user_id, status) VALUES ($1, $3, 'confirmed'), ($2, $3, 'confirmed')",
       [draft, sub, eve],

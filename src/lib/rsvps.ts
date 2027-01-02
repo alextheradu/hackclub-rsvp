@@ -128,8 +128,10 @@ export async function createRsvp(
     const parent = await db.maybe<{
       id: string;
       subs_require_parent: boolean;
+      published: boolean;
     }>(sql`
-      SELECT p.id, p.subs_require_parent FROM events e
+      SELECT p.id, p.subs_require_parent, p.published_at IS NOT NULL AS published
+      FROM events e
       JOIN events p ON p.id = e.parent_id
       WHERE e.id = ${eventId} FOR SHARE OF p`);
     const event = await db.maybe<{
@@ -148,8 +150,11 @@ export async function createRsvp(
              requires_verification, questions, kind, starts_at, ends_at,
              rsvps_open_at, rsvps_close_at
       FROM events WHERE id = ${eventId} FOR UPDATE`);
-    // A draft takes no RSVPs, whichever door the request came through.
+    // A draft takes no RSVPs, whichever door the request came through. Nor
+    // does a sub-RSVP whose program is one: a Slack button's event id is the
+    // clicker's to make up, and the DM that follows says when and where.
     if (!event || !event.published) return { error: "closed" };
+    if (parent && !parent.published) return { error: "closed" };
     if (event.cancelled_at) return { error: "cancelled" };
     const dates = {
       kind: event.kind,

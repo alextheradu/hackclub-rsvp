@@ -911,6 +911,17 @@ describe("createRsvp on a sub-RSVP", () => {
     expect(await createRsvp(subId, ada)).toEqual({ error: "parent_required" });
   });
 
+  it("takes nobody while its program is a draft", async () => {
+    const { parentId, subId } = await setup({ requireParent: false });
+    await getPool().query(
+      "UPDATE events SET published_at = NULL WHERE id = $1",
+      [parentId],
+    );
+    const [ada] = await makeUsers(1);
+    expect(await createRsvp(subId, ada)).toEqual({ error: "closed" });
+    expect(await statuses(subId)).toEqual({});
+  });
+
   it("is a rule of the parent, not of the sub-RSVP", async () => {
     // The flag on a sub-RSVP itself means nothing: it has no sub-RSVPs.
     const { subId } = await setup({ requireParent: false });

@@ -7,8 +7,8 @@ export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 // Not "session": that name belongs to the older cookie that only the main
 // site could read, and two cookies with one name can't be told apart.
 export const SESSION_COOKIE = "rsvp_session";
-// shortcut: still read so nobody is signed out by the rename; remove once
-// every cookie from before it has expired (30 days after the deploy).
+// Never read, only removed: nothing it held has a session_version. Drop this
+// once the last of them has expired (2027-01-15).
 export const LEGACY_SESSION_COOKIE = "session";
 
 // The Domain to set on the session cookie so every event subdomain shares the
@@ -43,11 +43,11 @@ function sign(secret: string, signedPart: string): Buffer {
   return createHmac("sha256", secret).update(signedPart).digest();
 }
 
-// v is the person's session_version; sessions from before it have none.
-// host is set for a sign-in that only counts on that custom domain. Its owner
-// controls the DNS, so they can read any cookie or token sent there.
+// v is the person's session_version. host is set for a sign-in that only counts
+// on that custom domain. Its owner controls the DNS, so they can read any
+// cookie or token sent there.
 export function signSession(
-  payload: { uid: number; v?: number; host?: string },
+  payload: { uid: number; v: number; host?: string },
   secret: string,
   now = Date.now(),
 ): string {
@@ -62,13 +62,15 @@ export function signSession(
 }
 
 // Only accepts a custom domain's session when asked for that very host, so
-// everything that doesn't ask is out of its reach.
+// everything that doesn't ask is out of its reach. A session with no v is from
+// before custom domains got sessions of their own: one made there looks just
+// like one made here, so none of them count any more.
 export function verifySession(
   token: string,
   secret: string,
   now = Date.now(),
   host: string | null = null,
-): { uid: number; v?: number } | null {
+): { uid: number; v: number } | null {
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const [payloadSegment, expiry, signature] = parts;
@@ -91,11 +93,11 @@ export function verifySession(
       payload !== null &&
       "uid" in payload &&
       typeof payload.uid === "number" &&
+      "v" in payload &&
+      typeof payload.v === "number" &&
       ("host" in payload ? payload.host : null) === host
     ) {
-      const v = "v" in payload ? payload.v : undefined;
-      if (v !== undefined && typeof v !== "number") return null;
-      return { uid: payload.uid, v };
+      return { uid: payload.uid, v: payload.v };
     }
   } catch {}
   return null;

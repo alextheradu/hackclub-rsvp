@@ -38,7 +38,7 @@ vi.mock("@/lib/slack", () => ({
 }));
 const markSignedUp = vi.fn(async (_userId: number) => {});
 vi.mock("@/lib/users", () => ({
-  upsertUser: async () => ({ id: 7, banned: false }),
+  upsertUser: async () => ({ id: 7, banned: false, sessionVersion: 0 }),
   markSignedUp: (userId: number) => markSignedUp(userId),
 }));
 vi.mock("@/lib/organizer-invite", () => ({ inviteOrganizers: async () => {} }));
@@ -103,7 +103,7 @@ describe("GET /oauth/callback that signs someone in", () => {
     vi.stubEnv("ROOT_DOMAIN", "hackclub.rsvp");
     await signIn();
     expect(verifySession(jar.get("rsvp_session") ?? "", "test-secret")).toEqual(
-      { uid: 7 },
+      { uid: 7, v: 0 },
     );
     expect(options.get("rsvp_session")?.domain).toBe("hackclub.rsvp");
   });
@@ -133,7 +133,7 @@ describe("GET /oauth/callback that signs someone in", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     await signIn();
     expect(verifySession(jar.get("rsvp_session") ?? "", "test-secret")).toEqual(
-      { uid: 7 },
+      { uid: 7, v: 0 },
     );
   });
 

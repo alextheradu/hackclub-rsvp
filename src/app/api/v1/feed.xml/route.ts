@@ -1,7 +1,7 @@
 import { feedResponse } from "@/lib/api/feed";
 import { rootDomain } from "@/lib/domain";
 
-// Every published event in one feed. Public, so no key.
+// Every event in the public list in one feed. Public, so no key.
 export function GET(request: Request) {
   return feedResponse(request, async () => ({
     title: "RSVPs on hackclub.rsvp",
